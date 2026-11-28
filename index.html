@@ -769,6 +769,7 @@ Object.assign(TI, {"home-2": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"n
 TI['arrows-split'] = '<path d="M21 17h-8l-3.5 -5h-6.5" /> <path d="M21 7h-8l-3.495 5" /> <path d="M18 10l3 -3l-3 -3" /> <path d="M18 20l3 -3l-3 -3" />';
 TI['calendar-plus'] = '<path d="M12.5 21h-6.5a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v5" /> <path d="M16 3v4" /> <path d="M8 3v4" /> <path d="M4 11h16" /> <path d="M16 19h6" /> <path d="M19 16v6" />';
 TI['bell'] = '<path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" /> <path d="M9 17v1a3 3 0 0 0 6 0v-1" />';
+TI['scale'] = '<path d="M7 20l10 0" /> <path d="M6 6l6 -1l6 1" /> <path d="M12 3l0 17" /> <path d="M9 12l-3 -6l-3 6a3 3 0 0 0 6 0" /> <path d="M21 12l-3 -6l-3 6a3 3 0 0 0 6 0" />';
 TI['arrow-right'] = '<path d="M5 12l14 0" /> <path d="M13 18l6 -6" /> <path d="M13 6l6 6" />';
 TI['info-circle'] = '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M12 9h.01" /> <path d="M11 12h1v4h1" />';
 TI['world'] = '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M3.6 9h16.8" /> <path d="M3.6 15h16.8" /> <path d="M11.5 3a17 17 0 0 0 0 18" /> <path d="M12.5 3a17 17 0 0 1 0 18" />';
@@ -1820,12 +1821,56 @@ function faturasFaltando(mk) {
   return out;
 }
 // saldo do extrato diferente do calculado
+// só a conferência mais recente de cada conta; não avisa se você confirmou ("está certo") ou se informou o saldo à mão depois daquela data
+function difSaldo(c) {
+  const H = c.saldosHist || [], h = H[H.length - 1]; if (!h || h.ok) return null;
+  if (c.saldoRef && c.saldoRef.manual && c.saldoRef.data > h.data) return null;
+  const calc = saldoEm(c, h.data); if (calc == null || Math.abs(calc - h.valor) <= 0.05) return null;
+  return { c, h, calc, dif: calc - h.valor };
+}
 function saldosQueNaoBatem(mk) {
-  const out = [];
-  for (const c of S.contas) { if (V.quem !== 'all' && c.dono !== V.quem) continue;
-    for (const h of c.saldosHist || []) { if (mkey(h.data) !== mk) continue; const calc = saldoEm(c, h.data); if (calc != null && Math.abs(calc - h.valor) > 0.05) { out.push({ c, dif: calc - h.valor, h }); break; } } }
+  const out = [], hoje = mkey(today());
+  for (const c of S.contas) { if (c.arquivada || (V.quem !== 'all' && c.dono !== V.quem)) continue;
+    const x = difSaldo(c); if (x && (mkey(x.h.data) === mk || mk === hoje)) out.push(x); }
   return out;
 }
+// tela da diferença: o que pode ser e as três saídas (seguir o extrato, criar ajuste, está certo)
+function difSaldoSheet(cid) {
+  const c = conta(cid), x = c && difSaldo(c); if (!x) { toast('O saldo já bate'); return; }
+  const { h, calc, dif } = x, r = c.saldoRef, ini = (c.saldosHist || []).filter(y => y.data < h.data).pop(), de = ini ? ini.data : c.desde || P.addDays(h.data, -90);
+  const ate = r && r.data > h.data ? r.data : h.data, L = live().filter(t => t.conta === c.id && t.data > de && t.data <= ate), ad = Math.abs(dif);
+  const mesmo = L.filter(t => Math.abs(Math.abs(t.valor) - ad) <= 0.05).slice(0, 4);
+  const dups = []; { const v = {}; for (const t of L) { const k = t.data + '|' + t.valor; (v[k] = v[k] || []).push(t); } for (const g of Object.values(v)) if (g.length === 2 && !g.some(t => t.dispensaDup)) dups.push(g[0]); }
+  const meses = []; for (let m = mkey(de < h.data ? P.addDays(de, 1) : h.data); m <= mkey(ate); m = mkey(P.addDays(m + '-28', 5))) if (!L.some(t => mkey(t.data) === m)) meses.push(m);
+  const dicas = [];
+  if (mesmo.length) dicas.push(`Lançamento${mesmo.length > 1 ? 's' : ''} com o mesmo valor da diferença: ${mesmo.map(t => `<a href="#" data-dstx="${esc(t.id)}" style="color:inherit;font-weight:600">${esc(t.nome || t.desc)} (${esc(dshort(t.data))})</a>`).join(', ')}. Pode estar duplicado ou com o sinal trocado.`);
+  if (dups.length) dicas.push(`Possíve${dups.length > 1 ? 'is duplicados' : 'l duplicado'}: ${dups.slice(0, 3).map(t => `<a href="#" data-dstx="${esc(t.id)}" style="color:inherit;font-weight:600">${esc(t.nome || t.desc)} ${esc(brl(t.valor))} (${esc(dshort(t.data))})</a>`).join(', ')}.`);
+  if (meses.length) dicas.push(`Sem nenhum lançamento em ${meses.map(m => MES[+m.slice(5) - 1].toLowerCase()).join(', ')}. Faltou importar o extrato desse período?`);
+  if (r && r.manual && r.data > h.data) dicas.push(`Você informou o saldo em ${esc(dshort(r.data))}; algum lançamento entre ${esc(dshort(h.data))} e essa data pode estar faltando.`);
+  if (c.tipo === 'beneficio') dicas.push('Benefícios como Flash, VR e Caju têm várias carteiras (alimentação, refeição, mobilidade, saldo livre). Se o extrato mostra o saldo de uma só, a diferença vem daí; nesse caso use "Está certo".');
+  if (!dicas.length) dicas.push('Não achei nada suspeito. Confira se todos os lançamentos do período foram importados.');
+  const vAj = r && r.data > h.data ? dif : -dif;
+  const s = sheet(`<div class="row between"><h2 style="margin:0">Saldo não bate</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <div class="row" style="gap:10px;margin:10px 0">${logoMini(c, 34)}<div><b>${esc(c.nome)}</b><div class="tiny">${esc(pnome(c.dono))}</div></div></div>
+    <div class="card" style="margin:0;padding:12px 14px"><div class="row between small"><span>Extrato de ${esc(dshort(h.data))}</span><b>${esc(brl(h.valor))}</b></div>
+      <div class="row between small" style="margin-top:6px"><span>O app calcula</span><b>${esc(brl(calc))}</b></div>
+      <div class="row between small" style="margin-top:6px;color:var(--red)"><span>Diferença</span><b>${esc(brl(ad))}</b></div></div>
+    <div class="tiny" style="font-weight:600;margin:14px 0 4px">O QUE PODE SER</div>
+    ${dicas.map(d => `<div class="small" style="display:flex;gap:6px;margin-bottom:6px"><span style="color:var(--amb)">${ti('info-circle', 15)}</span><span>${d}</span></div>`).join('')}
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
+      <button class="btn full" id="ds-ext" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Usar o saldo do extrato</b><span class="tiny">O saldo passa a seguir o extrato de ${esc(dshort(h.data))}</span></button>
+      <button class="btn full" id="ds-aj" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Criar ajuste de ${esc(brl(ad))}</b><span class="tiny">Lançamento "Ajuste de saldo", que não conta como gasto nem receita</span></button>
+      <button class="btn full" id="ds-ok" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Está certo, não avisar mais</b><span class="tiny">Marca o extrato de ${esc(dshort(h.data))} como conferido</span></button></div>`);
+  const fim = (msg, undo) => { c.upd = Date.now(); save(); s.remove(); render(); toastDesfazer(msg, undo); };
+  const antes = JSON.stringify(c), volta = () => { const o = JSON.parse(antes); for (const k of Object.keys(c)) if (!(k in o)) delete c[k]; Object.assign(c, o, { upd: Date.now() }); };
+  s.querySelectorAll('[data-dstx]').forEach(a => a.onclick = e => { e.preventDefault(); const t = S.tx.find(y => y.id === a.dataset.dstx); if (t) { s.remove(); editarTx(t); } });
+  s.querySelector('#ds-ext').onclick = () => { c.saldoRef = { valor: h.valor, data: h.data }; delete c.semSaldo; h.ok = true; fim('Saldo agora segue o extrato', () => { volta(); save(); render(); }); };
+  s.querySelector('#ds-aj').onclick = () => { const id = 'm:' + uid(), ag = Date.now();
+    S.tx.push({ id, conta: c.id, data: r && r.data > h.data ? P.addDays(h.data, 1) : h.data, desc: 'Ajuste de saldo', nome: 'Ajuste de saldo', valor: Math.round(vAj * 100) / 100, tipo: 'neutro', cat: '', sub: '', ajuste: true, travado: true, criado: ag, upd: ag });
+    fim('Ajuste de saldo criado', () => { const t = S.tx.find(y => y.id === id); if (t) { t.del = true; t.upd = Date.now(); } volta(); save(); render(); }); };
+  s.querySelector('#ds-ok').onclick = () => { h.ok = true; fim('Não vou mais avisar deste extrato', () => { volta(); save(); render(); }); };
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-difsaldo]'); if (!b || e.target.closest('[data-avok]')) return; e.stopPropagation(); const bg = b.closest('.sheetbg'); if (bg) bg.remove(); difSaldoSheet(b.dataset.difsaldo); }, true);
 // lançamentos que parecem transferência entre vocês (mesmo valor, sinal trocado, até 3 dias, contas de vocês) e ainda não foram ligados
 function suspeitasTransf(mk) {
   const L = live().filter(t => !t.par && !t.travado && !t.dispensa && (t.tipo === 'receita' || t.tipo === 'despesa') && !t.cat && CONTA_TR.includes((conta(t.conta) || {}).tipo) && (!mk || mkey(t.data) === mk));
@@ -1916,7 +1961,7 @@ function avisosInicio(mk, T) {
   if (!storageOk) A.push(['red', 'alert-triangle', 'Este navegador não está guardando os dados. Salve um backup antes de fechar.', 'Ajustes', 'data-tab="ajustes"']);
   if (SYNC.on && SYNC.estado === 'erro') A.push(['red', 'cloud-off', SYNC.erro || 'Erro na sincronização', 'Ver', 'data-tab="ajustes"']);
   for (const c of faturasFaltando(mk)) A.push(['amb', 'alert-triangle', `Fatura de ${nm} do ${c.nome} (${pnome(c.dono)}) não importada`, 'Importar', 'data-tab="importar"']);
-  for (const x of saldosQueNaoBatem(mk)) A.push(['red', 'scale', `Saldo do ${x.c.nome} (${pnome(x.c.dono)}) não bate com o extrato de ${dshort(x.h.data)}: diferença de ${brl(Math.abs(x.dif))}`, 'Ver', `data-contad="${x.c.id}"`]);
+  for (const x of saldosQueNaoBatem(mk)) A.push(['red', 'scale', `Saldo do ${x.c.nome} (${pnome(x.c.dono)}) não bate com o extrato de ${dshort(x.h.data)}: diferença de ${brl(Math.abs(x.dif))}`, 'Resolver', `data-difsaldo="${x.c.id}"`]);
   for (const x of avisosVenc(mk)) A.push(x);
   const r = itensRevisar(mk); if (r.total) A.push(['blu', 'help-circle', `${r.total} ${r.total > 1 ? 'itens' : 'item'} para revisar${r.susp ? ` (${r.susp} parece${r.susp > 1 ? 'm' : ''} transferência)` : ''}`, 'Revisar', 'data-revisar']);
   for (const [k, o] of Object.entries(S.orc || {})) { if (!(o > 0)) continue; const v = T.porCat[k] || 0, rt = ritmoMes(mk, v);
@@ -2071,7 +2116,7 @@ function cardFluxoConta(L, mk) {
   const l = (rot, v, cor, sinal) => `<div class="l"><span>${rot}</span><span style="color:var(--${cor})">${sinal}${esc(brl(Math.abs(v)))}</span></div>`;
   let bate = '';
   if (sel) { const c = sel.c, h = (c.saldosHist || []).filter(h => mkey(h.data) === mk).pop() || (c.saldoRef && mkey(c.saldoRef.data) === mk ? c.saldoRef : null);
-    if (h) { const calc = saldoEm(c, h.data), d = calc - h.valor; bate = Math.abs(d) <= 0.05 ? `<div class="tiny" style="color:var(--grn);margin-top:6px">${ti('circle-check', 14, 'style="vertical-align:-2px"')} Bate com o extrato de ${dshort(h.data)}</div>` : `<div class="tiny" style="color:var(--red);margin-top:6px">${ti('alert-triangle', 14, 'style="vertical-align:-2px"')} Diferença de ${esc(brl(Math.abs(d)))} com o extrato de ${dshort(h.data)}</div>`; } }
+    if (h) { const calc = saldoEm(c, h.data), d = calc - h.valor; bate = Math.abs(d) <= 0.05 || h.ok ? `<div class="tiny" style="color:var(--grn);margin-top:6px">${ti('circle-check', 14, 'style="vertical-align:-2px"')} ${Math.abs(d) <= 0.05 ? 'Bate com' : 'Conferido com'} o extrato de ${dshort(h.data)}</div>` : `<div class="tiny" style="color:var(--red);margin-top:6px">${ti('alert-triangle', 14, 'style="vertical-align:-2px"')} Diferença de ${esc(brl(Math.abs(d)))} com o extrato de ${dshort(h.data)}</div>`; } }
   const semPar1 = semPar().filter(x => mkey(x.data) === mk && G.some(g => g.c.id === x.conta)), saiuFora = semPar1.filter(x => x.valor < 0).reduce((a, x) => a - x.valor, 0), entrouFora = semPar1.filter(x => x.valor > 0).reduce((a, x) => a + x.valor, 0);
   return `<div class="card fluxo"><div class="row between" style="margin-bottom:6px;gap:8px"><h2 style="margin:0">Como o saldo mudou</h2><select class="mini-sel" data-fluxosel aria-label="Conta"><option value="">Todas as contas</option>${A.map(x => `<option value="${x.c.id}" ${sel && sel.c.id === x.c.id ? 'selected' : ''}>${esc(x.c.nome)} ${esc(pnome(x.c.dono))}</option>`).join('')}</select></div>
     ${l('Saldo em 1/' + mk.slice(5), ini, ini < 0 ? 'red' : 'tx', ini < 0 ? '− ' : '')}
@@ -4354,12 +4399,14 @@ document.addEventListener('click', e => { const x = e.target.closest('[data-cart
 function detalheContaSheet(c) {
   if (!c) return; if (ehCart(c)) { detalheCartaoSheet(c); return; }
   const sd = saldoConta(c), ref = c.saldoRef, cof = S.contas.filter(x => x.tipo === 'invest' && x.daConta === c.id), mk = mkey(today());
-  const ult = (c.saldosHist || []).slice(-1)[0] || ref, bate = ult ? Math.abs((saldoEm(c, ult.data) || 0) - ult.valor) <= 0.05 : null;
+  const dsx = difSaldo(c), ult = dsx ? dsx.h : (c.saldosHist || []).slice(-1)[0] || ref, bate = !dsx;
   const tipoNome = { conta: 'Conta', beneficio: 'Benefício', invest: nomeCofre(c), cartao: 'Cartão de crédito', loja: 'Crédito em loja' }[c.tipo] || '';
   const s = sheet(`<div class="row between" style="margin-bottom:8px"><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button><b>${esc(c.nome)}</b><button class="iconbtn" id="dc-edit" aria-label="Editar" style="box-shadow:none;background:var(--soft)">${ti('pencil', 18)}</button></div>
     <div class="acard" style="background:${corBanco(c)};width:100%;flex:none;cursor:default;padding:15px 16px;box-shadow:0 8px 20px rgba(0,0,0,.15)"><div class="t">${logoMini(c, 28)}<span>${esc(tipoNome)} · ${esc(pnome(c.dono))}</span></div>
       <div class="v" style="font-size:26px">${sd == null ? '—' : (sd < 0 ? '− ' : '') + brlC(Math.abs(sd))}</div>
-      <div class="s">${sd != null && sd < 0 && c.tipo === 'invest' ? 'Saldo negativo: informe quanto tem guardado' : ult ? (bate ? 'Bate com o extrato de ' + dshort(ult.data) : 'Não bate com o extrato de ' + dshort(ult.data)) : sd == null ? 'Saldo ainda não informado' : 'Calculado pelos lançamentos'}</div></div>
+      <div class="s">${sd != null && sd < 0 && c.tipo === 'invest' ? 'Saldo negativo: informe quanto tem guardado' : ult ? (bate ? (ref && ref.manual && ref.data >= ult.data ? 'Saldo informado por você em ' + dshort(ref.data) : (ult.ok ? 'Conferido com o extrato de ' : 'Bate com o extrato de ') + dshort(ult.data)) : 'Não bate com o extrato de ' + dshort(ult.data)) : sd == null ? 'Saldo ainda não informado' : 'Calculado pelos lançamentos'}</div></div>
+    ${(ref && !ref.manual) || (!ref && c.saldoIni) ? `<div class="tiny" style="margin:8px 2px 0">Saldo inicial: ${ref ? `${esc(brl(ref.valor))} em ${esc(dshort(ref.data))}, ${ref.manual ? 'informado por você' : 'vindo do extrato'}` : `${esc(brl(c.saldoIni))}, informado por você`}. <a href="#" id="dc-sini" style="color:var(--acc);font-weight:600">Trocar</a></div>` : ''}
+    ${dsx ? `<div class="aviso red" data-difsaldo="${c.id}" style="margin-top:10px">${ti('scale', 18)}<span class="tx">Diferença de ${esc(brl(Math.abs(dsx.dif)))} com o extrato de ${esc(dshort(dsx.h.data))}</span><b class="ac">Resolver</b></div>` : ''}
     ${sd != null && sd < 0 && c.tipo === 'invest' ? `<div class="aviso amb" id="dc-ajneg" style="margin-top:10px">${ti('alert-triangle', 18)}<span class="tx">Só tem resgates aqui. Informe o saldo que o cofrinho tem hoje.</span><b class="ac">Informar</b></div>` : ''}
     ${cof.map(x => { const v = saldoConta(x); return `<div class="card" style="margin:10px 0 0;padding:12px 14px"><div class="row" style="gap:10px">${icBox(x.capital ? 'coins' : 'pig-money', '#6D5FD9', 34)}<div style="flex:1"><div style="font-weight:600">${esc(x.nome)}</div><div class="tiny">${rendeuMes(x, mk) ? 'Rendeu ' + esc(brl(rendeuMes(x, mk))) + ' em ' + MES[+mk.slice(5) - 1].toLowerCase() : nomeCofre(x)}</div></div><b>${v == null ? '—' : esc(brl(v))}</b></div>
       <div class="grid2" style="margin-top:10px"><button class="btn sm" data-gd="${x.id}" style="background:var(--viobg);color:var(--vio)">Guardar</button><button class="btn sm" data-rs="${x.id}">Resgatar</button></div>${v != null && v < 0 ? `<div class="tiny" style="color:var(--amb);margin-top:6px">Saldo negativo: <a href="#" data-ajc="${x.id}" style="color:inherit;font-weight:700">informe quanto tem</a></div>` : ''}</div>`; }).join('')}
@@ -4377,6 +4424,7 @@ function detalheContaSheet(c) {
   const reabre = () => { s.remove(); detalheContaSheet(conta(c.id)); };
   s.querySelector('#dc-edit').onclick = () => { s.remove(); editarConta(c); };
   s.querySelector('#dc-aj').onclick = () => { s.remove(); editarConta(c); };
+  if (s.querySelector('#dc-sini')) s.querySelector('#dc-sini').onclick = e => { e.preventDefault(); s.remove(); editarConta(c); setTimeout(() => { const f = document.querySelector('#cc-saldo'); if (f) f.scrollIntoView({ block: 'center' }); }, 150); };
   if (s.querySelector('#dc-ajneg')) s.querySelector('#dc-ajneg').onclick = () => { s.remove(); editarConta(c); };
   s.querySelectorAll('[data-ajc]').forEach(x => x.onclick = ev => { ev.preventDefault(); s.remove(); editarConta(conta(x.dataset.ajc)); });
   s.querySelector('#dc-lanc').onclick = () => { s.remove(); limpaFiltros(); V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); };
@@ -4427,8 +4475,9 @@ function editarConta(c, grupo, pre = {}) {
     <div class="tiny" style="margin-top:4px">Nome de quem recebe o Pix. Vale para qualquer banco de onde vocês pagarem.</div></div>
   <div id="cc-inv"><label class="l">Fica na conta</label><select class="f" id="cc-daconta"><option value="">Nenhuma</option>${S.contas.filter(x => x.tipo === 'conta').map(x => `<option value="${x.id}" ${x.id === b.daConta ? 'selected' : ''}>${esc(x.nome)} · ${esc(pnome(x.dono))}</option>`).join('')}</select></div>
   ${!novo && b.tipo === 'invest' ? `<div class="grid2" style="margin-top:14px"><button class="btn" id="cc-guardar">${ti('plus', 16)} Guardar</button><button class="btn" id="cc-resgatar">${ti('cash', 16)} Resgatar</button></div>` : ''}
-  <div id="cc-ben"><label class="l">Saldo de hoje (R$)</label><input class="f" id="cc-saldo" inputmode="decimal" value="${saldoAtual != null ? String(saldoAtual.toFixed(2)).replace('.', ',') : ''}" placeholder="Confira no app do banco">
-    <div class="tiny" style="margin-top:4px">Os lançamentos importados depois de hoje vão somando a partir deste valor. Importar extrato (OFX, CSV ou PDF) atualiza o saldo sozinho.</div>
+  <div id="cc-ben"><div class="grid2" style="grid-template-columns:1.2fr 1fr;gap:8px"><div><label class="l">Saldo (R$)</label><input class="f" id="cc-saldo" inputmode="decimal" value="${saldoAtual != null ? String(saldoAtual.toFixed(2)).replace('.', ',') : ''}" placeholder="Confira no banco"></div>
+    <div><label class="l">No dia</label><input class="f" id="cc-sdata" type="date" value="${today()}" max="${today()}"></div></div>
+    <div class="tiny" style="margin-top:4px">${!novo && b.saldoRef ? `Saldo inicial usado: ${esc(brl(b.saldoRef.valor))} em ${esc(dshort(b.saldoRef.data))}, ${b.saldoRef.manual ? 'informado por você' : 'vindo do extrato'}. ` : ''}Informe quanto tinha em um dia; os lançamentos somam a partir dele. Importar extrato atualiza o saldo sozinho.</div>
     <div id="cc-rinv" class="tiny" style="margin-top:6px;color:var(--grn)">Cofrinho: se o saldo de hoje for maior que o calculado, a diferença entra como “Rendimento do cofrinho”.</div></div>
   ${novo ? '' : `<button class="btn full" id="cc-arq" style="margin-top:14px">${ti(b.arquivada ? 'archive-off' : 'archive', 16)} ${b.arquivada ? 'Voltar para as telas' : 'Arquivar'}</button>`}
   <div class="grid2" style="margin-top:10px">${novo ? '<button class="btn" data-fechar>Cancelar</button>' : '<button class="btn danger" id="cc-del">Excluir</button>'}<button class="btn pri" id="cc-ok">Salvar</button></div>`);
@@ -4518,13 +4567,15 @@ function editarConta(c, grupo, pre = {}) {
     if (s.querySelector('#cc-total')) { if (s.querySelector('#cc-total').classList.contains('on')) delete b.foraTotal; else b.foraTotal = true; }
     if (s.querySelector('#cc-princ')) { const on = s.querySelector('#cc-princ').classList.contains('on'); for (const p of S.pessoas) { if (p.contaPrincipal === b.id && (!on || p.id !== b.dono)) { delete p.contaPrincipal; S.pessoasUpd = Date.now(); } } const pd = pessoa(b.dono); if (on && pd && pd.contaPrincipal !== b.id) { pd.contaPrincipal = b.id; S.pessoasUpd = Date.now(); } }
     if (novo) b.ordem = Math.max(0, ...S.contas.filter(x => grupoDe(x) === grupoDe(b)).map(x => x.ordem ?? 0)) + 1;
-    const sv = s.querySelector('#cc-saldo').value.trim(), sn = P.money(sv);
-    if (sv && !isNaN(sn) && b.tipo === 'invest' && saldoAtual != null && sn - saldoAtual > 0.004 && !novo) {
+    const sv = s.querySelector('#cc-saldo').value.trim(), sn = P.money(sv), sd0 = s.querySelector('#cc-sdata').value, sd = /^\d{4}-\d{2}-\d{2}$/.test(sd0) && sd0 <= today() ? sd0 : today();
+    const noDia = sd === today() ? saldoAtual : novo ? null : saldoEm(b, sd);
+    if (sv && !isNaN(sn) && sd !== today()) { if (noDia == null || Math.abs(sn - noDia) > 0.004) b.saldoRef = { valor: sn, data: sd, manual: true }; }
+    else if (sv && !isNaN(sn) && b.tipo === 'invest' && saldoAtual != null && sn - saldoAtual > 0.004 && !novo) {
       // cofrinho: o que cresceu sem ninguém guardar é rendimento (separado do rendimento da conta)
       const d = today(), id = b.id + '|rend|' + d, ex = S.tx.find(x => x.id === id);
       if (ex) { ex.valor = Math.round((ex.valor + sn - saldoAtual) * 100) / 100; delete ex.del; ex.upd = Date.now(); }
       else S.tx.push({ id, conta: b.id, data: d, desc: 'Rendimento do cofrinho ' + b.nome, nome: 'Rendimento do cofrinho', valor: Math.round((sn - saldoAtual) * 100) / 100, tipo: 'receita', cat: 'Rendimentos', sub: '', criado: Date.now(), upd: Date.now() });
-    } else if (sv && !isNaN(sn) && (saldoAtual == null || Math.abs(sn - saldoAtual) > 0.004)) b.saldoRef = { valor: sn, data: today() };
+    } else if (sv && !isNaN(sn) && (saldoAtual == null || Math.abs(sn - saldoAtual) > 0.004)) b.saldoRef = { valor: sn, data: today(), manual: true };
     if (!sv && b.saldoRef) delete b.saldoRef;
     if (sv && !isNaN(sn)) delete b.semSaldo;
     if (!b.banco) b.banco = nome;
