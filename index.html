@@ -882,7 +882,31 @@ function migra() {
   if (S.mig < 13) migra13();
   if (S.mig < 14) migra14();
   if (S.mig < 15) migra15();
+  if (S.mig < 16) migra16();
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(); if (a || b) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
+}
+// regras sem sentido: "usar sempre" num gasto tinha marcado também o dinheiro que ENTRAVA com o mesmo nome (ex.: Pix do marido
+// para a esposa virou "Aporte no MEI" e abatia o total gasto). Regras passam a valer só no mesmo sentido, e o que foi marcado errado volta
+function migra16() {
+  const ag = Date.now(), SIN = { despesa: -1, pagdivida: -1, receita: 1, entdivida: 1 };
+  for (const r of S.regras) if (r.user && !r.sinal && SIN[r.tipo]) r.sinal = SIN[r.tipo];
+  const n = corrigeEntradasComoGasto(ag);
+  S.mig = 16; salvaLocal();
+  if (n.n) setTimeout(() => toast(`Corrigi ${n.n} lançamento(s) de Pix entre vocês que estavam como gasto (${brl(n.v)})`), 1500);
+}
+// entrada marcada como gasto que é Pix da família, ou "gasto" que é a outra ponta de uma transferência: volta a ser transferência
+function gastoQueETransf(t, byId) {
+  if (t.del || t.tipo !== 'despesa' || temPartes(t)) return false;
+  const c = conta(t.conta); if (!c || ehCart(c) || !CONTA_TR.includes(c.tipo)) return false;
+  const o = t.par && t.par !== 'fora' && (byId ? byId.get(t.par) : S.tx.find(x => x.id === t.par));
+  if (o && !o.del && Math.abs(o.valor + t.valor) < 0.01) return true;
+  if (t.valor > 0) { const p = pistaPix(t); return !!p.dono && !p.mei; }
+  return false;
+}
+function corrigeEntradasComoGasto(ag) {
+  const byId = new Map(S.tx.map(t => [t.id, t])); let n = 0, v = 0;
+  for (const t of S.tx) if (gastoQueETransf(t, byId)) { Object.assign(t, { tipo: 'transf', cat: '', sub: '' }); t.travado = true; t.upd = ag || Date.now(); n++; v += Math.abs(t.valor); }
+  if (n) IDX = null; return { n, v };
 }
 // benefício cadastrado como conta vira benefício; créditos do benefício sem categoria viram “Benefícios”
 // tira a regra do Flash passado na maquininha e desfaz o que ela ligou; cofrinho sem saldo informado deixa de ficar negativo
@@ -2132,6 +2156,8 @@ function cardParaOnde(T, Ta, okAnt) {
         ${ab ? (() => { const subs = Object.entries(T.porSub[k] || {}).filter(([, x]) => Math.abs(x) > 0.004).sort((a, b) => b[1] - a[1]); const sa = (Ta.porSub || {})[k] || {};
           return `<div style="margin:0 0 6px 45px;border-left:2px solid ${catInfo('despesa', k).cor}33;padding-left:10px">${subs.map(([sb, x]) => `<div class="row between" data-catsub="${esc(k)}|${esc(sb)}" style="padding:6px 0;cursor:pointer;gap:8px"><span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sb || (k ? 'Sem subcategoria' : 'Sem categoria'))}</span><span class="row" style="gap:6px"><span class="small" style="font-weight:600">${esc(brl(x))}</span>${seloVar(x, sa[sb] || 0, okAnt)}</span></div>`).join('')}
           <button class="btn sm" data-catver="${esc(k)}" style="margin:4px 0 2px">${ti('list', 15)} Ver lançamentos</button></div>`; })() : ''}`; }).join('')}
+    ${(() => { const ng = Object.entries(T.porCat).filter(([, v]) => v < -0.004); if (!ng.length) return '';
+      return ng.map(([k, v]) => `<div class="linha" data-catver="${esc(k)}" style="cursor:pointer">${catIc('despesa', k, 34)}<div class="mid"><div class="row between"><span class="t">${esc(k || 'Sem categoria')}</span><span class="v" style="color:var(--grn)">− ${esc(brl(-v))}</span></div><div class="tiny">Devoluções e entradas nesta categoria abatem do total. Toque para conferir.</div></div></div>`).join(''); })()}
     ${cats.length > 4 ? `<button class="btn full sm" data-todascat style="margin-top:8px;background:none;color:var(--acc2)">${V.todasCat ? 'Mostrar só as maiores' : 'Ver todas as categorias (' + cats.length + ')'}</button>` : ''}
     ${!okAnt ? '<p class="tiny" style="margin:6px 0 0">Sem extrato de meses anteriores para comparar.</p>' : `<p class="tiny" style="margin:6px 0 0">As setas comparam com a ${Ta.n > 1 ? 'média dos últimos ' + Ta.n + ' meses com extrato' : 'o mês anterior'}.</p>`}</div>`;
 }
@@ -3216,7 +3242,9 @@ function aprendeRegra(nome, v) {
   if (/^pagdivida\|@/.test(v)) { const c = conta(v.split('|')[1].slice(1)); if (c) { c.pagChaves = [...new Set([...(c.pagChaves || []), k])]; c.upd = Date.now(); } v = 'pagdivida||'; }
   const [tipo, cat, sub] = v.split('|');
   S.regras = S.regras.filter(r => !(r.user && P.norm(r.k) === k));
-  S.regras.push({ k, cat, sub, tipo, user: true, exato: false, upd: Date.now() });
+  // a regra vale só no mesmo sentido: um gasto não vira regra para dinheiro que entra (e vice-versa)
+  const sinal = { despesa: -1, pagdivida: -1, receita: 1, entdivida: 1 }[tipo];
+  S.regras.push(Object.assign({ k, cat, sub, tipo, user: true, exato: false, upd: Date.now() }, sinal ? { sinal } : {}));
 }
 
 // ---- folha (bottom sheet)
@@ -3433,7 +3461,8 @@ function editarTx(t, modo) {
     if (!novo && cls.value !== antes && !t2.partes && s.querySelector('#ed-lembrar').classList.contains('on')) {
       aprendeRegra(nomeOrig(t2) || nome, cls.value);
       const k = P.norm(nome);
-      for (const o of live()) if (o !== t2 && P.norm(o.nome) === k && classVal(o) !== cls.value && !o.travado) { aplicaClass(o, cls.value); o.upd = Date.now(); n++; }
+      // só os do mesmo sentido (saiu/entrou) e nunca transferências ou pagamentos já ligados
+      for (const o of live()) if (o !== t2 && P.norm(o.nome) === k && classVal(o) !== cls.value && !o.travado && Math.sign(o.valor) === Math.sign(t2.valor) && o.tipo !== 'transf' && !o.contrato) { aplicaClass(o, cls.value); o.upd = Date.now(); n++; }
     }
     t2.travado = true;
     if (!novo && t2.manual && t2.tipo === 'transf') { const o = S.tx.find(x => !x.del && (x.id === t2.par || x.id === 'esp|' + t2.id || 'esp|' + x.id === t2.id)); if (o && o.manual !== false) { o.valor = -t2.valor; o.data = t2.data; o.upd = Date.now(); } }
