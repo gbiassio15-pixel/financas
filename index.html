@@ -2684,10 +2684,12 @@ function pintaLista() {
   } else if (!L.length) html += `<div class="card empty" style="margin-top:12px"><div class="e">${ti('list-details', 40)}</div>${q ? 'Nada encontrado.' : `Nenhum lançamento em ${esc(MES[+V.mes.slice(5) - 1].toLowerCase())}.`}<br><button class="btn pri sm" style="margin-top:10px" data-tab="importar">Importar extrato</button></div>`;
   const anoAtual = today().slice(0, 4), hoje = today(), ontem = P.addDays(hoje, -1);
   const susp = new Map(); for (const [x, y] of suspeitasTransf()) { susp.set(x.id, x.id + ',' + y.id); susp.set(y.id, x.id + ',' + y.id); }
+  // uma conta só filtrada (conta, benefício ou cofrinho): mostra o saldo no fim de cada dia, como no app do banco
+  const sc = V.fConta && !/^g:/.test(V.fConta) && conta(V.fConta) && ['conta', 'beneficio', 'invest'].includes(conta(V.fConta).tipo) ? conta(V.fConta) : null;
   const porDia = new Map(); for (const t of L) { if (!porDia.has(t.data)) porDia.set(t.data, []); porDia.get(t.data).push(t); }
   for (const [dia, G] of porDia) {
     const td = G.reduce((a, t) => a + ((t.tipo === 'receita' && !interno(t)) || (t.tipo === 'entdivida' && t.valor > 0) ? t.valor : gasto(t) ? valorGasto(t) : 0), 0);
-    html += `<div class="dia"><span>${dia === hoje ? 'Hoje · ' : dia === ontem ? 'Ontem · ' : ''}${dlabel(dia)}${dia.slice(0, 4) !== anoAtual ? ' ' + dia.slice(0, 4) : ''}</span><span>${Math.abs(td) > 0.004 ? (td < 0 ? '− ' : '+ ') + esc(brl(Math.abs(td))) : ''}</span></div><div class="grupo">${G.map(t => itemTx(t, susp.get(t.id))).join('')}</div>`;
+    html += `<div class="dia"><span>${dia === hoje ? 'Hoje · ' : dia === ontem ? 'Ontem · ' : ''}${dlabel(dia)}${dia.slice(0, 4) !== anoAtual ? ' ' + dia.slice(0, 4) : ''}</span><span>${sc ? (() => { const v = saldoEm(sc, dia); return v == null ? '' : `<span style="font-weight:500;opacity:.75">saldo</span> ${v < -0.004 ? '<span style="color:var(--red)">− ' + esc(brl(-v)) + '</span>' : esc(brl(v))}`; })() : Math.abs(td) > 0.004 ? (td < 0 ? '− ' : '+ ') + esc(brl(Math.abs(td))) + ' <span style="font-weight:500;opacity:.75">no dia</span>' : ''}</span></div><div class="grupo">${G.map(t => itemTx(t, susp.get(t.id))).join('')}</div>`;
   }
   $('#lista-lanc').innerHTML = html;
 }
@@ -3282,7 +3284,7 @@ function montaPrevia(res, contaId, nomeArq) {
     const cl = P.classify(r, c, S.regras, S.pessoas);
     const cln = P.clean(r.desc); { const ap = apelidoDe(r.desc); if (ap) cln.nome = ap; }
     const ex = !ids.has(id) && excl.has(id);
-    const ileg = !P.dataOk(r.data);
+    const ileg = !P.dataOk(r.data) || !!r.semValor;
     return { r, id, dup: ids.has(id), excluido: ex, ilegivel: ileg, sel: !ids.has(id) && !ex && !ileg, tipo: cl.tipo, cat: cl.cat, sub: cl.sub, auto: cl.auto, espelho: cl.espelho, nome: cln.nome, meio: cln.meio, parc: cln.parc };
   });
   // estorno/Pix no crédito do Nubank: o lançamento ":reversal" e o original (mesmo código) não contam
@@ -3350,7 +3352,7 @@ function rImportar() {
     const ci = catInfo(l.tipo, l.cat);
     return `<div class="prow ${l.dup ? 'dup' : ''}"><div class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" class="chk" data-isel="${i}" ${l.sel ? 'checked' : ''} ${l.dup ? 'disabled' : ''} style="margin-top:2px">
       <div style="flex:1;min-width:0"><div class="row between" style="gap:8px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px"><span style="color:${ci.cor};display:inline-flex">${ti(ci.i || ICON_CAT[l.cat] || ({ transf: 'arrows-exchange', pagdivida: 'credit-card-pay', neutro: 'player-pause' })[l.tipo] || (l.tipo === 'receita' ? 'coin' : 'help-circle'), 17)}</span>${esc(l.nome)}</b><b class="${l.r.valor > 0 ? 'pos' : ''}" style="white-space:nowrap">${esc(brl(l.r.valor))}</b></div>
-      <div class="tiny">${dshort(l.r.data)}${l.meio ? ' · ' + esc(l.meio) : ''}${l.r.venc ? ' · vence ' + dshort(l.r.venc) : ''}${l.dup ? ' · já importado' : ''}${l.excluido ? ' · <b style="color:var(--red)">excluído antes</b>' : ''}${l.auto === 'casal' ? ' · entre vocês' : ''}${l.auto === 'devol' ? ' · Pix devolvido' : ''}${l.auto === 'estorno' ? ' · estornado' : ''}${l.auto === 'limite' ? ' · limite do cartão' : ''}${l.parc ? ' · parcela ' + l.parc : ''}${l.confira ? ' · <b style="color:var(--amb)">confira o que foi</b>' : ''}${l.ilegivel ? ' · <b style="color:var(--amb)">data ilegível: toque em Corrigir</b>' : ''}${l.espelho === 'invest' ? ' · vai para o investimento' : ''}</div>
+      <div class="tiny">${dshort(l.r.data)}${l.meio ? ' · ' + esc(l.meio) : ''}${l.r.venc ? ' · vence ' + dshort(l.r.venc) : ''}${l.dup ? ' · já importado' : ''}${l.excluido ? ' · <b style="color:var(--red)">excluído antes</b>' : ''}${l.auto === 'casal' ? ' · entre vocês' : ''}${l.auto === 'devol' ? ' · Pix devolvido' : ''}${l.auto === 'estorno' ? ' · estornado' : ''}${l.auto === 'limite' ? ' · limite do cartão' : ''}${l.parc ? ' · parcela ' + l.parc : ''}${l.confira ? ' · <b style="color:var(--amb)">confira o que foi</b>' : ''}${l.ilegivel ? ` · <b style="color:var(--amb)">${l.r.semValor ? 'valor não lido' : 'data ilegível'}: toque em Corrigir</b>` : ''}${l.espelho === 'invest' ? ' · vai para o investimento' : ''}</div>
       ${l.dup ? '' : `<div class="row" style="gap:6px"><select class="f" data-icls="${i}" style="flex:1">${opcoesClass(classVal(l))}</select>${I.res.formato === 'Imagem' ? `<button class="btn sm" data-iedit="${i}" style="margin-top:6px">Corrigir</button>` : ''}</div>`}</div></div></div>`; }).join('')}</div>
   <div style="position:sticky;bottom:calc(env(safe-area-inset-bottom) + 66px);display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:10px 0;margin:0 -16px;padding-left:16px;padding-right:16px;background:linear-gradient(to top,var(--bg) 75%,transparent)">
     <button class="btn" id="imp-cancel" style="background:var(--card);box-shadow:var(--sh)">Cancelar</button><button class="btn pri" id="imp-ok">Importar ${sel.length}</button></div>`;
@@ -3369,10 +3371,10 @@ function rImportar() {
       <div class="grid2"><div><label class="l">Valor (R$)</label><input class="f" id="ie-v" inputmode="decimal" value="${String(Math.abs(l.r.valor).toFixed(2)).replace('.', ',')}"></div><div><label class="l">Data</label><input class="f" id="ie-d" type="date" value="${P.dataOk(l.r.data) ? l.r.data : ''}"></div></div>
       <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ie-ok">Salvar</button></div>`);
     s.querySelector('#ie-ok').onclick = () => { const v = P.money(s.querySelector('#ie-v').value); if (isNaN(v) || !v) { toast('Valor inválido'); return; }
-      l.nome = s.querySelector('#ie-n').value.trim() || l.nome; l.r.desc = l.nome; l.r.valor = Math.sign(l.r.valor || -1) * Math.abs(v); l.r.data = s.querySelector('#ie-d').value || l.r.data; if (!P.dataOk(l.r.data)) { toast('Escolha a data'); return; } if ((l.r.venc || l.ilegivel) && I.res.prazo) l.r.venc = P.addDays(l.r.data, I.res.prazo); if (l.ilegivel) { l.ilegivel = false; l.sel = true; } s.remove(); rImportar(); };
+      l.nome = s.querySelector('#ie-n').value.trim() || l.nome; l.r.desc = l.nome; l.r.valor = Math.sign(l.r.valor || -1) * Math.abs(v); l.r.data = s.querySelector('#ie-d').value || l.r.data; if (!P.dataOk(l.r.data)) { toast('Escolha a data'); return; } if ((l.r.venc || l.ilegivel) && I.res.prazo) l.r.venc = P.addDays(l.r.data, I.res.prazo); if (l.ilegivel) { l.ilegivel = false; l.sel = true; delete l.r.semValor; } s.remove(); rImportar(); };
   });
   if ($('#imp-volta')) $('#imp-volta').onclick = () => { const todos = exL.every(l => l.sel); for (const l of exL) l.sel = !todos; rImportar(); };
-  document.querySelectorAll('[data-isel]').forEach(x => x.onchange = () => { if (x.checked && L[+x.dataset.isel].ilegivel) { x.checked = false; toast('Corrija a data antes de importar'); return; } L[+x.dataset.isel].sel = x.checked; $('#imp-ok').textContent = 'Importar ' + L.filter(l => l.sel).length; });
+  document.querySelectorAll('[data-isel]').forEach(x => x.onchange = () => { if (x.checked && L[+x.dataset.isel].ilegivel) { x.checked = false; toast(L[+x.dataset.isel].r.semValor ? 'Corrija o valor antes de importar' : 'Corrija a data antes de importar'); return; } L[+x.dataset.isel].sel = x.checked; $('#imp-ok').textContent = 'Importar ' + L.filter(l => l.sel).length; });
   document.querySelectorAll('[data-icls]').forEach(x => campoClass(x, { compacto: true, nome: () => L[+x.dataset.icls].nome, t: () => ({ desc: L[+x.dataset.icls].r.desc, nome: L[+x.dataset.icls].nome, valor: L[+x.dataset.icls].r.valor, conta: I.contaId }) }));
   document.querySelectorAll('[data-icls]').forEach(x => x.onchange = () => {
     const l = L[+x.dataset.icls]; const v = x.value; const antes = classVal(l);
@@ -3717,7 +3719,15 @@ async function lerPrint(file, aviso) {
   const T = await ocr();
   if (!ocrWorker) { ocrWorker = await T.createWorker('por', 1, { logger: m => { if (m.status === 'recognizing text' && window.__ocrAviso) window.__ocrAviso(Math.round(m.progress * 100)); } }); await ocrWorker.setParameters({ preserve_interword_spaces: '1' }); }
   window.__ocrAviso = aviso;
-  const { data } = await ocrWorker.recognize(await prepImagem(file)); return data.text || '';
+  const cv = await prepImagem(file); lerPrint.ultimo = cv;
+  const { data } = await ocrWorker.recognize(cv); return data.text || '';
+}
+// segunda leitura, palavra por palavra com a posição de cada uma (tabelas largas, como o site da BônusCred)
+let ocrWorker11 = null;
+async function lerPrintPalavras(cv) {
+  const T = await ocr();
+  if (!ocrWorker11) { ocrWorker11 = await T.createWorker('por', 1); await ocrWorker11.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' }); }
+  const { data } = await ocrWorker11.recognize(cv, {}, { text: true, tsv: true }); return data.tsv || '';
 }
 const ehImagem = f => /\.(png|jpe?g|webp|heic|heif)$/i.test(f.name || '') || /^image\//.test(f.type || '');
 // lê todos os prints antes, para juntar os da mesma fatura (Shopee) e não duplicar
@@ -3726,13 +3736,22 @@ async function preparaPrints(files) {
   const lidos = [];
   for (let i = 0; i < imgs.length; i++) {
     $('#app').innerHTML = cabecalho('Importar', false, false) + `<div class="card empty"><div class="e">${ti('hourglass', 40)}</div>Lendo o print ${i + 1} de ${imgs.length}: <b id="ocr-prog">0%</b><br><span class="small">Na primeira vez demora mais, porque o app baixa o leitor de imagens.</span></div>`;
-    try { const txt = await lerPrint(imgs[i], p => { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = p + '%'; }); lidos.push({ name: imgs[i].name, res: P.parsePrint(txt, new Date().getFullYear(), imgs[i].name) }); }
+    try { const txt = await lerPrint(imgs[i], p => { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = p + '%'; }); let res = P.parsePrint(txt, new Date().getFullYear(), imgs[i].name);
+      if (res.banco === 'BônusCred' && lerPrint.ultimo) { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = 'conferindo os valores…';
+        try { const r2 = P.parsePrintBonusTsv(await lerPrintPalavras(lerPrint.ultimo)); const bons = R => R.rows.filter(r => !r.semValor && !r.ilegivel).length; if (r2.rows.length && bons(r2) >= bons(res)) res = r2; } catch (e) { } }
+      lidos.push({ name: imgs[i].name, res }); }
     catch (e) { toast('Não consegui ler ' + imgs[i].name); }
   }
+  if (ocrWorker11) { try { await ocrWorker11.terminate(); } catch (e) { } ocrWorker11 = null; }
   const sh = lidos.filter(x => x.res.shopee), outros = lidos.filter(x => !x.res.shopee);
   const juntos = sh.length ? P.juntaShopee(sh.map(x => x.res)).map((res, i) => ({ name: 'Fatura Shopee' + (res.rows[0] ? ' até ' + dshort(res.rows[0].data) : ''), res })) : [];
   // prints do mesmo lugar (Caju, BônusCred): junta numa importação só
-  const grupos = new Map(); for (const x of outros) { const k = x.res.banco + '|' + x.res.tipo; if (!grupos.has(k)) grupos.set(k, { name: x.name, res: Object.assign({}, x.res, { rows: [] }), n: 0 }); const g = grupos.get(k); g.n++; const ids = new Set(g.res.rows.map(r => r.fitid)); for (const r of x.res.rows) if (!ids.has(r.fitid)) g.res.rows.push(r); }
+  const grupos = new Map(); for (const x of outros) { const k = x.res.banco + '|' + x.res.tipo; if (!grupos.has(k)) grupos.set(k, { name: x.name, res: Object.assign({}, x.res, { rows: [] }), n: 0 }); const g = grupos.get(k); g.n++; const ids = new Set(g.res.rows.map(r => r.fitid));
+    for (const r of x.res.rows) { if (ids.has(r.fitid)) continue;
+      // mesmo documento em dois prints (num o valor ficou escondido): fica o que tem valor
+      const j = r.doc ? g.res.rows.findIndex(o => o.doc === r.doc) : -1;
+      if (j >= 0) { if (g.res.rows[j].semValor && !r.semValor) g.res.rows[j] = r; continue; }
+      g.res.rows.push(r); } }
   const prontos = [...juntos, ...[...grupos.values()].map(g => ({ name: g.n > 1 ? g.n + ' prints · ' + (g.res.banco || 'imagem') : g.name, res: g.res }))];
   return [...files.filter(f => !ehImagem(f)), ...prontos];
 }
@@ -3819,6 +3838,28 @@ P.juntaShopee = function (lista) {
   }
   return out;
 };
+P.nomeBonus = s => { const N = P.norm(s); return /METEOR|MERCAD|VENTAN|VENTA\b|MENTA|SUPERM|ERMERC/.test(N) ? 'METEORO SUPERMERCADOS VENTANIA' : /RECARGA|CELU|CELH|\bTIM\b|VEGARG/.test(N) ? 'RECARGA DE CELULAR TIM' : /BONUS|SORTE|PREMIO/.test(N) ? 'BONUS DA SORTE - PREMIOS' : ''; };
+// BônusCred pela posição das palavras: cada linha tem vencimento e "pago em" lado a lado; o valor é o número com centavos mais perto daquela altura
+P.parsePrintBonusTsv = function (tsv) {
+  const W = []; for (const ln of String(tsv).split(/\n/)) { const c = ln.split('\t'); if (c.length < 12 || c[0] !== '5' || !c[11].trim()) continue; W.push({ x: +c[6], y: +c[7], w: +c[8], h: +c[9], t: c[11].trim() }); }
+  const D = W.filter(w => /^\d{2}\/\d{2}\/20\d{2}$/.test(w.t)).sort((a, b) => a.y - b.y || a.x - b.x);
+  const L = []; for (const d of D) { const l = L.find(r => Math.abs(r.y - d.y) < d.h * 0.8); if (l) l.d.push(d); else L.push({ y: d.y, h: d.h, d: [d] }); }
+  for (const l of L) { l.d.sort((a, b) => a.x - b.x); l.cy = l.y + l.h / 2; }
+  const gaps = L.slice(1).map((l, i) => l.cy - L[i].cy).sort((a, b) => a - b), passo = gaps.length ? gaps[gaps.length >> 1] : (L[0] ? L[0].h * 4 : 100);
+  const rows = [], seen = {};
+  for (const l of L) {
+    const venc = P.date(l.d[0].t), pago = l.d[1] ? P.date(l.d[1].t) : undefined, xd = l.d[0].x, xf = l.d[l.d.length - 1].x + l.d[l.d.length - 1].w;
+    const perto = w => Math.abs(w.y + w.h / 2 - l.cy) < passo * 0.45;
+    const cand = W.filter(w => w.x > xf && perto(w) && w.h < l.h * 1.8 && /^(R\$?)?\d{1,3}(\.\d{3})*,\d{2}$/.test(w.t)).sort((a, b) => Math.abs(a.y + a.h / 2 - l.cy) - Math.abs(b.y + b.h / 2 - l.cy));
+    const v = cand[0] ? P.money(cand[0].t.replace(/^R\$?/, '')) : 0;
+    const txt = W.filter(w => w.x + w.w <= xd && perto(w)).sort((a, b) => a.y - b.y || a.x - b.x).map(w => w.t).join(' ');
+    const doc = (txt.match(/\d{6,}-?\d?/) || [])[0];
+    const nome = P.nomeBonus(txt) || 'Compra BônusCred';
+    const k = v > 0 ? venc + '|' + Math.round(v * 100) : venc + '|' + (doc || 'y' + Math.round(l.cy / 10)); seen[k] = (seen[k] || 0) + 1;
+    rows.push({ data: P.addDays(venc, -30), venc, valor: v > 0 ? -v : -0, desc: nome, pagoEm: pago, fitid: 'bcp:' + k + '|' + seen[k], doc: doc || undefined, semValor: v > 0 ? undefined : true });
+  }
+  return { formato: 'Imagem', banco: 'BônusCred', tipo: 'loja', prazo: 30, rows };
+};
 P.parsePrintBonus = function (L) {
   const rows = [], seen = {};
   const nomeDe = s => { const N = P.norm(s); return /METEOR|MERCAD|VENTAN|VENTA\b|MENTA|SUPERM|ERMERC/.test(N) ? 'METEORO SUPERMERCADOS VENTANIA' : /RECARGA|CELU|\bTIM\b/.test(N) ? 'RECARGA DE CELULAR TIM' : /BONUS|SORTE|PREMIO/.test(N) ? 'BONUS DA SORTE - PREMIOS' : ''; };
@@ -3855,7 +3896,8 @@ P.parsePrint = function (texto, refYear, nomeArq) {
   const TT = P.norm(texto + ' ' + (nomeArq || ''));
   if (/EXTRATO SALDO CAJU|CAIU ?SALDO/.test(TT)) return P.parsePrintCaju(LL, refYear);
   if (/DETALHES DA FATURA/.test(TT) && /TRANSA|PARCELADO|\[\d\/\d\]/.test(TT) || /SHOPEE/.test(TT) && /PARCELADO/.test(TT)) return P.parsePrintShopee(LL, refYear);
-  if (/BONUS ?CRED|EXTRATO DE COMPRAS|PAGO EM/.test(TT) && /VENCIMENTO/.test(TT)) return P.parsePrintBonus(LL);
+  // BônusCred: pelo cabeçalho, pelo endereço do site, ou por várias linhas com vencimento e "pago em" lado a lado / "DOC 0000-0" (print rolado, sem cabeçalho)
+  if (/BONUS ?CRED|EXTRATO DE COMPRAS|PAGO EM/.test(TT) && /VENCIMENTO/.test(TT) || /BONUSCRED/.test(TT.replace(/\s/g, '')) || (texto.match(/\d{2}\/\d{2}\/20\d{2}\s*\|?\s*\d{2}\/\d{2}\/20\d{2}/g) || []).length >= 2 || (TT.match(/\bDOC \d{4,}-\d/g) || []).length >= 2) return P.parsePrintBonus(LL);
   const linhas = texto.split(/\n/).map(s => s.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const T = P.norm(texto + ' ' + (nomeArq || ''));
   const MONEY = /-?\s*R\$\s*-?\s*\d{1,3}(?:\.\d{3})*,\d{2}|-?\d{1,3}(?:\.\d{3})*,\d{2}/g;
