@@ -883,7 +883,9 @@ function migra() {
   if (S.mig < 14) migra14();
   if (S.mig < 15) migra15();
   if (S.mig < 16) migra16();
-  try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(); if (a || b) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
+  if (S.mig < 17) migra17();
+  if (S.mig < 18) migra18();
+  try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
 }
 // regras sem sentido: "usar sempre" num gasto tinha marcado também o dinheiro que ENTRAVA com o mesmo nome (ex.: Pix do marido
 // para a esposa virou "Aporte no MEI" e abatia o total gasto). Regras passam a valer só no mesmo sentido, e o que foi marcado errado volta
@@ -893,6 +895,62 @@ function migra16() {
   const n = corrigeEntradasComoGasto(ag);
   S.mig = 16; salvaLocal();
   if (n.n) setTimeout(() => toast(`Corrigi ${n.n} lançamento(s) de Pix entre vocês que estavam como gasto (${brl(n.v)})`), 1500);
+}
+// Pix no crédito para vocês (parcelas no cartão) que uma regra "usar sempre" tinha virado gasto: volta a ser dívida do limite
+function pixCreditoFamilia(t) {
+  if (t.del || t.valor >= 0 || t.tipo === 'pagdivida') return false;
+  const c = conta(t.conta); if (!c || !ehCart(c)) return false;
+  return P.classify({ desc: t.desc, valor: t.valor, fitid: '' }, c, [], S.pessoas).auto === 'limite';
+}
+function migra18() {
+  const ag = Date.now(); let n = 0;
+  for (const t of S.tx) if (pixCreditoFamilia(t)) { const c = conta(t.conta); Object.assign(t, { tipo: 'pagdivida', cat: 'Limite do cartão', sub: '', upd: ag }); if (!t.venc && c.tipo === 'cartao') t.venc = vencDe(c, t.data) || undefined; n++; }
+  if (n) IDX = null;
+  try { jurosPixCredito(); } catch (e) { console.warn(e); }
+  S.mig = 18; salvaLocal();
+  if (n) setTimeout(() => toast(`Corrigi ${n} parcela(s) de Pix no crédito entre vocês: contam como dívida do cartão, não como gasto`), 2600);
+}
+// juros do Pix no crédito: a parcela no cartão = parte do valor do Pix + juros. O valor do Pix vem do "Valor adicionado na conta
+// por cartão de crédito" (Nubank) ou é informado na parcela. Cada parcela guarda pixBase (valor do Pix por parcela) e pixJuros.
+const ehPixCred = t => !!t && t.valor < 0 && /PIX NO CREDITO/.test(P.norm(t.desc || '')) && ehCart(conta(t.conta));
+const nParc = t => { const m = /(\d+)\s*\/\s*(\d+)/.exec(t.parc || ''); return m ? [+m[1], +m[2]] : [1, 1]; };
+// parcelas da mesma compra: mesmo cartão, mesmo nome, mesmo nº de parcelas e mesmo valor
+function grupoPixCred(t) {
+  const [, N] = nParc(t), k = P.norm(t.nome || P.clean(t.desc).nome);
+  return live().filter(o => ehPixCred(o) && o.conta === t.conta && nParc(o)[1] === N && Math.abs(o.valor - t.valor) < 0.02 && P.norm(o.nome || P.clean(o.desc).nome) === k);
+}
+function poeJurosPix(G, total, origem, ag) {
+  const N = nParc(G[0])[1], base = Math.round(total / N * 100) / 100; let mud = 0;
+  for (const o of G) { const j = Math.round((-o.valor - base) * 100) / 100;
+    const nv = { pixBase: base, pixTot: Math.round(total * 100) / 100, pixJuros: j > 0.004 ? j : 0, pixAdic: origem };
+    if (o.pixJuros !== nv.pixJuros || o.pixAdic !== nv.pixAdic || o.pixBase !== nv.pixBase || o.pixTot !== nv.pixTot) { Object.assign(o, nv); o.upd = ag; mud++; } }
+  return mud;
+}
+function jurosPixCredito() {
+  const ag = Date.now(), usados = new Set(S.tx.filter(t => !t.del && t.pixAdic && t.pixAdic !== 'manual').map(t => t.pixAdic)), feitos = new Set(); let mud = 0;
+  const adic = live().filter(t => t.valor > 0 && /VALOR ADICIONADO NA CONTA POR CARTAO/.test(P.norm(t.desc || '')));
+  for (const t of live()) { if (!ehPixCred(t) || feitos.has(t)) continue;
+    const G = grupoPixCred(t); G.forEach(o => feitos.add(o));
+    if (G.some(o => o.pixAdic === 'manual')) { const m = G.find(o => o.pixAdic === 'manual'); mud += poeJurosPix(G, m.pixTot || m.pixBase * nParc(m)[1], 'manual', ag); continue; }
+    const ja = G.find(o => o.pixAdic && S.tx.some(x => x.id === o.pixAdic && !x.del)); if (ja) { const a = S.tx.find(x => x.id === ja.pixAdic); mud += poeJurosPix(G, a.valor, a.id, ag); continue; }
+    const c = conta(t.conta), [k, N] = nParc(t), tot = -t.valor * N;
+    const est = addMonth(t.data.slice(0, 7), -(k - 1)) + '-' + P.pad(Math.min(28, +t.data.slice(8, 10))); // data aproximada da 1ª parcela
+    let best = null, bd = 99;
+    for (const a of adic) { if (usados.has(a.id)) continue; const ca = conta(a.conta); if (!ca || ca.dono !== c.dono) continue;
+      if (a.valor > tot + 0.01 || a.valor < tot * 0.5) continue;
+      const d = P.diffDias(est, a.data); if (d < -5 || d > 40) continue; // o dinheiro entra uns dias antes da 1ª parcela
+      const dd = Math.abs(d - 3); if (dd < bd) { bd = dd; best = a; } }
+    if (best) { usados.add(best.id); mud += poeJurosPix(G, best.valor, best.id, ag); }
+    else if (G.some(o => o.pixAdic)) { for (const o of G) { delete o.pixAdic; delete o.pixBase; delete o.pixJuros; delete o.pixTot; o.upd = ag; } mud++; } }
+  if (mud) IDX = null;
+  return mud;
+}
+// cofrinhos e cotas criados sem saldo: passam a mostrar o que entrou por eles (marcados "parcial" até informar o total)
+function migra17() {
+  const ag = Date.now();
+  for (const c of S.contas) if (c.tipo === 'invest' && c.semSaldo && !c.saldoRef) { const L = S.tx.filter(t => !t.del && t.conta === c.id); const v = L.reduce((a, t) => a + t.valor, 0);
+    if (L.length && v >= -0.004) { delete c.semSaldo; c.parcial = true; c.saldoIni = c.saldoIni || 0; c.upd = ag; } }
+  S.mig = 17; salvaLocal();
 }
 // entrada marcada como gasto que é Pix da família, ou "gasto" que é a outra ponta de uma transferência: volta a ser transferência
 function gastoQueETransf(t, byId) {
@@ -1487,8 +1545,10 @@ function abertoCartao(c) {
     if (aberto && (!g.prox || +p[1] < g.prox)) { g.prox = +p[1]; g.proxVenc = t.venc; }
   }
   for (const g of grupos.values()) {
-    const m0 = mkey(g.maxT.venc || g.maxT.data); for (let k = g.max + 1; k <= g.de; k++) add(addMonth(m0, k - g.max), g.valor);
-    g.faltam = g.prox ? g.de - g.prox + 1 : g.de - g.max; if (!g.prox && g.faltam > 0) { g.prox = g.max + 1; g.proxVenc = addMeses(g.maxT.venc || g.maxT.data, 1); }
+    // parcelas que o extrato ainda não trouxe: as que já venceram foram cobradas em faturas passadas (já pagas), só contam as que vêm
+    const v0 = g.maxT.venc || vencDe(c, g.maxT.data) || g.maxT.data, fat = cobraDe(c) === 'fatura'; let prim = null, nPrim = 0, nFut = 0;
+    for (let k = g.max + 1; k <= g.de; k++) { const vk = addMeses(v0, k - g.max); if (fat && vk < hoje && !g.prox) continue; add(mkey(vk), g.valor); nFut++; if (!prim) { prim = vk; nPrim = k; } }
+    g.faltam = g.prox ? g.de - g.prox + 1 : nFut; if (!g.prox && nFut) { g.prox = nPrim; g.proxVenc = prim; }
   }
   return { total: Math.round(total * 100) / 100, porMes, parcelas: [...grupos.values()].filter(g => g.faltam > 0).sort((a, b) => (a.proxVenc || '').localeCompare(b.proxVenc || '')) };
 }
@@ -1560,7 +1620,10 @@ function gasto(t) {
 }
 // gasto dividido em várias categorias: cada parte entra na sua (se a soma não fecha com o valor, conta inteiro na categoria principal)
 const temPartes = t => t.tipo === 'despesa' && Array.isArray(t.partes) && t.partes.length > 1 && Math.abs(t.partes.reduce((a, p) => a + (+p.valor || 0), 0) - t.valor) < 0.011;
-const partesGasto = (t, g) => temPartes(t) ? t.partes.map(p => ({ cat: p.cat || '', sub: p.sub || '', v: +p.valor || 0 })) : [{ cat: g.cat, sub: g.sub, v: valorGasto(t) }];
+const JUROS_PIX = 'Juros do Pix no crédito';
+const partesGasto = (t, g) => temPartes(t) ? t.partes.map(p => ({ cat: p.cat || '', sub: p.sub || '', v: +p.valor || 0 }))
+  : t.pixJuros > 0.004 && t.valor < 0 ? [{ cat: g.cat, sub: g.sub, v: Math.round((valorGasto(t) + t.pixJuros) * 100) / 100 }, { cat: 'Empréstimos e juros', sub: JUROS_PIX, v: -t.pixJuros }]
+  : [{ cat: g.cat, sub: g.sub, v: valorGasto(t) }];
 const ehReceita = t => (t.tipo === 'receita' && !interno(t)) || (t.tipo === 'transf' && t.valor > 0 && transfFora(t));
 // transferência que não é entre contas de vocês (Pix para outra pessoa/empresa, ou ainda sem a outra conta): conta como despesa/receita
 function transfFora(t) {
@@ -2230,7 +2293,7 @@ document.addEventListener('click', e => {
 function cardSaldos(L) {
   const mk = V.mes;
   const linha = ({ c, s, m, semExtrato }, sub) => { const r = semExtrato ? 0 : rendeuMes(c, mk); const aberto = V.abreConta === c.id && m && s != null;
-    return `<div class="it" ${semExtrato ? '' : s == null ? `data-editconta="${c.id}"` : `data-abreconta="${c.id}"`} ${sub ? 'style="padding-left:22px"' : ''}>${sub ? `<div class="ic" style="width:32px;height:32px;background:var(--accbg);color:var(--acc)">${ti(c.capital || /^COTAS CAPITAL/.test(P.norm(c.nome)) ? 'coins' : 'pig', 18)}</div>` : logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${sub ? (c.capital || /^COTAS CAPITAL/.test(P.norm(c.nome)) ? 'Cotas capital · volta quando fechar a conta' : 'Cofrinho') : donoTag(c.dono)} ${c.saldoRef ? 'em ' + dshort(c.saldoRef.data) : c.tipo === 'conta' ? '' : 'estimado'}</div></div><div class="val ${s != null && s < 0 ? 'neg' : ''}">${semExtrato ? '<span class="tag">sem extrato</span>' : s == null ? '<span class="tag amb">informar</span>' : esc(brl(s))}${r > 0.004 ? `<div class="tiny" style="color:var(--grn)">rendeu ${esc(brl(r))}</div>` : ''}</div></div>${aberto ? detalheConta(c, m) : ''}`; };
+    return `<div class="it" ${semExtrato ? '' : s == null ? `data-editconta="${c.id}"` : `data-abreconta="${c.id}"`} ${sub ? 'style="padding-left:22px"' : ''}>${sub ? `<div class="ic" style="width:32px;height:32px;background:var(--accbg);color:var(--acc)">${ti(c.capital || /^COTAS CAPITAL/.test(P.norm(c.nome)) ? 'coins' : 'pig', 18)}</div>` : logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${sub ? (c.capital || /^COTAS CAPITAL/.test(P.norm(c.nome)) ? 'Cotas capital · volta quando fechar a conta' : 'Cofrinho') : donoTag(c.dono)} ${c.saldoRef ? 'em ' + dshort(c.saldoRef.data) : c.tipo === 'conta' ? '' : c.parcial ? 'só o que entrou desde ' + dshort(live().filter(t => t.conta === c.id).reduce((a, t) => !a || t.data < a ? t.data : a, '') || today()) + ' · toque para informar o total' : 'estimado'}</div></div><div class="val ${s != null && s < 0 ? 'neg' : ''}">${semExtrato ? '<span class="tag">sem extrato</span>' : s == null ? '<span class="tag amb">informar</span>' : esc(brl(s))}${r > 0.004 ? `<div class="tiny" style="color:var(--grn)">rendeu ${esc(brl(r))}</div>` : ''}</div></div>${aberto ? detalheConta(c, m) : ''}`; };
   const grupo = (tipos, titulo) => {
     const G = L.filter(x => tipos.includes(x.c.tipo) && !(x.c.tipo === 'invest' && x.c.daConta && L.some(y => y.c.id === x.c.daConta))); if (!G.length) return '';
     const todos = G.flatMap(x => [x, ...L.filter(y => y.c.tipo === 'invest' && y.c.daConta === x.c.id)]);
@@ -2791,7 +2854,7 @@ function rAno() {
   <div class="hero"><div class="lbl">Saldo do ano</div><div class="big">${esc(brl(ent - desp))}</div><div class="two"><div>Entradas<b>${esc(brl(ent))}</b></div><div style="text-align:right">Despesas<b>${esc(brl(desp))}</b></div></div>
   <div class="sep"><span>Média de despesas por mês</span><b style="font-size:15px">${esc(brl(desp / comDados))}</b></div></div>
   ${(() => { const rend = D.L.filter(t => t.tipo === 'receita' && t.cat === 'Rendimentos'); const rc = rend.filter(t => (conta(t.conta) || {}).tipo === 'invest').reduce((a, t) => a + t.valor, 0), rcc = rend.reduce((a, t) => a + t.valor, 0) - rc;
-    const jur = -D.L.filter(t => t.tipo === 'despesa' && t.sub === 'Juros').reduce((a, t) => a + t.valor, 0) + D.L.filter(t => t.tipo === 'despesa' && t.sub !== 'Juros' && t.juros > 0).reduce((a, t) => a + t.juros, 0);
+    const jur = -D.L.filter(t => t.tipo === 'despesa' && t.sub === 'Juros').reduce((a, t) => a + t.valor, 0) + D.L.filter(t => t.tipo === 'despesa' && t.sub !== 'Juros' && t.juros > 0).reduce((a, t) => a + t.juros, 0) + D.L.filter(t => t.pixJuros > 0).reduce((a, t) => a + t.pixJuros, 0);
     const dsc = D.L.filter(t => t.tipo === 'receita' && t.cat === 'Descontos e cashback').reduce((a, t) => a + t.valor, 0) + D.L.filter(t => t.desconto > 0).reduce((a, t) => a + t.desconto, 0);
     return rcc + rc + jur + dsc > 0.004 ? `<div class="card"><h2>Rendimentos, descontos e juros</h2><div class="list">
       <div class="it" style="cursor:default"><div class="ic" style="background:var(--accbg);color:var(--grn)">${ti('trending-up', 20)}</div><div class="mid"><div class="t">Rendimento das contas</div></div><div class="val pos">${esc(brl(rcc))}</div></div>
@@ -2998,7 +3061,7 @@ function itemTx(t, susp) {
     if (!sub) sub = null;
   } else sub = (temPartes(t) ? 'Dividido: ' + t.partes.map(p => p.sub || p.cat || 'sem categoria').join(' + ') : t.tipo === 'despesa' || t.tipo === 'receita' || t.tipo === 'entdivida' ? (t.cat ? t.cat + (t.sub ? ' › ' + t.sub : '') : 'Sem categoria') : TIPOS[t.tipo]) + ' · ' + (c.nome || '') + ' ' + (pnome(c.dono)[0] || '');
   const aPagar = ehCart(c) && naFatura(t) && !t.pagoEm && t.aberto;
-  const extra = [t.parc ? 'parcela ' + t.parc : '', t.venc && ehCart(c) ? 'vence ' + dshort(t.venc) : '', t.pagoEm && t.venc && t.pagoEm > t.venc ? 'paga com atraso' : '', t.vencRef ? 'conta de ' + MESC[+t.vencRef.slice(5, 7) - 1] + (t.data > t.vencRef ? ' · ' + P.diffDias(t.data, t.vencRef) + 'd de atraso' : ' · em dia') + (t.juros ? ' · juros ' + brl(t.juros) : '') : ''].filter(Boolean).join(' · ');
+  const extra = [t.parc ? 'parcela ' + t.parc : '', t.venc && ehCart(c) ? 'vence ' + dshort(t.venc) : '', t.pagoEm && t.venc && t.pagoEm > t.venc ? 'paga com atraso' : '', t.vencRef ? 'conta de ' + MESC[+t.vencRef.slice(5, 7) - 1] + (t.data > t.vencRef ? ' · ' + P.diffDias(t.data, t.vencRef) + 'd de atraso' : ' · em dia') + (t.juros ? ' · juros ' + brl(t.juros) : '') : '', t.pixJuros > 0.004 ? 'juros ' + brl(t.pixJuros) : ''].filter(Boolean).join(' · ');
   const tf = transfFora(t), cor = (t.tipo === 'transf' && !tf) || t.tipo === 'neutro' || t.tipo === 'pagdivida' && !ehCart(c) ? 'var(--tx3)' : t.valor > 0 ? 'var(--grn)' : 'var(--red)';
   const subHtml = susp ? '<span style="color:var(--amb);font-weight:600">Parece transferência · confirmar?</span>' : sub == null ? '<span style="color:var(--amb);font-weight:600">Transferência · escolher a outra conta</span>' : esc(sub) + (extra ? ' · ' + esc(extra) : '') + (atrasada(t) ? ' · <b style="color:var(--red)">atrasada</b>' : '');
   return `<div class="linha ${susp ? 'duv' : ''}" ${susp ? `data-susp="${susp}"` : `data-tx="${t.id}"`} style="cursor:pointer"><span class="icl">${ico}${mini}</span><div class="mid"><div class="t">${esc(titulo)}</div><div class="s">${subHtml}</div></div><div class="v" style="color:${cor}">${t.valor > 0 && (t.tipo !== 'transf' || tf) ? '+ ' : t.valor < 0 && (t.tipo !== 'transf' || tf) ? '− ' : ''}${esc(brl(Math.abs(t.valor)))}</div>${aPagar ? `<button class="bolinha" data-pagotx="${t.id}" aria-label="Marcar como pago">${ti('circle', 22)}</button>` : ''}</div>`;
@@ -3298,6 +3361,9 @@ function editarTx(t, modo) {
     <div id="ed-vr-w" style="display:none"><div class="campo"><span class="k">${ti('calendar-event', 18)}</span><div class="v"><div class="l">Conta com vencimento em</div><input class="f" id="ed-vr" type="date" value="${vr0}" style="border:0;padding:2px 0;background:transparent"></div><button class="chip" id="ed-vr-x" type="button" style="${vr0 ? '' : 'display:none'}">Limpar</button></div>
       <div class="tiny" id="ed-vr-info" style="margin:-2px 2px 6px"></div>
       <div class="campo" id="ed-jur-w" style="display:none"><span class="k" style="color:var(--red)">${ti('alert-triangle', 18)}</span><div class="v"><div class="l">Juros e multa por atraso</div><input class="f" id="ed-jur" inputmode="decimal" value="${base.juros ? String(base.juros.toFixed(2)).replace('.', ',') : ''}" placeholder="0,00" style="border:0;padding:2px 0;background:transparent"></div></div></div>
+    ${!novo && ehPixCred(base) ? (() => { const N = nParc(base)[1], tb = base.pixTot || (base.pixBase ? Math.round(base.pixBase * N * 100) / 100 : 0);
+      return `<div class="campo"><span class="k">${ti('cash', 18)}</span><div class="v"><div class="l">Valor do Pix, sem juros${N > 1 ? ` (total das ${N} parcelas)` : ''}</div><input class="f" id="ed-pixb" inputmode="decimal" value="${tb ? String(tb.toFixed(2)).replace('.', ',') : ''}" placeholder="quanto chegou para quem recebeu" style="border:0;padding:2px 0;background:transparent"></div></div>
+      <div class="tiny" id="ed-pixinfo" style="margin:-2px 2px 6px">${base.pixJuros > 0.004 ? `Juros nesta parcela: <b>${esc(brl(base.pixJuros))}</b>${N > 1 ? ` · na compra toda: <b>${esc(brl(-base.valor * N - tb))}</b>` : ''}${base.pixAdic && base.pixAdic !== 'manual' ? ' · calculado pelo “Valor adicionado” na conta' : ''}` : 'O valor da parcela inclui os juros. Informe quanto foi o Pix para o app separar os juros.'}</div>`; })() : ''}
     <div id="ed-venc-w" style="${ehCt ? '' : 'display:none'}"><div class="campo"><span class="k">${ti('calendar-event', 18)}</span><div class="v"><div class="l">${novo ? '1º vencimento' : 'Vencimento'}</div><input class="f" id="ed-venc" type="date" value="${base.venc || ''}" style="border:0;padding:2px 0;background:transparent"></div>
       ${novo ? `<div style="width:90px"><div class="l tiny">Parcelas</div><input class="f" id="ed-np" inputmode="numeric" value="1" style="padding:6px 8px"></div>` : ''}</div>
       ${novo ? `<div class="chips" id="ed-npc" style="margin:2px 0 2px">${[1, 2, 3, 6, 10, 12].map(n => `<button class="chip ${n === 1 ? 'on' : ''}" data-np="${n}">${n}x</button>`).join('')}</div><div class="tiny" id="ed-npres" style="margin:0 2px 6px"></div>` : ''}
@@ -3443,6 +3509,10 @@ function editarTx(t, modo) {
     { const w = s.querySelector('#ed-vr-w'), vr = s.querySelector('#ed-vr').value, j = P.money(s.querySelector('#ed-jur').value);
       if (w.style.display !== 'none' && vr && t2.tipo === 'despesa') { t2.vencRef = vr; if (t2.data > vr && j > 0.009) t2.juros = Math.round(Math.min(j, Math.abs(t2.valor)) * 100) / 100; else delete t2.juros; }
       else { delete t2.vencRef; delete t2.juros; } }
+    { const pb = s.querySelector('#ed-pixb'); if (pb && ehPixCred(t2)) { const v0 = t2.pixTot || (t2.pixBase ? Math.round(t2.pixBase * nParc(t2)[1] * 100) / 100 : 0), vv = P.money(pb.value) || 0;
+      if (Math.abs(vv - v0) > 0.009) { const G = grupoPixCred(t2); if (!G.includes(t2)) G.push(t2);
+        if (vv > 0) { if (vv > -t2.valor * nParc(t2)[1] + 0.01) { toast('O valor do Pix não pode ser maior que a soma das parcelas'); return; } poeJurosPix(G, vv, 'manual', Date.now()); }
+        else { for (const o of G) { delete o.pixAdic; delete o.pixBase; delete o.pixJuros; delete o.pixTot; o.upd = Date.now(); } jurosPixCredito(); } } } }
     const pg = s.querySelector('#ed-pago'); if (pg) { if (pg.classList.contains('on')) { if (t2.aberto) { delete t2.aberto; t2.pagoEm = t2.pagoEm || today(); } } else { t2.aberto = true; delete t2.pagoEm; } }
     const c = conta(t2.conta); const ve = s.querySelector('#ed-venc').value;
     t2.venc = c && (c.tipo === 'cartao' || c.tipo === 'loja') ? (ve || vencDe(c, t2.data) || undefined) : undefined;
@@ -3462,7 +3532,7 @@ function editarTx(t, modo) {
       aprendeRegra(nomeOrig(t2) || nome, cls.value);
       const k = P.norm(nome);
       // só os do mesmo sentido (saiu/entrou) e nunca transferências ou pagamentos já ligados
-      for (const o of live()) if (o !== t2 && P.norm(o.nome) === k && classVal(o) !== cls.value && !o.travado && Math.sign(o.valor) === Math.sign(t2.valor) && o.tipo !== 'transf' && !o.contrato) { aplicaClass(o, cls.value); o.upd = Date.now(); n++; }
+      for (const o of live()) if (o !== t2 && P.norm(o.nome) === k && classVal(o) !== cls.value && !o.travado && Math.sign(o.valor) === Math.sign(t2.valor) && o.tipo !== 'transf' && !o.contrato && !(o.tipo !== 'pagdivida' && ehCart(conta(o.conta) || {}) && P.classify({ desc: o.desc, valor: o.valor, fitid: '' }, conta(o.conta), [], S.pessoas).auto === 'limite')) { aplicaClass(o, cls.value); o.upd = Date.now(); n++; }
     }
     t2.travado = true;
     if (!novo && t2.manual && t2.tipo === 'transf') { const o = S.tx.find(x => !x.del && (x.id === t2.par || x.id === 'esp|' + t2.id || 'esp|' + x.id === t2.id)); if (o && o.manual !== false) { o.valor = -t2.valor; o.data = t2.data; o.upd = Date.now(); } }
@@ -3788,7 +3858,7 @@ function confirmaImport() {
     if (l.parTx) { const o = S.tx.find(x => x.id === l.parTx); if (o && !o.travado) Object.assign(o, { tipo: 'neutro', cat: '', sub: '', upd: agora }); }
     if (l.espelho === 'invest' && t.tipo === 'transf' && c.tipo !== 'invest') { const nv = espelhaInvest(t, c, agora); if (nv) criouInv = nv; }
   }
-  conciliaFaturas(); pareiaTransf();
+  conciliaFaturas(); pareiaTransf(); try { jurosPixCredito(); } catch (e) { console.warn(e); }
   if (I.res.inicio && ['conta', 'beneficio', 'invest'].includes(c.tipo) && (!c.desde || I.res.inicio < c.desde)) { c.desde = I.res.inicio; c.upd = agora; }
   if (I.res.ag && I.res.cc && c.tipo === 'conta' && !c.agencia && !c.numero) { c.agencia = String(I.res.ag).replace(/\D/g, ''); c.numero = String(I.res.cc); c.dadosAuto = true; c.upd = agora; }
   if (I.res.acctKey && !(c.chaves || []).includes(I.res.acctKey)) { S.contas.forEach(x => x.chaves = (x.chaves || []).filter(k => k !== I.res.acctKey)); (c.chaves = c.chaves || []).push(I.res.acctKey); }
@@ -3982,11 +4052,13 @@ function espelhaInvest(t, c, agora = Date.now()) {
   const daConta = S.contas.filter(x => x.tipo === 'invest' && (x.daConta === c.id || (!x.daConta && x.dono === c.dono && P.norm(x.banco) === P.norm(c.banco))));
   let inv = daConta.find(x => P.norm(x.nome) === P.norm(nomeInv)) || (cap ? null : daConta.find(x => /^COFRINHO (MERCADO PAGO|NUBANK|INTER|SICREDI)$/.test(P.norm(x.nome)) && !live().some(y => y.conta === x.id)));
   if (inv && P.norm(inv.nome) !== P.norm(nomeInv) && nmC) { inv.nome = nomeInv; inv.upd = agora; }
-  if (!inv) { inv = { id: 'inv-' + uid(), nome: nomeInv, dono: c.dono, tipo: 'invest', banco: c.banco || c.nome, daConta: c.id, chaves: [], saldoIni: 0, semSaldo: true, upd: agora }; if (cap) inv.capital = true; S.contas.push(inv); criou = inv.nome; }
+  if (!inv) { inv = { id: 'inv-' + uid(), nome: nomeInv, dono: c.dono, tipo: 'invest', banco: c.banco || c.nome, daConta: c.id, chaves: [], saldoIni: 0, parcial: true, upd: agora }; if (cap) inv.capital = true; S.contas.push(inv); criou = inv.nome; }
   if (!inv.daConta) inv.daConta = c.id;
   const pal = cap ? (t.valor < 0 ? 'Integralizado de ' : 'Capital devolvido para ') : (t.valor < 0 ? 'Guardado de ' : 'Resgatado para ');
   if (!S.tx.some(x => x.id === 'esp|' + t.id)) S.tx.push({ id: 'esp|' + t.id, conta: inv.id, data: t.data, desc: pal + c.nome, nome: pal + c.nome, valor: -t.valor, tipo: 'transf', cat: 'Investimento', sub: '', criado: agora, upd: agora });
   t.cofre = inv.id; t.upd = agora;
+  // saldo do cofrinho = o que entrou por ele; se começar com resgate, não dá para saber (pede o saldo)
+  if (inv.parcial && !inv.saldoRef && !inv.saldoIni && S.tx.filter(x => !x.del && x.conta === inv.id).reduce((a, x) => a + x.valor, 0) < -0.004) { inv.semSaldo = true; delete inv.parcial; }
   return criou;
 }
 // ---- contratos de crédito (PDF do Mercado Pago e do Nubank)
@@ -4399,7 +4471,7 @@ function proximasFaturas(nMeses = 6) {
     const k = c.id + '|' + P.norm(t.nome || t.desc || '') + '|' + p[2] + '|' + Math.round(t.valor * 100);
     const o = ult.get(k); if (!o || +p[1] > o.n) ult.set(k, { t, c, n: +p[1], de: +p[2] });
   }
-  for (const { t, c, n, de } of ult.values()) { const m0 = mesDe(t); for (let k = n + 1; k <= de; k++) add(addMonth(m0, k - n), c, -t.valor); }
+  for (const { t, c, n, de } of ult.values()) { const v0 = t.venc || vencDe(c, t.data) || t.data; for (let k = n + 1; k <= de; k++) { const vk = addMeses(v0, k - n); if (vk >= hoje) add(mkey(vk), c, -t.valor); } }
   return meses.map(m => ({ m, ...R[m] })).filter(x => x.total > 0.004);
 }
 function rDividas() {
@@ -4411,9 +4483,12 @@ function rDividas() {
     const semVenc = itens.filter(t => !t.venc).length;
     const atrs = itens.filter(atrasada);
     const futuros = itens.filter(t => t.venc && t.venc >= hoje && !t.pagoEm).concat(atrs);
-    const porMes = {}; for (const t of futuros) { const k = mkey(t.venc); porMes[k] = (porMes[k] || 0) - t.valor; }
-    const tot = futuros.reduce((a, t) => a - t.valor, 0); totalAberto += tot;
-    const prox = futuros.sort((a, b) => a.venc.localeCompare(b.venc))[0];
+    let porMes = {}; for (const t of futuros) { const k = mkey(t.venc); porMes[k] = (porMes[k] || 0) - t.valor; }
+    let tot = futuros.reduce((a, t) => a - t.valor, 0);
+    let prox = futuros.sort((a, b) => a.venc.localeCompare(b.venc))[0];
+    // cartão com fatura: soma também as parcelas futuras que o extrato ainda não trouxe (Pix no crédito, compras parceladas)
+    if (cobraDe(c) === 'fatura' && !atrs.length) { const A = abertoCartao(c); if (A.total > tot + 0.004) { tot = A.total; porMes = A.porMes; const pv = A.parcelas.map(g => g.proxVenc).filter(Boolean).sort()[0]; if (pv && (!prox || pv < prox.venc)) prox = { venc: pv }; } }
+    totalAberto += tot;
     return { c, tot, porMes, prox, semVenc, n: itens.length, atr: atrs.reduce((a, t) => a - t.valor, 0), nAtr: atrs.length };
   }).filter(b => b.n || b.c.tipo === 'cartao');
   const ct = S.contratos.filter(c => V.quem === 'all' || c.dono === V.quem);
@@ -4866,7 +4941,7 @@ function detalheContaSheet(c) {
     ${(ref && !ref.manual) || (!ref && c.saldoIni) ? `<div class="tiny" style="margin:8px 2px 0">Saldo inicial: ${ref ? `${esc(brl(ref.valor))} em ${esc(dshort(ref.data))}, ${ref.manual ? 'informado por você' : 'vindo do extrato'}` : `${esc(brl(c.saldoIni))}, informado por você`}. <a href="#" id="dc-sini" style="color:var(--acc);font-weight:600">Trocar</a></div>` : ''}
     ${dsx ? `<div class="aviso red" data-difsaldo="${c.id}" style="margin-top:10px">${ti('scale', 18)}<span class="tx">Diferença de ${esc(brl(Math.abs(dsx.dif)))} com o extrato de ${esc(dshort(dsx.h.data))}</span><b class="ac">Resolver</b></div>` : ''}
     ${sd != null && sd < 0 && c.tipo === 'invest' ? `<div class="aviso amb" id="dc-ajneg" style="margin-top:10px">${ti('alert-triangle', 18)}<span class="tx">Só tem resgates aqui. Informe o saldo que o cofrinho tem hoje.</span><b class="ac">Informar</b></div>` : ''}
-    ${cof.map(x => { const v = saldoConta(x); return `<div class="card" style="margin:10px 0 0;padding:12px 14px"><div class="row" style="gap:10px">${icBox(x.capital ? 'coins' : 'pig-money', '#6D5FD9', 34)}<div style="flex:1"><div style="font-weight:600">${esc(x.nome)}</div><div class="tiny">${rendeuMes(x, mk) ? 'Rendeu ' + esc(brl(rendeuMes(x, mk))) + ' em ' + MES[+mk.slice(5) - 1].toLowerCase() : nomeCofre(x)}</div></div><b>${v == null ? '—' : esc(brl(v))}</b></div>
+    ${cof.map(x => { const v = saldoConta(x); return `<div class="card" style="margin:10px 0 0;padding:12px 14px"><div class="row" style="gap:10px">${icBox(x.capital ? 'coins' : 'pig-money', '#6D5FD9', 34)}<div style="flex:1"><div style="font-weight:600">${esc(x.nome)}</div><div class="tiny">${rendeuMes(x, mk) ? 'Rendeu ' + esc(brl(rendeuMes(x, mk))) + ' em ' + MES[+mk.slice(5) - 1].toLowerCase() : nomeCofre(x)}${x.parcial && !x.saldoRef ? ' · só o que entrou pelos extratos' : ''}</div></div><b>${v == null ? '—' : esc(brl(v))}</b></div>
       <div class="grid2" style="margin-top:10px"><button class="btn sm" data-gd="${x.id}" style="background:var(--viobg);color:var(--vio)">Guardar</button><button class="btn sm" data-rs="${x.id}">Resgatar</button></div>${v != null && v < 0 ? `<div class="tiny" style="color:var(--amb);margin-top:6px">Saldo negativo: <a href="#" data-ajc="${x.id}" style="color:inherit;font-weight:700">informe quanto tem</a></div>` : ''}</div>`; }).join('')}
     ${c.tipo === 'invest' ? `<div class="grid2" style="margin-top:10px"><button class="btn sm" data-gd="${c.id}" style="background:var(--viobg);color:var(--vio)">Guardar</button><button class="btn sm" data-rs="${c.id}">Resgatar</button></div>` : ''}
     ${c.tipo === 'conta' ? `<div class="grupo-t">Dados para reconhecer Pix</div><div class="menu" id="dc-pix" style="cursor:pointer">
@@ -5027,13 +5102,13 @@ function editarConta(c, grupo, pre = {}) {
     if (novo) b.ordem = Math.max(0, ...S.contas.filter(x => grupoDe(x) === grupoDe(b)).map(x => x.ordem ?? 0)) + 1;
     const sv = s.querySelector('#cc-saldo').value.trim(), sn = P.money(sv), sd0 = s.querySelector('#cc-sdata').value, sd = /^\d{4}-\d{2}-\d{2}$/.test(sd0) && sd0 <= today() ? sd0 : today();
     const noDia = sd === today() ? saldoAtual : novo ? null : saldoEm(b, sd);
-    if (sv && !isNaN(sn) && sd !== today()) { if (noDia == null || Math.abs(sn - noDia) > 0.004) b.saldoRef = { valor: sn, data: sd, manual: true }; }
+    if (sv && !isNaN(sn) && sd !== today()) { if (noDia == null || Math.abs(sn - noDia) > 0.004) { b.saldoRef = { valor: sn, data: sd, manual: true }; delete b.parcial; } }
     else if (sv && !isNaN(sn) && b.tipo === 'invest' && saldoAtual != null && sn - saldoAtual > 0.004 && !novo) {
       // cofrinho: o que cresceu sem ninguém guardar é rendimento (separado do rendimento da conta)
       const d = today(), id = b.id + '|rend|' + d, ex = S.tx.find(x => x.id === id);
       if (ex) { ex.valor = Math.round((ex.valor + sn - saldoAtual) * 100) / 100; delete ex.del; ex.upd = Date.now(); }
       else S.tx.push({ id, conta: b.id, data: d, desc: 'Rendimento do cofrinho ' + b.nome, nome: 'Rendimento do cofrinho', valor: Math.round((sn - saldoAtual) * 100) / 100, tipo: 'receita', cat: 'Rendimentos', sub: '', criado: Date.now(), upd: Date.now() });
-    } else if (sv && !isNaN(sn) && (saldoAtual == null || Math.abs(sn - saldoAtual) > 0.004)) b.saldoRef = { valor: sn, data: today(), manual: true };
+    } else if (sv && !isNaN(sn) && (saldoAtual == null || Math.abs(sn - saldoAtual) > 0.004)) { b.saldoRef = { valor: sn, data: today(), manual: true }; delete b.parcial; }
     if (!sv && b.saldoRef) delete b.saldoRef;
     if (sv && !isNaN(sn)) delete b.semSaldo;
     if (!b.banco) b.banco = nome;
