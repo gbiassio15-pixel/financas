@@ -3725,8 +3725,13 @@ function montaPrevia(res, contaId, nomeArq) {
   const excl = new Set(S.tx.filter(t => t.del && !t.zerado && !/^(esp|tr|jr)\|/.test(t.id) && !t.juros).map(t => t.id));
   const naLoja = c && (c.tipo === 'loja' || c.tipo === 'cartao') ? live().filter(t => t.conta === contaId && t.venc) : [];
   const usados = new Set();
+  // Nubank repete o mesmo código (FITID) em todas as parcelas da compra: a parcela 2/3 tinha o mesmo id da 1/3 e era tida como repetida
+  const porId = new Map(S.tx.map(t => [t.id, t])), vistos = new Map();
   const linhas = res.rows.map(r => {
-    const id = contaId + '|' + r.fitid;
+    let id = contaId + '|' + r.fitid;
+    { const pr = P.clean(r.desc).parc, ex = porId.get(id), ja = vistos.get(id);
+      if (pr && ((ex && ex.parc && ex.parc !== pr) || (ja && ja !== pr))) id += '#' + pr;
+      if (!vistos.has(id)) vistos.set(id, pr || ''); }
     if (!ids.has(id) && c && (c.tipo === 'conta' || c.tipo === 'invest')) {
       // movimento de cofrinho lançado à mão antes: o do extrato não entra de novo
       const ig = live().find(t => t.conta === contaId && !usados.has(t.id) && (c.tipo === 'invest' ? /^esp\||^tr\|/.test(t.id) : t.manual && t.cofre) && Math.abs(t.valor - r.valor) < 0.006 && Math.abs(P.diffDias(t.data, r.data)) <= 2);
