@@ -452,14 +452,21 @@ P.csvGuess = function (rows) {
     let saldo = fi(/^(SALDO|SALDO \(R\$\)|SALDO EM R\$|SALDO R\$|SALDO DO DIA|BALANCE|PARTIAL_BALANCE)$/);
     if (saldo < 0) saldo = fi(/SALDO|BALANCE/);
     if (saldo === valor) saldo = -1;
-    if (data > -1 && valor > -1 && desc > -1) return { header: h, data, valor, desc, id, saldo, hist: hist !== desc ? hist : -1, cols: rows[h] };
+    // entrada e saída em colunas separadas; coluna C/D com o sentido
+    let ent = -1, sai = -1;
+    if (valor < 0) { ent = fi(/^(ENTRADAS?|CREDITOS?|VALOR (DE )?CREDITO|CREDITO \(R\$\)|RECEBIDO)$/); sai = fi(/^(SAIDAS?|DEBITOS?|VALOR (DE )?DEBITO|DEBITO \(R\$\)|PAGO)$/); if (ent < 0 || sai < 0) ent = sai = -1; }
+    const dc = fi(/^(D\/C|C\/D|DC|CD|NATUREZA|SINAL|DEBITO\/CREDITO|CREDITO\/DEBITO|TIPO)$/);
+    if (data > -1 && (valor > -1 || ent > -1) && desc > -1) return { header: h, data, valor, desc, id, saldo, hist: hist !== desc ? hist : -1, ent, sai, dc, cols: rows[h] };
   }
   return null;
 };
 
+P.sigCSV = cols => (cols || []).map(c => P.norm(c || '')).join('|');
 P.parseCSV = function (text, map) {
   const rows = P.splitCSV(text);
-  const g = map || P.csvGuess(rows);
+  // colunas que vocês já escolheram antes para um arquivo com este cabeçalho
+  const salvo = !map && Object.values(P.leitores || {}).find(x => x && x.csv && rows[x.csv.header] && P.sigCSV(rows[x.csv.header]) === x.sig);
+  const g = map || (salvo && salvo.csv) || P.csvGuess(rows);
   const H = g ? rows[g.header].map(P.norm).join('|') : '';
   let banco = '', tipo = 'conta', inv = false;
   if (/IDENTIFICADOR/.test(H) && /CODTRANSACAO/.test(H)) banco = 'Sicredi';
@@ -475,7 +482,9 @@ P.parseCSV = function (text, map) {
   for (let i = g.header + 1; i < rows.length; i++) {
     const r = rows[i];
     const data = P.date(r[g.data]);
-    let valor = P.money(r[g.valor]);
+    let valor = g.valor > -1 ? P.money(r[g.valor]) : NaN;
+    if (isNaN(valor) && g.ent > -1 && g.sai > -1) { const e = Math.abs(P.money(r[g.ent] || '') || 0), sa = Math.abs(P.money(r[g.sai] || '') || 0); if (e || sa) valor = Math.round((e - sa) * 100) / 100; }
+    if (g.dc > -1 && !isNaN(valor)) { const x = P.norm(r[g.dc] || ''); if (/^(D|DEBITO)$/.test(x)) valor = -Math.abs(valor); else if (/^(C|CREDITO)$/.test(x)) valor = Math.abs(valor); }
     if (!data || isNaN(valor)) continue;
     if (g.saldo > -1 && r[g.saldo] !== undefined && r[g.saldo] !== '') { const sv = P.money(r[g.saldo]); if (!isNaN(sv)) saldos.push([data, sv, i]); }
     if (inv || (map && map.inverter)) valor = -valor;
@@ -641,12 +650,18 @@ P.parsePDF = function (lines, refYear) {
     if (!desc || isNaN(valor)) continue;
     if (ultSaldo && ultSaldo.ordem === rows.length && !primSaldo) primSaldo = ultSaldo;
     const k = data + '|' + valor + '|' + P.norm(desc); seen[k] = (seen[k] || 0) + 1;
-    rows.push({ data, valor, desc, fitid: 'p:' + k + '|' + seen[k], venc: vencISO || undefined });
+    rows.push({ data, valor, desc, fitid: 'p:' + k + '|' + seen[k], venc: vencISO || undefined, geral: true, _dc: P.sinalValor('', rest.slice(rest.lastIndexOf(vtxt) + vtxt.length)) });
   }
   let banco = /NU PAGAMENTOS|NUBANK/.test(T) ? 'Nubank' : /SHOPEE/.test(T) ? 'Shopee' : /RIACHUELO|MIDWAY/.test(T) ? 'Riachuelo' : /INTER/.test(T) ? 'Inter' : /SICREDI/.test(T) ? 'Sicredi' : /MERCADO PAGO/.test(T) ? 'Mercado Pago' : '';
   const fatura = /FATURA|CARTAO|LIMITE/.test(T);
   // em fatura, compra vem positiva: vira saída (negativa)
   if (fatura) for (const r of rows) r.valor = -r.valor;
+  else if (rows.length) {
+    // extrato de conta: com "D"/"C" depois do valor, vale ele; se nenhum valor tem sinal, decide pelas palavras (e pede para conferir)
+    if (rows.some(r => r._dc)) for (const r of rows) { if (r._dc) r.valor = r._dc * Math.abs(r.valor); }
+    else if (!rows.some(r => r.valor < 0)) for (const r of rows) { const sg = P.sinalTexto(P.norm(r.desc)); if (sg) r.valor = sg * Math.abs(r.valor); else { r.valor = -Math.abs(r.valor); r.confira = true; } }
+  }
+  for (const r of rows) delete r._dc;
   // saldo: "Saldo final/atual/disponível" no texto, ou a coluna de saldo da linha mais recente
   let saldo = null, saldoData = null;
   if (!fatura) {
@@ -883,6 +898,7 @@ function migra() {
       if (t.par && t.par !== 'fora' && !t.paraConta && !t.manual) { const o = byId.get(t.par); if (o && !o.espTransf && !o.paraConta && !o.manual) { delete t.par; delete o.par; t.upd = o.upd = agora; } } }
     reaplicaRegras(); S.mig = 11; salvaLocal(); }
   P.meiChaves = S.meiChaves || [];
+  P.leitores = S.leitores || {};
   if (S.mig < 12) migra12();
   if (S.mig < 13) migra13();
   if (S.mig < 14) migra14();
@@ -1385,6 +1401,7 @@ const CFG = {
   pessoas: () => ({ pessoas: S.pessoas, upd: S.pessoasUpd || 0 }),
   orc: () => ({ orc: S.orc || {}, orcUpd: S.orcUpd || {} }),
   apelidos: () => ({ itens: S.apelidos || {} }),
+  leitores: () => ({ itens: S.leitores || {} }),
   recign: () => ({ itens: S.recIgn || [], upd: S.recIgnUpd || 0 }),
   meta: () => ({ mei: S.meiChaves || [], meiUpd: (S.cfgUpd || {}).mei || 0, apagados: S.apagados || {} }),
 };
@@ -1406,6 +1423,7 @@ function recebeCfg(snap) {
     const apR = ap.regras || {}; S.regras = S.regras.filter(r => !(r.user && apR[P.norm(r.k)] >= (r.upd || 0)));
   }
   if (docs.recign && (docs.recign.upd || 0) > (S.recIgnUpd || 0)) { S.recIgn = docs.recign.itens || []; S.recIgnUpd = docs.recign.upd; }
+  if (docs.leitores) { S.leitores = S.leitores || {}; for (const k in docs.leitores.itens || {}) { const r = docs.leitores.itens[k]; if (r && (r.upd || 0) > ((S.leitores[k] || {}).upd || 0)) S.leitores[k] = r; } P.leitores = S.leitores; }
   if (docs.apelidos) { S.apelidos = S.apelidos || {}; for (const k in docs.apelidos.itens || {}) { const r = docs.apelidos.itens[k]; if (r && (r.upd || 0) > ((S.apelidos[k] || {}).upd || 0)) S.apelidos[k] = r; } }
   if (docs.cats && (docs.cats.upd || 0) > (S.catsUpd || 0)) { S.cats = docs.cats.cats; S.catsUpd = docs.cats.upd; }
   if (docs.pessoas && (docs.pessoas.upd || 0) > (S.pessoasUpd || 0)) { S.pessoas = docs.pessoas.pessoas; S.pessoasUpd = docs.pessoas.upd; }
@@ -3368,6 +3386,9 @@ function campoClass(sel, op = {}) {
   sel.insertAdjacentElement('afterend', b); pinta(); sel.addEventListener('change', pinta);
 }
 // nome limpo do estabelecimento: "PAG*JOSEMARIA 0012" vira "Padaria do José" (a regra de categoria continua pelo nome do extrato)
+// o que o importador aprendeu: colunas de CSV ("csv:"), entrada/saída por descrição ("s:") e conta de cada tipo de arquivo ("c:")
+function aprendeLeitor(k, v) { if (!k) return; S.leitores = S.leitores || {}; S.leitores[k] = Object.assign({}, v, { upd: Date.now() }); P.leitores = S.leitores; save(false); }
+const sigLeitor = res => 'c:' + [res.formato, res.banco || '', res.tipo || '', P.norm(res.cab || '').replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)].join('|');
 const chaveApelido = desc => P.norm(P.clean(desc || '').nome || '');
 const apelidoDe = desc => { const a = (S.apelidos || {})[chaveApelido(desc)]; return a && a.nome ? a.nome : null; };
 const nomeOrig = t => (t && t.desc && P.clean(t.desc).nome) || (t && t.nome) || '';
@@ -3748,7 +3769,7 @@ async function lerArquivo(file) {
   if (/^(png|jpe?g|webp|heic|heif|gif|bmp)$/.test(ext) || /^image\//.test(file.type || '')) {
     const el = document.querySelector('#ocr-prog');
     const texto = await lerPrint(file, pct => { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = pct + '%'; });
-    return P.parsePrint(texto, new Date().getFullYear(), nome);
+    return P.parsePrint(texto, new Date().getFullYear(), nome, diaDoArquivo(file));
   }
   if (ext === 'pdf' || head.startsWith('%PDF')) {
     const lib = await pdfjs();
@@ -3789,13 +3810,17 @@ function donoDoArquivo(res, nomeArq) {
 function adivinhaConta(res, nomeArq) {
   if (res.acctKey) { const c = S.contas.find(c => (c.chaves || []).includes(res.acctKey)); if (c) return c.id; }
   const pg = contaPorSig(sigConta(res.ag, res.cc)); if (pg.length === 1) return pg[0].id;
-  const tipos = res.tipo === 'loja' ? ['loja'] : res.tipo === 'cartao' ? ['cartao', 'loja'] : res.tipo === 'beneficio' ? ['beneficio'] : ['conta'];
-  const cand = S.contas.filter(c => tipos.includes(c.tipo) && res.banco && P.norm(c.banco) === P.norm(res.banco));
+  const tipos = res.tipo === 'loja' ? ['loja'] : res.tipo === 'cartao' ? ['cartao', 'loja'] : res.tipo === 'beneficio' ? ['beneficio'] : res.tipo === 'invest' ? ['invest'] : ['conta'];
+  const cand = S.contas.filter(c => !c.arquivada && tipos.includes(c.tipo) && res.banco && P.norm(c.banco) === P.norm(res.banco));
   const dono = donoDoArquivo(res, nomeArq);
-  return (dono && cand.find(c => c.dono === dono) || cand.find(c => c.dono === S.eu) || cand[0] || {}).id || '';
+  const ach = (dono && cand.find(c => c.dono === dono) || (res.tipo === 'invest' ? (cand.length === 1 ? cand[0] : null) : cand.find(c => c.dono === S.eu) || cand[0]) || {}).id;
+  if (ach) return ach;
+  const ap = (S.leitores || {})[sigLeitor(res)]; return ap && conta(ap.conta) ? ap.conta : '';
 }
 function montaPrevia(res, contaId, nomeArq) {
   const c = conta(contaId);
+  // lido pelo leitor geral: entrada/saída que vocês já corrigiram antes vale de novo
+  for (const r of res.rows) if (r.geral && !r._sinalMao) { const a = (S.leitores || {})['s:' + chaveApelido(r.desc)]; if (a && a.s) { r.valor = a.s * Math.abs(r.valor); delete r.confira; } }
   // apagado em "Apagar dados" pode ser importado de novo; apagado um a um, não
   const ids = new Set(S.tx.filter(t => !t.del).flatMap(t => t.extId ? [t.id, t.extId] : [t.id]));
   // lançados à mão (ainda sem o extrato): o mesmo valor na mesma conta, até 3 dias, é o mesmo lançamento
@@ -3858,18 +3883,18 @@ function rImportar() {
   const I = V.imp;
   let h = cabecalho('Importar', false, false);
   if (!I) {
-    h += `<div class="drop" id="drop">${ic('up')}<div style="font-weight:700;margin-top:6px">Escolher arquivos</div><div class="small muted">Extrato OFX ou CSV · fatura ou contrato em PDF · print da fatura</div></div>
+    h += `<div class="drop" id="drop">${ic('up')}<div style="font-weight:700;margin-top:6px">Escolher arquivos</div><div class="small muted">Extrato OFX, CSV ou Excel · fatura, extrato ou contrato em PDF · prints</div></div>
     <div class="card" style="margin-top:14px"><h2>Como baixar em cada banco</h2>
     <div class="list small">
       <div class="it" style="cursor:default">${logoBanco({ banco: 'Nubank' })}<div class="mid"><b>Nubank</b><div class="s" style="white-space:normal">Conta: Extrato → ícone de compartilhar → OFX. Cartão: fatura → Exportar fatura (CSV) pelo e-mail.</div></div></div>
       <div class="it" style="cursor:default">${logoBanco({ banco: 'Sicredi' })}<div class="mid"><b>Sicredi</b><div class="s" style="white-space:normal">Extrato → período → Exportar em CSV ou OFX.</div></div></div>
       <div class="it" style="cursor:default">${logoBanco({ banco: 'Inter' })}<div class="mid"><b>Inter</b><div class="s" style="white-space:normal">Extrato → Exportar → OFX ou CSV.</div></div></div>
-      <div class="it" style="cursor:default">${logoBanco({ banco: 'Mercado Pago' })}<div class="mid"><b>Mercado Pago</b><div class="s" style="white-space:normal">Sua atividade → Extrato da conta → PDF ou CSV. O dinheiro guardado no cofrinho vai sozinho para a conta de investimento.</div></div></div>
+      <div class="it" style="cursor:default">${logoBanco({ banco: 'Mercado Pago' })}<div class="mid"><b>Mercado Pago</b><div class="s" style="white-space:normal">Sua atividade → Extrato da conta → PDF ou CSV. O dinheiro guardado no cofrinho vai sozinho para a conta de investimento. Rendimentos do cofrinho: print de “Movimentações do cofrinho”.</div></div></div>
       <div class="it" style="cursor:default">${logoBanco({ banco: 'BônusCred' })}<div class="mid"><b>BônusCred e Riachuelo</b><div class="s" style="white-space:normal">Baixe o extrato ou a fatura em PDF.</div></div></div>
       <div class="it" style="cursor:default">${logoBanco({ banco: 'Shopee' })}<div class="mid"><b>Shopee</b><div class="s" style="white-space:normal">Não tem arquivo: tire um print da fatura e importe a imagem. O app lê o texto e mostra para você conferir. Ou lance pelo botão + como compra parcelada.</div></div></div>
       <div class="it" style="cursor:default"><div class="ic" style="background:var(--ambbg);color:var(--amb)">${ti('file-dollar', 20)}</div><div class="mid"><b>Empréstimos</b><div class="s" style="white-space:normal">Importe o PDF do contrato (Mercado Pago: “Documento descritivo de crédito”; Nubank: contrato do empréstimo). Ele vai para Dívidas com todas as parcelas.</div></div></div>
     </div></div>
-    <p class="tiny">Caju e Flash não exportam extrato: lance pelo botão + em Lançamentos.</p>`;
+    <p class="tiny">Outro banco ou formato? Mande mesmo assim: o leitor geral tenta ler PDF, CSV e prints e mostra tudo para você conferir. O que você corrigir ele aprende.</p>`;
     $('#app').innerHTML = h;
     $('#drop').onclick = () => $('#fileIn').click();
     return;
@@ -3880,10 +3905,11 @@ function rImportar() {
   h += `<div class="card"><div class="row" style="gap:12px"><div class="ic" style="background:var(--accbg);color:var(--acc)">${ic('file', 'width="20" height="20"')}</div><div class="mid" style="flex:1;min-width:0"><div class="t" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(I.nomeArq)}</div><div class="s small muted">${esc(I.res.formato)}${I.res.banco ? ' · ' + esc(I.res.banco) : ' · formato genérico'} · ${L.length} lançamento(s)</div></div></div>
     <label class="l">Importar na conta</label><select class="f" id="imp-conta"><option value="">Escolha a conta…</option>${opContas}</select>
     ${!I.contaId ? (() => { const g = I.res.tipo === 'cartao' ? 'cartao' : I.res.tipo === 'loja' ? 'credito' : 'conta', bk = I.res.banco && BANCOS.find(([re]) => re.test(P.norm(I.res.banco))); return `<button class="btn full" id="imp-novaconta" style="margin-top:8px;color:var(--acc2)">${ti('plus', 16)} ${bk && bk[4] ? 'Cadastrar ' + esc(GRUPOS[g].um === 'conta' ? LOGO_NOME[bk[4]] || I.res.banco : GRUPOS[g].um + ' ' + (LOGO_NOME[bk[4]] || I.res.banco)) + ' agora' : 'Cadastrar uma ' + (g === 'conta' ? 'conta' : 'conta nova') + ' agora'}</button>`; })() : ''}
-    ${I.res.generico ? `<div class="banner amb" style="margin:10px 0 0">Formato que eu ainda não conheço: confira os valores e as datas antes de importar.<button class="btn sm" id="imp-inv" style="margin-left:auto">Inverter sinais</button></div>` : ''}
+    ${I.res.generico ? `<div class="banner amb" style="margin:10px 0 0">Lido pelo leitor geral: confira valores, datas e se cada um é entrada ou saída. O que você corrigir eu aprendo para a próxima.<button class="btn sm" id="imp-inv" style="margin-left:auto">Inverter todos</button></div>` : ''}
+    ${I.res.cofrinho ? `<div class="banner acc" style="margin:10px 0 0">Print do cofrinho: rendimentos entram como receita no cofrinho; o dinheiro guardado ou retirado que já veio no extrato da conta não entra de novo.</div>` : ''}
     ${I.res.prazo ? `<div class="banner acc" style="margin:10px 0 0">Data da compra = vencimento − ${I.res.prazo} dias.</div>` : ''}
     ${I.res.aviso ? `<div class="banner ${I.res.confira ? 'amb' : 'acc'}" style="margin:10px 0 0">${esc(I.res.aviso)}</div>` : ''}
-    ${I.res.formato === 'Imagem' && !I.res.aviso ? `<div class="banner amb" style="margin:10px 0 0">Lido de imagem: confira nomes e valores antes de importar.</div>` : ''}
+    ${I.res.formato === 'Imagem' && !I.res.aviso && !I.res.generico && !I.res.cofrinho ? `<div class="banner amb" style="margin:10px 0 0">Lido de imagem: confira nomes e valores antes de importar.</div>` : ''}
     ${exL.length ? `<div class="banner amb" style="margin:10px 0 0;align-items:center">${ti('trash', 18)} <span style="flex:1">${exL.length} lançamento(s) deste arquivo foram excluídos por vocês. Ficam de fora, a não ser que queira de volta.</span><button class="btn sm" id="imp-volta">${exL.every(l => l.sel) ? 'Deixar de fora' : 'Trazer de volta'}</button></div>` : ''}
     <div class="row wrap" style="gap:6px;margin-top:12px"><span class="tag acc">${novos.length} novos</span>${L.length - novos.length - exL.length ? `<span class="tag">${L.length - novos.length - exL.length} já importados</span>` : ''}${exL.length ? `<span class="tag red">${exL.length} excluídos antes</span>` : ''}${rev.length ? `<span class="tag amb">${rev.length} sem categoria</span>` : ''}</div>
   </div>
@@ -3891,8 +3917,8 @@ function rImportar() {
     const ci = catInfo(l.tipo, l.cat);
     return `<div class="prow ${l.dup ? 'dup' : ''}"><div class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" class="chk" data-isel="${i}" ${l.sel ? 'checked' : ''} ${l.dup ? 'disabled' : ''} style="margin-top:2px">
       <div style="flex:1;min-width:0"><div class="row between" style="gap:8px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px"><span style="color:${ci.cor};display:inline-flex">${ti(ci.i || ICON_CAT[l.cat] || ({ transf: 'arrows-exchange', pagdivida: 'credit-card-pay', neutro: 'player-pause' })[l.tipo] || (l.tipo === 'receita' ? 'coin' : 'help-circle'), 17)}</span>${esc(l.nome)}</b><b class="${l.r.valor > 0 ? 'pos' : ''}" style="white-space:nowrap">${esc(brl(l.r.valor))}</b></div>
-      <div class="tiny">${dshort(l.r.data)}${l.meio ? ' · ' + esc(l.meio) : ''}${l.r.venc ? ' · vence ' + dshort(l.r.venc) : ''}${l.dup ? (l.r._manual ? ' · <b style="color:var(--acc2)">você já lançou à mão</b>' : ' · já importado') : ''}${!l.dup && l.r._quase && S.tx.find(x => x.id === l.r._quase) ? ` · parece o que você lançou à mão (${esc(brl(S.tx.find(x => x.id === l.r._quase).valor))}) <button class="chip on" data-imesmo="${i}" style="padding:2px 8px">É o mesmo</button>` : ''}${l.excluido ? ' · <b style="color:var(--red)">excluído antes</b>' : ''}${l.auto === 'casal' ? ' · entre vocês' : ''}${l.auto === 'devol' ? ' · Pix devolvido' : ''}${l.auto === 'estorno' ? ' · estornado' : ''}${l.auto === 'limite' ? ' · limite do cartão' : ''}${l.parc ? ' · parcela ' + l.parc : ''}${l.confira ? ' · <b style="color:var(--amb)">confira o que foi</b>' : ''}${l.ilegivel ? ` · <b style="color:var(--amb)">${l.r.semValor ? 'valor não lido' : 'data ilegível'}: toque em Corrigir</b>` : ''}${l.espelho === 'invest' ? ' · vai para o investimento' : ''}</div>
-      ${l.dup ? '' : `<div class="row" style="gap:6px"><select class="f" data-icls="${i}" style="flex:1">${opcoesClass(classVal(l))}</select>${I.res.formato === 'Imagem' ? `<button class="btn sm" data-iedit="${i}" style="margin-top:6px">Corrigir</button>` : ''}</div>`}</div></div></div>`; }).join('')}</div>
+      <div class="tiny">${dshort(l.r.data)}${l.meio ? ' · ' + esc(l.meio) : ''}${l.r.venc ? ' · vence ' + dshort(l.r.venc) : ''}${l.dup ? (l.r._manual ? ' · <b style="color:var(--acc2)">você já lançou à mão</b>' : ' · já importado') : ''}${!l.dup && l.r._quase && S.tx.find(x => x.id === l.r._quase) ? ` · parece o que você lançou à mão (${esc(brl(S.tx.find(x => x.id === l.r._quase).valor))}) <button class="chip on" data-imesmo="${i}" style="padding:2px 8px">É o mesmo</button>` : ''}${l.excluido ? ' · <b style="color:var(--red)">excluído antes</b>' : ''}${l.auto === 'casal' ? ' · entre vocês' : ''}${l.auto === 'devol' ? ' · Pix devolvido' : ''}${l.auto === 'estorno' ? ' · estornado' : ''}${l.auto === 'limite' ? ' · limite do cartão' : ''}${l.parc ? ' · parcela ' + l.parc : ''}${l.confira ? ' · <b style="color:var(--amb)">confira o que foi</b>' : ''}${!l.dup && l.r.confira ? ' · <b style="color:var(--amb)">entrada ou saída? confira</b>' : ''}${l.ilegivel ? ` · <b style="color:var(--amb)">${l.r.semValor ? 'valor não lido' : 'data ilegível'}: toque em Corrigir</b>` : ''}${l.espelho === 'invest' ? ' · vai para o investimento' : ''}</div>
+      ${l.dup ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap"><select class="f" data-icls="${i}" style="flex:${l.r.geral ? '1 1 100%' : '1'};min-width:0">${opcoesClass(classVal(l))}</select>${l.r.geral ? `<button class="btn sm" data-isinal="${i}" style="margin-top:6px" title="Trocar entrada/saída">${ti('arrows-up-down', 15)} ${l.r.valor > 0 ? 'Entrada' : 'Saída'}</button>` : ''}${I.res.formato === 'Imagem' || I.res.generico ? `<button class="btn sm" data-iedit="${i}" style="margin-top:6px">Corrigir</button>` : ''}</div>`}</div></div></div>`; }).join('')}</div>
   <div style="position:sticky;bottom:calc(env(safe-area-inset-bottom) + 66px);display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:10px 0;margin:0 -16px;padding-left:16px;padding-right:16px;background:linear-gradient(to top,var(--bg) 75%,transparent)">
     <button class="btn" id="imp-cancel" style="background:var(--card);box-shadow:var(--sh)">Cancelar</button><button class="btn pri" id="imp-ok">Importar ${sel.length}</button></div>`;
   $('#app').innerHTML = h;
@@ -3901,7 +3927,11 @@ function rImportar() {
     const g = I.res.tipo === 'cartao' ? 'cartao' : I.res.tipo === 'loja' ? 'credito' : 'conta', bk = I.res.banco && BANCOS.find(([re]) => re.test(P.norm(I.res.banco)));
     editarConta(null, g, { logo: bk && bk[4], dono: donoDoArquivo(I.res, I.nomeArq), tipo: I.res.tipo === 'beneficio' ? 'beneficio' : null, aoSalvar: id => { V.imp = montaPrevia(I.res, id, I.nomeArq); rImportar(); } });
   };
-  if ($('#imp-inv')) $('#imp-inv').onclick = () => { I.res.rows.forEach(r => r.valor = -r.valor); V.imp = montaPrevia(I.res, I.contaId, I.nomeArq); rImportar(); };
+  if ($('#imp-inv')) $('#imp-inv').onclick = () => { I.res.rows.forEach(r => { r.valor = -r.valor; delete r.confira; if (r.geral) { r._sinalMao = true; const k = chaveApelido(r.desc); if (k) { S.leitores = S.leitores || {}; S.leitores['s:' + k] = { s: Math.sign(r.valor), upd: Date.now() }; } } }); P.leitores = S.leitores; save(false); V.imp = montaPrevia(I.res, I.contaId, I.nomeArq); rImportar(); };
+  document.querySelectorAll('[data-isinal]').forEach(x => x.onclick = e => { e.preventDefault(); const l = L[+x.dataset.isinal];
+    l.r.valor = -l.r.valor; l.r._sinalMao = true; delete l.r.confira; aprendeLeitor('s:' + chaveApelido(l.r.desc), { s: Math.sign(l.r.valor) });
+    if (l.auto !== 'manual') { const cl = P.classify(l.r, c, S.regras, S.pessoas); Object.assign(l, { tipo: cl.tipo, cat: cl.cat, sub: cl.sub, auto: cl.auto, espelho: cl.espelho }); }
+    rImportar(); });
   $('#imp-cancel').onclick = () => { V.imp = null; V.fila = []; rImportar(); };
   $('#imp-ok').onclick = confirmaImport;
   document.querySelectorAll('[data-iedit]').forEach(x => x.onclick = () => {
@@ -3931,6 +3961,7 @@ function rImportar() {
 function confirmaImport() {
   const I = V.imp; const c = conta(I.contaId);
   if (!c) { toast('Escolha a conta primeiro'); $('#imp-conta').focus(); return; }
+  if (I.res.generico || I.res.cofrinho) { const k = sigLeitor(I.res); if (((S.leitores || {})[k] || {}).conta !== c.id) aprendeLeitor(k, { conta: c.id }); }
   let n = 0, criouInv = ''; const agora = Date.now();
   for (const l of I.linhas) {
     // já importado: só atualiza a situação (paga / em aberto)
@@ -4399,6 +4430,8 @@ async function lerPrintPalavras(cv) {
   if (!ocrWorker11) { ocrWorker11 = await T.createWorker('por', 1); await ocrWorker11.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' }); }
   const { data } = await ocrWorker11.recognize(cv, {}, { text: true, tsv: true }); return data.tsv || '';
 }
+// dia em que o print foi tirado (para "Hoje" e "Ontem" no print)
+const diaDoArquivo = f => { const t = f && f.lastModified; if (!t || t > Date.now() + 864e5) return today(); const d = new Date(t); const x = P.iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); return x > today() ? today() : x; };
 const ehImagem = f => /\.(png|jpe?g|webp|heic|heif)$/i.test(f.name || '') || /^image\//.test(f.type || '');
 // lê todos os prints antes, para juntar os da mesma fatura (Shopee) e não duplicar
 async function preparaPrints(files) {
@@ -4406,7 +4439,7 @@ async function preparaPrints(files) {
   const lidos = [];
   for (let i = 0; i < imgs.length; i++) {
     $('#app').innerHTML = cabecalho('Importar', false, false) + `<div class="card empty"><div class="e">${ti('hourglass', 40)}</div>Lendo o print ${i + 1} de ${imgs.length}: <b id="ocr-prog">0%</b><br><span class="small">Na primeira vez demora mais, porque o app baixa o leitor de imagens.</span></div>`;
-    try { const txt = await lerPrint(imgs[i], p => { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = p + '%'; }); let res = P.parsePrint(txt, new Date().getFullYear(), imgs[i].name);
+    try { const txt = await lerPrint(imgs[i], p => { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = p + '%'; }); let res = P.parsePrint(txt, new Date().getFullYear(), imgs[i].name, diaDoArquivo(imgs[i]));
       if (res.banco === 'BônusCred' && lerPrint.ultimo) { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = 'conferindo os valores…';
         try { const r2 = P.parsePrintBonusTsv(await lerPrintPalavras(lerPrint.ultimo)); const bons = R => R.rows.filter(r => !r.semValor && !r.ilegivel).length; if (r2.rows.length && bons(r2) >= bons(res)) res = r2; } catch (e) { } }
       lidos.push({ name: imgs[i].name, res }); }
@@ -4422,6 +4455,7 @@ async function preparaPrints(files) {
       const j = r.doc ? g.res.rows.findIndex(o => o.doc === r.doc) : -1;
       if (j >= 0) { if (g.res.rows[j].semValor && !r.semValor) g.res.rows[j] = r; continue; }
       g.res.rows.push(r); } }
+  for (const g of grupos.values()) if (g.res.cofrinho) g.res.rows.sort((a, b) => b.data.localeCompare(a.data));
   const prontos = [...juntos, ...[...grupos.values()].map(g => ({ name: g.n > 1 ? g.n + ' prints · ' + (g.res.banco || 'imagem') : g.name, res: g.res }))];
   return [...files.filter(f => !ehImagem(f)), ...prontos];
 }
@@ -4561,34 +4595,89 @@ const proxUtil = iso => { let d = P.addDays(iso, 1); for (let n = 0; n < 10 && !
 // mesma movimentação em dois bancos: até 1 dia de diferença, ou o banco jogou para o próximo dia útil
 // (Sicredi e outros lançam o que foi feito no sábado, domingo, feriado ou sexta à noite só no dia útil seguinte)
 const pertoBanco = (a, b) => { if (a > b) [a, b] = [b, a]; return P.diffDias(b, a) <= 1 || b <= proxUtil(a); };
-P.parsePrint = function (texto, refYear, nomeArq) {
+// ---- leitor geral: datas soltas, entrada ou saída pelo texto
+// "Hoje", "Ontem", "26 de novembro", "26 nov", "26/11", "26/11/2026"
+P.dataSolta = function (N, refYear, hoje) {
+  hoje = hoje || today();
+  if (/^\W{0,3}HOJE\b/.test(N)) return hoje;
+  if (/^\W{0,3}ONTEM\b/.test(N)) return P.addDays(hoje, -1);
+  let m = N.match(/\b(\d{1,2})\s*(?:DE\s*)?(JANEIRO|FEVEREIRO|MARCO|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO|JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\b\.?(?:\s*(?:DE\s*)?(20\d{2}))?/);
+  if (m) { const mo = MESES_LONGOS[m[2]] || MESES[m[2]]; const d = P.iso(m[3] ? +m[3] : anoPara(mo, refYear), mo, +m[1]); return P.dataOk(d) ? d : null; }
+  m = N.match(/(?:^|[^\d])(\d{2}\/\d{2}(?:\/\d{2,4})?)(?![\d,])/); if (m) return P.date(m[1], refYear);
+  return null;
+};
+// sinal escrito junto do valor: "+ R$ 10,00", "-10,00", "10,00 D", "10,00 C", "(10,00)"
+P.sinalValor = function (txt, depois) {
+  const t = String(txt || '').trim(), a = String(depois || '').trim();
+  if (/^[-−–]/.test(t) || /R\$\s*[-−–]/.test(t) || /^\(.*\)$/.test(t)) return -1;
+  if (/^\+/.test(t)) return 1;
+  if (/^D\b/.test(a) || /^[-−–](\s|$)/.test(a)) return -1;
+  if (/^C\b/.test(a)) return 1;
+  return 0;
+};
+// entrada ou saída pelas palavras (0 = não dá para saber)
+P.sinalTexto = function (N) {
+  if (/RECEBID|RENDIMENTO|ESTORN|CASHBACK|DEVOLU|DEPOSITO|SALARIO|REEMBOLSO|RESGATE|CREDITO EM CONTA|PIX RECEBIDO|TRANSFERENCIA RECEBIDA|\bTED RECEBIDA|\bCAIU\b/.test(N)) return 1;
+  if (/COMPRA|PAGAMENTO|\bPAGO\b|ENVIAD|SAQUE|TARIFA|DEBITO|BOLETO|APLICACAO|PIX ENVIADO|TRANSFERENCIA ENVIADA|ANUIDADE|\bIOF\b/.test(N)) return -1;
+  return 0;
+};
+// print do cofrinho do Mercado Pago ("Movimentações do cofrinho")
+P.parsePrintCofrinho = function (L, refYear, hoje) {
+  const rows = [], seen = {}; let data = null;
+  for (let i = 0; i < L.length; i++) {
+    const N = P.norm(L[i]);
+    const mm = L[i].match(RS);
+    if (!mm) { const d = P.dataSolta(N, refYear, hoje); if (d) data = d; continue; }
+    if (!data) continue;
+    const mv = P.moneyOCR(mm[0]); if (!mv || !mv.v) continue;
+    let k, desc, s;
+    if (/RENDIMENTO/.test(N)) { k = 'r'; desc = 'Rendimentos'; s = 1; }
+    else if (/RETIRAD|RESGAT/.test(N)) { k = 's'; desc = 'Dinheiro retirado'; s = -1; }
+    else if (/RESERVAD|GUARDAD|DEPOSIT/.test(N)) { k = 'g'; desc = 'Dinheiro reservado'; s = 1; }
+    else { s = /[-−–]\s*R/.test(mm[0]) || /^[-−–]/.test(mm[0].trim()) ? -1 : 1; k = s > 0 ? 'e' : 's'; desc = L[i].replace(RS, '').replace(/[+−–-]\s*$/, '').replace(/^[^A-Za-zÀ-ú]*(?:\S{1,2}\s+)*/, '').trim() || 'Movimento do cofrinho'; }
+    const valor = Math.round(Math.abs(mv.v) * 100) / 100 * s;
+    const key = data + '|' + k + '|' + Math.round(Math.abs(valor) * 100); seen[key] = (seen[key] || 0) + 1;
+    rows.push({ data, valor, desc, fitid: 'cf:' + key + '|' + seen[key] });
+  }
+  return { formato: 'Imagem', banco: 'Mercado Pago', tipo: 'invest', cofrinho: true, rows };
+};
+P.parsePrint = function (texto, refYear, nomeArq, hoje) {
   const LL = texto.split(/\n/).map(s => s.replace(/[|]/g, ' ').trim()).filter(Boolean);
   const TT = P.norm(texto + ' ' + (nomeArq || ''));
   if (/EXTRATO SALDO CAJU|CAIU ?SALDO/.test(TT)) return P.parsePrintCaju(LL, refYear);
   if (/DETALHES DA FATURA/.test(TT) && /TRANSA|PARCELADO|\[\d\/\d\]/.test(TT) || /SHOPEE/.test(TT) && /PARCELADO/.test(TT)) return P.parsePrintShopee(LL, refYear);
   // BônusCred: pelo cabeçalho, pelo endereço do site, ou por várias linhas com vencimento e "pago em" lado a lado / "DOC 0000-0" (print rolado, sem cabeçalho)
+  if (/COFRINHO|CAIXINHA/.test(TT) && /RENDIMENTO|DINHEIRO RESERVADO|DINHEIRO RETIRADO/.test(TT)) return P.parsePrintCofrinho(LL, refYear, hoje);
   if (/BONUS ?CRED|EXTRATO DE COMPRAS|PAGO EM/.test(TT) && /VENCIMENTO/.test(TT) || /BONUSCRED/.test(TT.replace(/\s/g, '')) || (texto.match(/\d{2}\/\d{2}\/20\d{2}\s*\|?\s*\d{2}\/\d{2}\/20\d{2}/g) || []).length >= 2 || (TT.match(/\bDOC \d{4,}-\d/g) || []).length >= 2) return P.parsePrintBonus(LL);
   const linhas = texto.split(/\n/).map(s => s.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const T = P.norm(texto + ' ' + (nomeArq || ''));
   const MONEY = /-?\s*R\$\s*-?\s*\d{1,3}(?:\.\d{3})*,\d{2}|-?\d{1,3}(?:\.\d{3})*,\d{2}/g;
   const venc = (T.match(/VENC[A-Z]*[^0-9]{0,15}(\d{2}\/\d{2}(?:\/\d{2,4})?)/) || [])[1];
   const vencISO = venc ? P.date(venc, refYear) : null;
+  // fatura (tem vencimento): compra é saída; extrato de conta: o sinal vem do "+/−" ou das palavras
+  const fatura = !!vencISO || /FATURA|CARTAO DE CREDITO/.test(T);
   const rows = [], seen = {}; let ultData = null;
   for (let i = 0; i < linhas.length; i++) {
     const l = linhas[i], N = P.norm(l);
-    let m = l.match(/(\d{2}\/\d{2}(?:\/\d{2,4})?)/), data = m ? P.date(m[1], refYear) : null;
-    if (!data && (m = N.match(/\b(\d{1,2})\s*(?:DE\s*)?(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)[A-Z]*\b/))) data = P.date(m[1] + ' ' + m[2], refYear);
+    const vals = l.match(MONEY);
+    const data = P.dataSolta(N, refYear, hoje);
     if (data) ultData = data;
-    const vals = l.match(MONEY); if (!vals) continue;
+    if (!vals) continue;
     if (/TOTAL|SALDO|LIMITE|FATURA ATUAL|PAGAMENTO MINIMO|DISPONIVEL/.test(N)) continue;
-    let desc = l.replace(MONEY, '').replace(/(\d{2}\/\d{2}(?:\/\d{2,4})?)/, '').replace(/\b\d{1,2}\s*(de\s*)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\b/i, '').replace(/\s{2,}/g, ' ').trim();
+    let desc = l.replace(MONEY, '').replace(/(\d{2}\/\d{2}(?:\/\d{2,4})?)/, '').replace(/\b\d{1,2}\s*(de\s*)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\b/i, '').replace(/^\s*(hoje|ontem)\b/i, '').replace(/\s[+−–-]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+    desc = desc.replace(/^[^A-Za-zÀ-ú0-9]*(?:[A-Za-z]{1,2}[,.]?\s+)?(?=[A-Za-zÀ-ú]{3})/, '').trim();
     if (desc.length < 3 && i > 0) desc = linhas[i - 1].replace(MONEY, '').trim();
     const d = data || ultData; if (!d || desc.length < 2) continue;
-    const valor = -Math.abs(P.money(vals[vals.length - 1])); if (isNaN(valor) || !valor) continue;
-    const k = d + '|' + valor + '|' + P.norm(desc); seen[k] = (seen[k] || 0) + 1;
-    rows.push({ data: d, valor, desc, fitid: 'img:' + k + '|' + seen[k], venc: vencISO || undefined });
+    const vt = vals[vals.length - 1], v = Math.abs(P.money(vt)); if (isNaN(v) || !v) continue;
+    const pos = l.indexOf(vt), antes = l.slice(Math.max(0, pos - 3), pos), depois = l.slice(pos + vt.length);
+    let s = P.sinalValor(antes.trim().endsWith('+') ? '+' + vt : vt, depois), confira = false;
+    if (fatura) { if (!s) s = /ESTORN|PAGAMENTO RECEBIDO|CREDITO/.test(P.norm(desc)) ? 1 : -1; else s = -s; }
+    else if (!s) { s = P.sinalTexto(P.norm(desc)); if (!s) { s = -1; confira = true; } }
+    const valor = s * v;
+    const k = d + '|' + (-v) + '|' + P.norm(desc); seen[k] = (seen[k] || 0) + 1;
+    rows.push({ data: d, valor, desc, fitid: 'img:' + k + '|' + seen[k], venc: vencISO || undefined, geral: true, confira: confira || undefined });
   }
-  return { formato: 'Imagem', banco: /SHOPEE/.test(T) ? 'Shopee' : '', tipo: 'loja', venc: vencISO, rows, generico: true };
+  return { formato: 'Imagem', banco: /SHOPEE/.test(T) ? 'Shopee' : '', tipo: fatura ? 'loja' : 'conta', venc: vencISO, rows, generico: true };
 };
 
 // extrato sem movimento: o mês conta como importado (com o saldo do extrato)
@@ -4620,12 +4709,16 @@ function mapearCSV(f, res) {
   const hi = res.preview.indexOf(cols);
   const op = sel => cols.map((c, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(c || 'Coluna ' + (i + 1))}</option>`).join('');
   const s = sheet(`<h2>Quais colunas são quais?</h2><p class="small muted">Não reconheci o formato de ${esc(f.name)}. Escolha uma vez; nas próximas eu já sei.</p>
-    <label class="l">Data</label><select class="f" id="mc-d">${op(0)}</select><label class="l">Descrição</label><select class="f" id="mc-s">${op(1)}</select><label class="l">Valor</label><select class="f" id="mc-v">${op(2)}</select>
+    <label class="l">Data</label><select class="f" id="mc-d">${op(0)}</select><label class="l">Descrição</label><select class="f" id="mc-s">${op(1)}</select><label class="l">Valor (ou entrada, se o banco separa)</label><select class="f" id="mc-v">${op(2)}</select>
+    <label class="l">Saída, se vem numa coluna separada</label><select class="f" id="mc-sai"><option value="-1">Não tem</option>${op(-1)}</select>
+    <label class="l">Coluna com C ou D (crédito/débito)</label><select class="f" id="mc-dc"><option value="-1">Não tem</option>${op(-1)}</select>
     <label class="row small" style="margin-top:10px"><input type="checkbox" class="chk" id="mc-inv"> Compras aparecem positivas (fatura)</label>
     <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="mc-ok">Continuar</button></div>`);
   s.querySelector('#mc-ok').onclick = async () => {
-    const map = { header: hi, data: +s.querySelector('#mc-d').value, desc: +s.querySelector('#mc-s').value, valor: +s.querySelector('#mc-v').value, id: -1, hist: -1, inverter: s.querySelector('#mc-inv').checked };
+    const v = +s.querySelector('#mc-v').value, sai = +s.querySelector('#mc-sai').value, dc = +s.querySelector('#mc-dc').value;
+    const map = { header: hi, data: +s.querySelector('#mc-d').value, desc: +s.querySelector('#mc-s').value, valor: sai > -1 ? -1 : v, ent: sai > -1 ? v : -1, sai, dc, id: -1, hist: -1, saldo: -1, inverter: s.querySelector('#mc-inv').checked };
     s.remove();
+    const sig = P.sigCSV(cols); aprendeLeitor('csv:' + sig, { csv: map, sig });
     const text = await f.text(); const r2 = P.parseCSV(text, map);
     V.imp = montaPrevia(r2, adivinhaConta(r2, f.name), f.name); rImportar();
   };
@@ -5079,7 +5172,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 46;
+const VERSAO = 47;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
@@ -5436,7 +5529,7 @@ async function salvarBackup() {
     add('Regras', S.regras.filter(r => r.user).map(r => ({ Texto: r.k, Tipo: r.tipo, Categoria: r.cat || '', Subcategoria: r.sub || '', upd: r.upd || 0 })));
     add('Metas', (S.metas || []).map(m => ({ _dados: JSON.stringify(m), id: m.id, Nome: m.nome, Alvo: m.alvo, Ate: m.prazo || '', upd: m.upd || 0 })));
     add('Pessoas', S.pessoas.map(p => ({ id: p.id, Nome: p.nome, Nomes_no_extrato: p.aliases.join(' | '), Email: p.email || '', _dados: JSON.stringify(p) })));
-    add('Info', [{ app: 'GeMa', versao: 4, catsUpd: S.catsUpd || 0, pessoasUpd: S.pessoasUpd || 0, salvo_por: S.eu, salvo_em: new Date().toISOString(), mei: (S.meiChaves || []).join(' | '), apagados: JSON.stringify(S.apagados || {}) }]);
+    add('Info', [{ app: 'GeMa', versao: 4, catsUpd: S.catsUpd || 0, pessoasUpd: S.pessoasUpd || 0, salvo_por: S.eu, salvo_em: new Date().toISOString(), mei: (S.meiChaves || []).join(' | '), apagados: JSON.stringify(S.apagados || {}), leitores: JSON.stringify(S.leitores || {}) }]);
     const out = X.write(wb, { type: 'array', bookType: 'xlsx' });
     const nome = 'gema-' + P.norm(donoNome(S.eu).split(' ')[0]).toLowerCase() + '-' + today() + '.xlsx';
     const file = new File([out], nome, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -5471,7 +5564,7 @@ async function lerBackup(file) {
   const pessoas = sh('Pessoas').filter(r => r.id).map(r => cheio(r, { id: str(r.id), nome: str(r.Nome), aliases: str(r.Nomes_no_extrato).split(' | ').filter(Boolean) }));
   const info = sh('Info')[0] || {};
   const metas = sh('Metas').filter(r => r.id).map(r => cheio(r, { id: str(r.id), nome: str(r.Nome), alvo: +r.Alvo || 0, prazo: str(r.Ate), upd: +r.upd || 0 }));
-  return { tx, contas, contratos, fixas, metas, cats, orc, orcUpd, regras, pessoas, de: str(info.salvo_por), mei: str(info.mei).split(' | ').filter(Boolean), apagados: json(str(info.apagados)) || {} };
+  return { tx, contas, contratos, fixas, metas, cats, orc, orcUpd, regras, pessoas, de: str(info.salvo_por), mei: str(info.mei).split(' | ').filter(Boolean), apagados: json(str(info.apagados)) || {}, leitores: json(str(info.leitores)) || {} };
 }
 $('#bkIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -5499,6 +5592,7 @@ $('#bkIn').onchange = async e => {
       S.metas = S.metas || []; for (const m of B.metas || []) { if (!vivo('metas', m)) continue; const a = S.metas.find(x => x.id === m.id); if (!a) S.metas.push(m); else if ((m.upd || 0) > (a.upd || 0)) Object.assign(a, m); }
       S.contratos = S.contratos.filter(x => vivo('contratos', x)); S.fixas = S.fixas.filter(x => vivo('fixas', x));
       if (!(S.meiChaves || []).length && B.mei.length) { S.meiChaves = B.mei; P.meiChaves = B.mei; }
+      { S.leitores = S.leitores || {}; for (const k in B.leitores || {}) { const r = B.leitores[k]; if (r && (r.upd || 0) > ((S.leitores[k] || {}).upd || 0)) S.leitores[k] = r; } P.leitores = S.leitores; }
       for (const r of B.regras) { const a = S.regras.find(x => x.user && P.norm(x.k) === P.norm(r.k)); if (!a) S.regras.push(r); else if ((r.upd || 0) > (a.upd || 0)) Object.assign(a, r); }
       for (const tp of ['despesa', 'receita', 'entdivida']) for (const c of B.cats[tp]) { const a = S.cats[tp].find(x => x.nome === c.nome); if (!a) S.cats[tp].push(c); else a.subs = [...new Set([...a.subs, ...c.subs])]; }
       // orçamentos: vale o alterado por último (backups antigos, sem data, só preenchem o que falta)
