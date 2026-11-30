@@ -178,6 +178,10 @@ h2{font-size:15px}
 /* contas deslizáveis */
 .secao{display:flex;justify-content:space-between;align-items:center;margin:4px 2px 8px}
 .secao b{font-size:15px}.secao button{border:0;background:none;color:var(--acc2);font-weight:600;font-size:13px;cursor:pointer;padding:4px}
+.ecofx{display:flex;align-items:center;gap:6px;margin-top:10px;background:var(--accbg);color:var(--acc2);border-radius:10px;padding:8px 10px;font-size:13px;cursor:pointer}.ecofx span{flex:1}
+.pcl{padding:11px 0;border-bottom:1px solid var(--line)}.pcl:last-child{border-bottom:0}
+.pctx{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:12.5px;cursor:pointer}.pctx .m{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pctx.sem{background:var(--ourobg);color:var(--ourotx)}
+.f.dcin{width:96px;text-align:right;padding:6px 10px}
 .linkbtn{border:0;background:none;color:var(--acc2);font-weight:600;font-size:13px;cursor:pointer;padding:2px}
 .acards{display:flex;gap:10px;overflow-x:auto;margin:0 -16px 14px;padding:2px 16px 6px;scrollbar-width:none;scroll-snap-type:x mandatory}.acards::-webkit-scrollbar{display:none}
 .acard{flex:0 0 158px;scroll-snap-align:start;border-radius:18px;padding:12px 13px;color:#fff;cursor:pointer;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 14px rgba(0,0,0,.12);position:relative;overflow:hidden;border:0;text-align:left}
@@ -684,7 +688,7 @@ P.SEED_RULES = [
   ['RESGATE DE EMPRESTIMO', 'Empréstimo', '', 'pagdivida'],
   ['CREDITO EM CONTA', 'Empréstimo', '', 'entdivida'],
   ['VALOR ADICIONADO NA CONTA POR CARTAO DE CREDITO', 'Limite do cartão', '', 'entdivida', 1], ['VALOR CREDITADO EMPRESTIMO', 'Empréstimo', '', 'entdivida', 1], ['EMPRESTIMO PESSOAL', 'Empréstimo', '', 'entdivida', 1],
-  ['PESQUEIRO', 'Lazer', 'Passeios'], ['GAS DE COZINHA', 'Contas da casa', 'Gás de cozinha'], ['ULTRAGAZ', 'Contas da casa', 'Gás de cozinha'], ['LIQUIGAS', 'Contas da casa', 'Gás de cozinha'], ['SUPERGASBRAS', 'Contas da casa', 'Gás de cozinha'], ['COPAGAZ', 'Contas da casa', 'Gás de cozinha'], ['NACIONAL GAS', 'Contas da casa', 'Gás de cozinha'], ['GAS E AGUA', 'Contas da casa', 'Gás de cozinha'],
+  ['PESQUEIRO', 'Lazer', 'Passeios'], ['KIWIFY', 'Educação', 'Cursos online'], ['HOTMART', 'Educação', 'Cursos online'], ['UDEMY', 'Educação', 'Cursos online'], ['ALURA', 'Educação', 'Cursos online'], ['DESCOMPLICA', 'Educação', 'Cursos online'], ['EDUZZ', 'Educação', 'Cursos online'], ['GAS DE COZINHA', 'Contas da casa', 'Gás de cozinha'], ['ULTRAGAZ', 'Contas da casa', 'Gás de cozinha'], ['LIQUIGAS', 'Contas da casa', 'Gás de cozinha'], ['SUPERGASBRAS', 'Contas da casa', 'Gás de cozinha'], ['COPAGAZ', 'Contas da casa', 'Gás de cozinha'], ['NACIONAL GAS', 'Contas da casa', 'Gás de cozinha'], ['GAS E AGUA', 'Contas da casa', 'Gás de cozinha'],
   ['DINHEIRO RESERVADO', 'Investimento', '', 'transf'], ['DINHEIRO RETIRADO', 'Investimento', '', 'transf'], ['COFRINHO', 'Investimento', '', 'transf'],
   ['DINHEIRO GUARDADO', 'Investimento', '', 'transf'], ['DINHEIRO RESGATADO', 'Investimento', '', 'transf'], ['APLICACAO RDB', 'Investimento', '', 'transf'], ['RESGATE RDB', 'Investimento', '', 'transf'],
   ['INTEGRALIZACAO DE CAPITAL', 'Investimento', '', 'transf'], ['INTEGRALIZACAO CAPITAL', 'Investimento', '', 'transf'], ['INTEGR CAPITAL', 'Investimento', '', 'transf'], ['INTEGR. CAPITAL', 'Investimento', '', 'transf'], ['INTEG.CAPITAL', 'Investimento', '', 'transf'], ['INTEG CAPITAL', 'Investimento', '', 'transf'],
@@ -794,7 +798,7 @@ TI['info-circle'] = '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="
 TI['world'] = '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M3.6 9h16.8" /> <path d="M3.6 15h16.8" /> <path d="M11.5 3a17 17 0 0 0 0 18" /> <path d="M12.5 3a17 17 0 0 1 0 18" />';
 TI['player-skip-forward'] = '<path d="M4 5v14l12 -7z" /> <path d="M20 5l0 14" />';
 const ti = (n, size = 20, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${TI[n] || TI['help-circle']}</svg>`;
-const ICON_CAT = { 'Casa': 'home', 'Contas da casa': 'bulb', 'Mercado e padaria': 'shopping-cart', 'Comer fora': 'tools-kitchen-2', 'Carro': 'car', 'Saúde': 'heartbeat', 'Vestuário': 'hanger', 'Beleza': 'sparkles', 'Casa e eletro': 'armchair', 'Variedades': 'shopping-bag', 'Eletrônicos': 'device-laptop', 'Assinaturas': 'calendar-repeat', 'Impostos e taxas': 'receipt-tax', 'Banco': 'building-bank', 'Dívidas': 'trending-down', 'Lazer': 'beach', 'Aporte no MEI': 'building-store', 'Outros': 'package', 'Salário': 'briefcase', '13º salário': 'gift', 'Rendimentos': 'trending-up', 'Outras entradas': 'coin', 'Saque-aniversário FGTS': 'pig-money', 'Retirada do MEI': 'building-store', 'Benefícios': 'ticket', 'Descontos e cashback': 'discount', 'Empréstimo': 'cash', 'Limite do cartão': 'credit-card', 'Adiantamento do FGTS': 'file-dollar', 'Investimento': 'pig-money' };
+const ICON_CAT = { 'Educação': 'school', 'Casa': 'home', 'Contas da casa': 'bulb', 'Mercado e padaria': 'shopping-cart', 'Comer fora': 'tools-kitchen-2', 'Carro': 'car', 'Saúde': 'heartbeat', 'Vestuário': 'hanger', 'Beleza': 'sparkles', 'Casa e eletro': 'armchair', 'Variedades': 'shopping-bag', 'Eletrônicos': 'device-laptop', 'Assinaturas': 'calendar-repeat', 'Impostos e taxas': 'receipt-tax', 'Banco': 'building-bank', 'Dívidas': 'trending-down', 'Lazer': 'beach', 'Aporte no MEI': 'building-store', 'Outros': 'package', 'Salário': 'briefcase', '13º salário': 'gift', 'Rendimentos': 'trending-up', 'Outras entradas': 'coin', 'Saque-aniversário FGTS': 'pig-money', 'Retirada do MEI': 'building-store', 'Benefícios': 'ticket', 'Descontos e cashback': 'discount', 'Empréstimo': 'cash', 'Limite do cartão': 'credit-card', 'Adiantamento do FGTS': 'file-dollar', 'Investimento': 'pig-money' };
 const icSub = (c, nome, sub) => sub && ((c && c.si && c.si[sub]) || SUB_IC[nome + '|' + sub]) || '';
 function catIc(tipo, nome, size = 40, sub, forca) {
   const ci = catInfo(tipo, nome);
@@ -820,6 +824,7 @@ const CATS_DESP = [
   ['Variedades', '', '#F08C00', []],
   ['Eletrônicos', '', '#4A5568', ['Celular', 'Acessórios', 'Consertos', 'TV e acessórios', 'Games', 'Computador']],
   ['Assinaturas', '', '#C2185B', ['Streaming', 'Apps']],
+  ['Educação', '', '#2F6DB5', ['Cursos online', 'Escola', 'Livros']],
   ['Impostos e taxas', '', '#8D6E63', ['IPTU', 'IPVA', 'Licenciamento', 'Seguro']],
   ['Banco', '', '#607D8B', ['Tarifas', 'Juros', 'Taxa da maquininha']],
   ['Lazer', '', '#0B8A6F', ['Passeios', 'Viagens', 'Eventos']],
@@ -886,6 +891,7 @@ function migra() {
   if (S.mig < 17) migra17();
   if (S.mig < 18) migra18();
   if (S.mig < 19) migra19();
+  if (S.mig < 20) migra20();
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
 }
 // regras sem sentido: "usar sempre" num gasto tinha marcado também o dinheiro que ENTRAVA com o mesmo nome (ex.: Pix do marido
@@ -904,6 +910,11 @@ function pixCreditoFamilia(t) {
   return P.classify({ desc: t.desc, valor: t.valor, fitid: '' }, c, [], S.pessoas).auto === 'limite';
 }
 // MEI pelo sentido (entrada do MEI que estava como gasto vira "Retirada do MEI") e parcelas pagas ligadas ao pagamento, com desconto ou juros
+// categoria Educação (cursos online, escola, livros)
+function migra20() {
+  if (!S.cats.despesa.some(c => c.nome === 'Educação')) { const i = S.cats.despesa.findIndex(c => c.nome === 'Outros'); S.cats.despesa.splice(i < 0 ? S.cats.despesa.length : i, 0, { nome: 'Educação', e: '', cor: '#2F6DB5', subs: ['Cursos online', 'Escola', 'Livros'], i: 'school', si: {} }); S.catsUpd = Date.now(); }
+  S.mig = 20; salvaLocal();
+}
 function migra19() {
   const ag = Date.now(); let n = 0;
   for (const t of S.tx) { if (t.del) continue; const a = t.tipo + t.cat; meiPeloSentido(t); if (t.tipo + t.cat !== a) { t.upd = ag; n++; } }
@@ -1540,13 +1551,16 @@ function vencDe(c, data) {
 // compras feitas a partir do dia do fechamento já caem na fatura seguinte: é o dia com mais prazo para pagar
 const melhorDia = c => cobraDe(c) === 'fatura' && c.fech ? c.fech : null;
 // quanto do limite está ocupado: compras lançadas que ainda vão vencer + parcelas futuras ainda não lançadas
+// cobranças que entram no valor a pagar mas não usam o limite (ex.: mensalidade "Bônus da Sorte" do BônusCred)
+const SEM_LIMITE = { bonuscred: ['BONUS DA SORTE'] };
+const semLimite = (c, t) => { const K = (c.semLimite || []).concat(SEM_LIMITE[c.logo] || SEM_LIMITE[(bancoDe(c) || [])[4]] || []).map(P.norm); const N = P.norm((t.desc || '') + ' ' + (t.nome || '')); return K.some(k => k && N.includes(k)); };
 function abertoCartao(c) {
-  const hoje = today(), hojeMk = mkey(hoje), porMes = {}, grupos = new Map(); let total = 0;
+  const hoje = today(), hojeMk = mkey(hoje), porMes = {}, grupos = new Map(); let total = 0, foraLim = 0;
   const add = (m, v) => { if (m < hojeMk) m = hojeMk; porMes[m] = (porMes[m] || 0) + v; total += v; };
   for (const t of live()) {
     if (t.conta !== c.id || !naFatura(t)) continue;
     const aberto = t.venc && !t.pagoEm && (t.venc >= hoje || t.aberto);
-    if (aberto) add(mkey(t.venc), -t.valor);
+    if (aberto) { add(mkey(t.venc), -t.valor); if (semLimite(c, t)) foraLim -= t.valor; }
     const p = /^(\d+)\/(\d+)$/.exec(t.parc || ''); if (!p || t.valor >= 0) continue;
     const k = P.norm(t.nome || t.desc || '') + '|' + p[2] + '|' + Math.round(t.valor * 100);
     let g = grupos.get(k); if (!g) grupos.set(k, g = { nome: t.nome || t.desc, de: +p[2], valor: -t.valor, max: 0, maxT: t, prox: null, proxVenc: null });
@@ -1559,7 +1573,7 @@ function abertoCartao(c) {
     for (let k = g.max + 1; k <= g.de; k++) { const vk = addMeses(v0, k - g.max); if (fat && vk < hoje && !g.prox) continue; add(mkey(vk), g.valor); nFut++; if (!prim) { prim = vk; nPrim = k; } }
     g.faltam = g.prox ? g.de - g.prox + 1 : nFut; if (!g.prox && nFut) { g.prox = nPrim; g.proxVenc = prim; }
   }
-  return { total: Math.round(total * 100) / 100, porMes, parcelas: [...grupos.values()].filter(g => g.faltam > 0).sort((a, b) => (a.proxVenc || '').localeCompare(b.proxVenc || '')) };
+  return { total: Math.round(total * 100) / 100, usoLim: Math.round((total - foraLim) * 100) / 100, porMes, parcelas: [...grupos.values()].filter(g => g.faltam > 0).sort((a, b) => (a.proxVenc || '').localeCompare(b.proxVenc || '')) };
 }
 
 // ================= tema (claro, escuro ou automático; vale para este celular) =================
@@ -1640,11 +1654,32 @@ function transfFora(t) {
   if (t.par !== 'fora') { const p = pistaPix(t), c = conta(t.conta) || {}; if (p.dono && !p.mei && (p.dono === c.dono || V.quem === 'all')) return false; }
   return true;
 }
+// desconto e cashback: dinheiro que deixou de sair, não é entrada
+const ehEconomia = t => t.tipo === 'receita' && t.cat === 'Descontos e cashback';
+function economiaMes(mk) {
+  const I = []; let jur = 0;
+  for (const t of live()) { if (mesDe(t) !== mk || !filtraQuem(t)) continue;
+    if (ehEconomia(t)) I.push({ ic: /CASHBACK/.test(P.norm(t.desc || t.nome)) ? 'coins' : 'discount', nome: t.nome || t.desc, sub: (conta(t.conta) || {}).nome || '', v: t.valor, t });
+    else if (t.desconto > 0.004) { const k = (t.contratos || [t.contrato]).map(id => (S.contratos.find(c => c.id === id) || {}).nome).filter(Boolean); I.push({ ic: 'building-bank', nome: t.quitacao ? 'Desconto por quitar antes' : 'Desconto por pagar adiantado', sub: (k.join(' + ') || t.nome || t.desc) + ' · ' + dshort(t.data), v: t.desconto, t }); }
+    if (t.tipo === 'despesa' && t.sub === 'Juros') jur -= t.valor; else if (typeof t.juros === 'number' && t.juros > 0) jur += t.juros; }
+  for (const c of S.contratos || []) for (const x of c.parcelas || []) if (x.pago && x.jur > 0 && x.pagoEm && mkey(x.pagoEm) === mk && !S.tx.some(t => t.id === 'jr|' + x.pagoTx && !t.del)) jur += x.jur;
+  const tot = I.reduce((a, x) => a + x.v, 0);
+  return { I, tot: Math.round(tot * 100) / 100, jur: Math.round(jur * 100) / 100 };
+}
+function economiaSheet(mk) {
+  const E = economiaMes(mk), nm = MES[+mk.slice(5) - 1].toLowerCase();
+  sheet(`<div class="row between"><h2 style="margin:0">Economia de ${nm}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="tiny" style="margin:4px 0 8px">Descontos e cashback não contam como entrada: é dinheiro que deixou de sair.</p>
+    <div class="card" style="padding:4px 14px;margin:0">${E.I.map(x => `<div class="linha">${icBox(x.ic, x.ic === 'coins' ? '#B07F00' : '#3F8A14', 32)}<div class="mid"><div class="t" style="font-weight:500">${esc(x.nome)}</div><div class="s">${esc(x.sub)}</div></div><b class="small" style="color:var(--grn)">${esc(brl(x.v))}</b></div>`).join('') || '<div class="linha small muted">Nenhum desconto neste mês.</div>'}
+      ${E.jur > 0.009 ? `<div class="linha">${icBox('alert-triangle', '#D6404A', 32)}<div class="mid"><div class="t" style="font-weight:500">Juros pagos</div><div class="s">Atrasos e créditos</div></div><b class="small" style="color:var(--red)">− ${esc(brl(E.jur))}</b></div>` : ''}
+      <div class="row between" style="border-top:1px solid var(--line);padding:10px 0"><b>Saldo de economia</b><b style="color:${E.tot - E.jur >= 0 ? 'var(--grn)' : 'var(--red)'}">${E.tot - E.jur < 0 ? '− ' : ''}${esc(brl(Math.abs(E.tot - E.jur)))}</b></div></div>`);
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-eco]')) economiaSheet(V.mes); });
 function totaisMes(mk) {
   let ent = 0, desp = 0, entDiv = 0, pagDiv = 0; const porCat = {}, porSub = {}, porRec = {};
   for (const t of live()) {
     if (!filtraQuem(t) || mesDe(t) !== mk) continue;
-    if (t.tipo === 'receita') { if (interno(t)) continue; ent += t.valor; const k = t.cat || ''; porRec[k] = (porRec[k] || 0) + t.valor; continue; }
+    if (t.tipo === 'receita') { if (interno(t) || ehEconomia(t)) continue; ent += t.valor; const k = t.cat || ''; porRec[k] = (porRec[k] || 0) + t.valor; continue; }
     if (t.tipo === 'transf' && t.valor > 0 && transfFora(t)) { ent += t.valor; porRec['Transferências recebidas'] = (porRec['Transferências recebidas'] || 0) + t.valor; continue; }
     if (t.tipo === 'entdivida') { if (t.valor <= 0) continue; entDiv += t.valor; ent += t.valor; porRec['Empréstimos recebidos'] = (porRec['Empréstimos recebidos'] || 0) + t.valor; continue; }
     if (t.tipo === 'pagdivida' && t.valor < 0 && !ehCart(conta(t.conta))) pagDiv -= t.valor;
@@ -2077,6 +2112,25 @@ function revisaoRapida(mk = V.mes) {
   };
   if (!ainda(F[0])) prox(false); else desenha();
 }
+// data do último extrato importado da conta (lançamentos do banco ou saldo do extrato)
+function ultimoExtrato(c) {
+  let u = ''; for (const t of S.tx) if (t.conta === c.id && !t.del && !/^(m:|esp\||tr\||jr\|)/.test(t.id) && t.data > u) u = t.data;
+  const h = (c.saldosHist || []).slice(-1)[0]; if (h && h.data > u) u = h.data;
+  return u || null;
+}
+function extratosAtrasados() {
+  const hoje = today();
+  return ativas().filter(c => ['conta', 'beneficio'].includes(c.tipo) && (V.quem === 'all' || c.dono === V.quem)).map(c => ({ c, u: ultimoExtrato(c) })).filter(x => x.u && P.diffDias(hoje, x.u) > 15).sort((a, b) => a.u.localeCompare(b.u));
+}
+function atrasadosSheet() {
+  const L = extratosAtrasados(), hoje = today();
+  const s = sheet(`<div class="row between"><h2 style="margin:0">Extratos para importar</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="tiny" style="margin:4px 0 8px">Contas sem extrato novo há mais de 15 dias. Os saldos e o resumo ficam mais certos com tudo importado.</p>
+    <div class="card" style="padding:4px 14px;margin:0">${L.map(x => `<div class="linha">${logoMini(x.c, 30)}<div class="mid"><div class="t" style="font-weight:500">${esc(x.c.nome)} <span class="tiny">${esc(pnome(x.c.dono))}</span></div><div class="s">Último extrato: ${esc(dshort(x.u))} · há ${P.diffDias(hoje, x.u)} dias</div></div></div>`).join('')}</div>
+    <button class="btn pri full" id="at-imp" style="margin-top:12px">${ti('upload', 16)} Importar extrato</button>`);
+  s.querySelector('#at-imp').onclick = () => { s.remove(); V.tab = 'importar'; render(); };
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-atrasados]')) { e.stopPropagation(); atrasadosSheet(); } }, true);
 function avisosInicio(mk, T) {
   const A = [], nm = MESC[+mk.slice(5) - 1];
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone && !window.matchMedia('(display-mode: standalone)').matches;
@@ -2086,6 +2140,7 @@ function avisosInicio(mk, T) {
   for (const c of faturasFaltando(mk)) A.push(['amb', 'alert-triangle', `Fatura de ${nm} do ${c.nome} (${pnome(c.dono)}) não importada`, 'Importar', 'data-tab="importar"']);
   for (const x of saldosQueNaoBatem(mk)) A.push(['red', 'scale', `Saldo do ${x.c.nome} (${pnome(x.c.dono)}) não bate com o extrato de ${dshort(x.h.data)}: diferença de ${brl(Math.abs(x.dif))}`, 'Resolver', `data-difsaldo="${x.c.id}"`]);
   for (const x of avisosVenc(mk)) A.push(x);
+  if (mk === mkey(today())) { const X = extratosAtrasados(); if (X.length) A.push(['blu', 'file-upload', X.length === 1 ? `${X[0].c.nome} (${pnome(X[0].c.dono)}) sem extrato há ${P.diffDias(today(), X[0].u)} dias` : `${X.length} contas sem extrato há mais de 15 dias`, 'Ver', 'data-atrasados']); }
   for (const c of S.contratos || []) { const q = c.pagas < c.total && quitacaoSugerida(c); if (q) A.push(['amb', 'help-circle', `O pagamento de ${brl(-q.t.valor)} em ${dshort(q.t.data)} quitou ${c.nome}?`, 'Ver', `data-quitar="${c.id}" data-qtx="${esc(q.t.id)}"`]); }
   const r = itensRevisar(mk); if (r.total) A.push(['blu', 'help-circle', `${r.total} ${r.total > 1 ? 'itens' : 'item'} para revisar${r.susp ? ` (${r.susp} parece${r.susp > 1 ? 'm' : ''} transferência)` : ''}`, 'Revisar', 'data-revisar']);
   for (const [k, o] of Object.entries(S.orc || {})) { if (!(o > 0)) continue; const v = T.porCat[k] || 0, rt = ritmoMes(mk, v);
@@ -2200,7 +2255,7 @@ function cardFaturas(mk) {
   const F = faturasDoMes(mk); if (!F.length) return '';
   const hoje = today();
   return `<div class="card"><div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Cartões e crédito</h2><span class="row" style="gap:10px"><b class="small">${esc(brl(soma(F, 'total')))}</b><button class="linkbtn" data-tab="ajustes" data-irajc="g-cartao">Ver todos</button></span></div>
-    ${F.map(f => { const lim = f.c.limite ? Math.min(100, abertoCartao(f.c).total / f.c.limite * 100) : null; return `<div class="linha" data-cartaod="${f.c.id}" style="cursor:pointer"><span class="icl">${logoMini(f.c, 34)}</span><div class="mid"><div class="t">${esc(f.c.nome)} <span class="tiny">${esc(pnome(f.c.dono))}</span></div><div class="s">${cobraDe(f.c) === 'prazo' ? 'Cada compra vence em ' + f.c.prazo + ' dias' : cobraDe(f.c) === 'parcelas' ? 'Parcelas · vence ' + dshort(f.venc) : 'Fatura de ' + MESC[+f.venc.slice(5, 7) - 1] + ' · vence ' + dshort(f.venc)}${melhorDia(f.c) && +hoje.slice(8) === melhorDia(f.c) ? ' · <b style="color:var(--grn)">hoje é o melhor dia de compra</b>' : ''}</div>${lim != null ? `<div class="limbar" style="margin:6px 0 0;height:5px"><i style="width:${lim.toFixed(1)}%"></i></div>` : ''}</div><div class="v">${esc(brl(f.total))}</div>
+    ${F.map(f => { const lim = f.c.limite ? Math.min(100, abertoCartao(f.c).usoLim / f.c.limite * 100) : null; return `<div class="linha" data-cartaod="${f.c.id}" style="cursor:pointer"><span class="icl">${logoMini(f.c, 34)}</span><div class="mid"><div class="t">${esc(f.c.nome)} <span class="tiny">${esc(pnome(f.c.dono))}</span></div><div class="s">${cobraDe(f.c) === 'prazo' ? 'Cada compra vence em ' + f.c.prazo + ' dias' : cobraDe(f.c) === 'parcelas' ? 'Parcelas · vence ' + dshort(f.venc) : 'Fatura de ' + MESC[+f.venc.slice(5, 7) - 1] + ' · vence ' + dshort(f.venc)}${melhorDia(f.c) && +hoje.slice(8) === melhorDia(f.c) ? ' · <b style="color:var(--grn)">hoje é o melhor dia de compra</b>' : ''}</div>${lim != null ? `<div class="limbar" style="margin:6px 0 0;height:5px"><i style="width:${lim.toFixed(1)}%"></i></div>` : ''}</div><div class="v">${esc(brl(f.total))}</div>
       <span class="selo ${f.aberto > 0.004 ? (f.venc < hoje ? 'up' : 'ab') : 'pg'}">${f.aberto > 0.004 ? (f.venc < hoje ? 'Atrasada' : 'Aberta') : 'Paga'}</span></div>`; }).join('')}</div>`;
 }
 // comparação com o mês passado: só quando o mês passado tem extrato
@@ -2282,7 +2337,8 @@ function rResumo() {
     <div class="r" data-ir="para-onde"><span class="muted">${ti('arrow-up-right', 15, 'style="vertical-align:-3px;color:var(--red)"')} Despesas</span><b style="color:var(--red)">${esc(brl(T.desp))}</b></div>
     <div class="bar" style="background:var(--redbg)"><i style="width:${T.desp / mxR * 100}%;background:var(--red)"></i></div>
     <div class="row between" style="border-top:1px solid var(--line);margin-top:10px;padding-top:9px"><b>${T.saldo >= 0 ? 'Sobrou' : 'Faltou'}</b><b class="${T.saldo >= 0 ? 'ouro' : ''}" style="${T.saldo >= 0 ? '' : 'color:var(--red)'}">${T.saldo >= 0 ? '+ ' : '− '}${esc(brl(Math.abs(T.saldo)))}</b></div>
-    ${pv && (pv.entra || pv.falta) ? `<div class="tiny" style="margin-top:4px">Previsto no fim do mês: ${pv.res < 0 ? '− ' : '+ '}${esc(brl(Math.abs(pv.res)))}</div>` : ''}</div>
+    ${pv && (pv.entra || pv.falta) ? `<div class="tiny" style="margin-top:4px">Previsto no fim do mês: ${pv.res < 0 ? '− ' : '+ '}${esc(brl(Math.abs(pv.res)))}</div>` : ''}
+    ${(() => { const E = economiaMes(mk); return E.tot > 0.004 ? `<div class="ecofx" data-eco>${ti('discount', 15)}<span>Vocês economizaram em ${MES[+mk.slice(5) - 1].toLowerCase()}</span><b>${esc(brl(E.tot))}</b>${ti('chevron-right', 14)}</div>` : ''; })()}</div>
   ${cardFalta(mk)}
   ${cardFaturas(mk)}
   ${(() => { const Tm = mediaGastos(mk); return cardParaOnde(T, Tm, Tm.n > 0); })()}
@@ -3071,7 +3127,7 @@ function itemTx(t, susp) {
     if (!sub) sub = null;
   } else sub = (temPartes(t) ? 'Dividido: ' + t.partes.map(p => p.sub || p.cat || 'sem categoria').join(' + ') : t.tipo === 'despesa' || t.tipo === 'receita' || t.tipo === 'entdivida' ? (t.cat ? t.cat + (t.sub ? ' › ' + t.sub : '') : 'Sem categoria') : TIPOS[t.tipo]) + ' · ' + (c.nome || '') + ' ' + (pnome(c.dono)[0] || '');
   const aPagar = ehCart(c) && naFatura(t) && !t.pagoEm && t.aberto;
-  const extra = [t.parc ? 'parcela ' + t.parc : '', t.venc && ehCart(c) ? 'vence ' + dshort(t.venc) : '', t.pagoEm && t.venc && t.pagoEm > t.venc ? 'paga com atraso' : '', t.vencRef ? 'conta de ' + MESC[+t.vencRef.slice(5, 7) - 1] + (t.data > t.vencRef ? ' · ' + P.diffDias(t.data, t.vencRef) + 'd de atraso' : ' · em dia') + (typeof t.juros === 'number' && t.juros ? ' · juros ' + brl(t.juros) : '') : '', t.pixJuros > 0.004 ? 'juros ' + brl(t.pixJuros) : ''].filter(Boolean).join(' · ');
+  const extra = [ehEconomia(t) ? 'economia, não conta como entrada' : '', t.parc ? 'parcela ' + t.parc : '', t.venc && ehCart(c) ? 'vence ' + dshort(t.venc) : '', t.pagoEm && t.venc && t.pagoEm > t.venc ? 'paga com atraso' : '', t.vencRef ? 'conta de ' + MESC[+t.vencRef.slice(5, 7) - 1] + (t.data > t.vencRef ? ' · ' + P.diffDias(t.data, t.vencRef) + 'd de atraso' : ' · em dia') + (typeof t.juros === 'number' && t.juros ? ' · juros ' + brl(t.juros) : '') : '', t.pixJuros > 0.004 ? 'juros ' + brl(t.pixJuros) : ''].filter(Boolean).join(' · ');
   const tf = transfFora(t), cor = (t.tipo === 'transf' && !tf) || t.tipo === 'neutro' || t.tipo === 'pagdivida' && !ehCart(c) ? 'var(--tx3)' : t.valor > 0 ? 'var(--grn)' : 'var(--red)';
   const subHtml = susp ? '<span style="color:var(--amb);font-weight:600">Parece transferência · confirmar?</span>' : sub == null ? '<span style="color:var(--amb);font-weight:600">Transferência · escolher a outra conta</span>' : esc(sub) + (extra ? ' · ' + esc(extra) : '') + (atrasada(t) ? ' · <b style="color:var(--red)">atrasada</b>' : '');
   return `<div class="linha ${susp ? 'duv' : ''}" ${susp ? `data-susp="${susp}"` : `data-tx="${t.id}"`} style="cursor:pointer"><span class="icl">${ico}${mini}</span><div class="mid"><div class="t">${esc(titulo)}</div><div class="s">${subHtml}</div></div><div class="v" style="color:${cor}">${t.valor > 0 && (t.tipo !== 'transf' || tf) ? '+ ' : t.valor < 0 && (t.tipo !== 'transf' || tf) ? '− ' : ''}${esc(brl(Math.abs(t.valor)))}</div>${aPagar ? `<button class="bolinha" data-pagotx="${t.id}" aria-label="Marcar como pago">${ti('circle', 22)}</button>` : ''}</div>`;
@@ -3357,6 +3413,10 @@ function editarTx(t, modo) {
   const usadas = (() => { const n = {}; for (const x of live().slice(-400)) if (x.tipo === 'despesa' && x.cat) { const k = 'despesa|' + x.cat + '|' + (x.sub || ''); n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k); })();
   const contasRap = ordemContas(ativas().filter(c => ['conta', 'beneficio', 'cartao', 'loja'].includes(c.tipo) && !c.oculta)).sort((a, b) => (a.id === base.conta ? 0 : 1) - (b.id === base.conta ? 0 : 1) || (a.dono === S.eu ? 0 : 1) - (b.dono === S.eu ? 0 : 1)).slice(0, 8);
   const sel0 = modo && modo.sinal != null ? modo.sinal : base.valor > 0 ? 1 : -1;
+  const jurFat = !novo && typeof base.juros === 'string' ? (() => { const pg = S.tx.find(x => x.id === base.juros); if (!pg) return ''; const A = ((pg.fatura || {}).atrasadas || []).map(id => S.tx.find(x => x.id === id)).filter(Boolean);
+    return `<div class="card" style="margin:8px 0;padding:10px 12px"><div class="small" style="font-weight:600;margin-bottom:4px">${ti('alert-triangle', 14, 'style="vertical-align:-2px;color:var(--red)"')} De onde vem este juros</div>
+      <div class="tiny">Pagamento de ${esc(brl(-pg.valor))} em ${esc(dshort(pg.data))} (${esc((conta(pg.conta) || {}).nome || '')}) = compras ${esc(brl((pg.fatura || {}).compras || 0))} + juros ${esc(brl(-base.valor))}</div>
+      ${A.length ? `<div class="tiny" style="margin-top:6px">Compras pagas depois do vencimento:</div>${A.map(x => `<div class="row between tiny" style="padding:3px 0;border-top:1px solid var(--line)"><span>${esc(x.nome || x.desc)} · venc. ${esc(dshort(x.venc))}</span><b>${P.diffDias(x.pagoEm || pg.data, x.venc)} dia(s) · ${esc(brl(-x.valor))}</b></div>`).join('')}` : ''}</div>`; })() : '';
   const fx0 = novo ? null : fixaDoTx(base), vr0 = base.vencRef || (fx0 && fx0.venc) || '';
   const s = sheet(`<div class="row between" style="margin-bottom:6px"><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button><b>${novo ? (sel0 === 0 ? 'Transferência' : sel0 > 0 ? 'Nova receita' : 'Novo gasto') : 'Editar lançamento'}</b>${novo ? '<span style="width:38px"></span>' : `<button class="iconbtn" id="ed-del" aria-label="Excluir" style="box-shadow:none;background:var(--redbg);color:var(--red)">${ti('trash', 18)}</button>`}</div>
     <div class="seg" id="ed-sinal" style="margin:6px 0 10px"><button class="${sel0 < 0 ? 'on' : ''}" data-s="-1">Saiu dinheiro</button><button class="${sel0 > 0 ? 'on' : ''}" data-s="1">Entrou dinheiro</button>${novo ? `<button class="${sel0 === 0 ? 'on' : ''}" data-s="0">Entre contas</button>` : ''}</div>
@@ -3388,6 +3448,7 @@ function editarTx(t, modo) {
     <div class="campo"><span class="k">${ti('notes', 18)}</span><div class="v"><div class="l">Observação</div><input class="f" id="ed-obs" value="${esc(base.obs || '')}" placeholder="Adicionar nota" style="border:0;padding:2px 0;background:transparent"></div></div>
     ${!novo ? histLugar(base) : ''}
     ${!novo && base.tipo !== 'transf' ? `<div class="grid2" style="margin-top:8px"><button class="btn sm" id="ed-rep" type="button">${ti('copy', 15)} Repetir hoje</button><button class="btn sm" id="ed-fixa" type="button">${ti('calendar-repeat', 15)} Repetir todo mês</button></div>` : ''}
+    ${jurFat}
     ${!novo && base.desc ? `<div class="orig">${ti('file', 13, 'style="vertical-align:-2px"')} No extrato: <span style="color:var(--tx2)">${esc(base.desc)}</span>${base.arq ? '<br>Importado de ' + esc(base.arq) : base.manual ? '<br>Lançado à mão' : ''}</div>` : ''}
     ${!novo ? vinculoTransf(base) : ''}
     ${!novo && !base.contrato && base.valor < 0 && base.tipo !== 'transf' && CONTA_TR.includes(c0.tipo) && (S.contratos || []).some(k => k.tipo !== 'fgts' && (k.parcelas || []).some(x => !x.pago)) ? `<button class="btn full" id="ed-pdiv" style="margin-top:8px">${ti('file-invoice', 16)} Pagou parcela de dívida(s)</button>` : ''}
@@ -4053,12 +4114,14 @@ function conciliaFaturas() {
       // compras pagas no print: valem como estão; se alguma foi paga depois do vencimento, o que o Pix tiver a mais é juros
       const pagas = doPrint.concat(baixa), atrasou = pagas.filter(t => (t.pagoEm || D) > t.venc);
       const ok = soPrint || todas;
-      pg.fatura = { compras: Math.round(soma * 100) / 100, dif: ok ? dif : 0, falta: ok ? 0 : abertas.filter(t => !baixa.includes(t)).reduce((a, t) => a - t.valor, 0), nAtraso: atrasou.length };
+      pg.fatura = { compras: Math.round(soma * 100) / 100, dif: ok ? dif : 0, falta: ok ? 0 : abertas.filter(t => !baixa.includes(t)).reduce((a, t) => a - t.valor, 0), nAtraso: atrasou.length, atrasadas: atrasou.map(t => t.id) };
       const venceu = atrasou.length > 0;
       if (ok && dif > 0.01 && pagas.length) {
         // pagou mais que as compras: com compra vencida é juros; sem nada vencido, fica para você conferir
-        const nj = venceu ? { desc: 'Juros por atraso ' + c.nome, nome: 'Juros por atraso', cat: 'Banco', sub: 'Juros' } : { desc: 'Diferença no pagamento ' + c.nome, nome: 'Pagou a mais que as compras', cat: '', sub: '' };
+        const fat = 'fatura de ' + MES[+D.slice(5, 7) - 1].toLowerCase();
+        const nj = venceu ? { desc: 'Juros por atraso – ' + fat + ' (' + c.nome + ')', nome: 'Juros por atraso – ' + fat, cat: 'Banco', sub: 'Juros' } : { desc: 'Diferença no pagamento ' + c.nome, nome: 'Pagou a mais que as compras', cat: '', sub: '' };
         pg.fatura.juros = venceu;
+        if (ex && ex.del && ex.apagadoMao) { pg.fatura.dif = 0; delete pg.fatura.juros; }
         if (!ex) { S.tx.push(Object.assign({ id: jid, conta: c.id, data: D, pagoEm: D, valor: -dif, tipo: 'despesa', juros: pg.id, criado: agora, upd: agora }, nj)); mudou = true; }
         else if (!ex.travado && !ex.apagadoMao && (ex.del || Math.abs(ex.valor + dif) > 0.004 || ex.desc !== nj.desc)) { Object.assign(ex, nj, { valor: -dif }); delete ex.del; ex.upd = agora; mudou = true; }
       } else if (ex && !ex.del && !ex.travado) { ex.del = true; ex.upd = agora; mudou = true; }
@@ -4110,6 +4173,7 @@ function valorCheio(c, x) {
 }
 // desconto (pagou até o vencimento por menos) ou juros (pagou depois, por mais), por parcela
 function acertoParcela(c, x, pago, data) {
+  if (x.descMan) return;
   const cheio = valorCheio(c, x), d = Math.round((cheio - pago) * 100) / 100;
   delete x.desc; delete x.jur;
   if (d > 0.009 && data <= P.addDays(x.venc, 3)) x.desc = d;
@@ -4143,13 +4207,62 @@ function vinculaParcelasPagas(ag) {
   if (n) IDX = null;
   return n;
 }
+function somaDescontoTx(t) {
+  let d = 0; for (const c of S.contratos || []) for (const x of c.parcelas || []) if (x.pagoTx === t.id) d += x.desc || 0;
+  d = Math.round(d * 100) / 100; if (d > 0.009) t.desconto = d; else delete t.desconto;
+}
+// detalhe da dívida: parcelas pagas com o lançamento ligado e o desconto ou os juros (editável)
+function detalheContrato(c) {
+  if (!c) return;
+  const P0 = c.parcelas || [], pagas = P0.filter(x => x.pago), pend = P0.filter(x => !x.pago), resta = restoContrato(c);
+  const eco = () => P0.reduce((a, x) => a + (x.pago && x.desc > 0 ? x.desc : 0), 0), jur = () => P0.reduce((a, x) => a + (x.pago && x.jur > 0 ? x.jur : 0), 0);
+  const icone = c.banco ? logoBanco({ banco: c.banco }) : `<div class="ic" style="background:var(--ambbg);color:var(--amb)">${ti('building-bank', 20)}</div>`;
+  const outros = t => { const L = []; for (const k of S.contratos) if (k !== c) for (const y of k.parcelas || []) if (y.pagoTx === t.id) L.push('a parcela ' + y.n + ' de ' + k.nome); return L; };
+  const linha = x => { const t = x.pagoTx && S.tx.find(y => y.id === x.pagoTx && !y.del), cx = t && conta(t.conta), atras = x.pagoEm > P.addDays(x.venc, 3), v = atras ? x.jur || 0 : x.desc || 0, ou = t ? outros(t) : [];
+    return `<div class="pcl"><div class="row between"><b class="small">Parcela ${x.n} · venc. ${esc(dshort(x.venc))}</b><span class="tag acc">paga ${esc(dshort(x.pagoEm || x.venc))}</span></div>
+      ${t ? `<div class="pctx" data-dctx="${esc(t.id)}">${cx ? logoMini(cx, 20) : ''}<span class="m">${esc(t.nome || t.desc)} · ${esc(cx ? cx.nome : '')}</span><b>${esc(brl(-t.valor))}</b>${ti('chevron-right', 14)}</div>
+        ${ou.length ? `<div class="tiny" style="margin-top:4px">Este pagamento também pagou ${esc(ou.join(' e '))}</div>` : ''}
+        <div class="row" style="gap:8px;margin-top:8px"><span class="small" style="flex:1">${atras ? 'Juros por atraso' : 'Desconto'}</span><input class="f dcin" data-dcn="${x.n}" data-dck="${atras ? 'jur' : 'desc'}" inputmode="decimal" value="${v ? String(v.toFixed(2)).replace('.', ',') : ''}" placeholder="0,00">${x.descMan ? '<span class="tag amb" style="font-size:10px">informado</span>' : ''}</div>
+        <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="linkbtn" data-dcdes="${x.n}" style="color:var(--red)">Desligar</button></div>`
+      : `<div class="pctx sem" data-dcliga="${x.n}">${ti('link', 15)}<span class="m">Sem lançamento ligado</span><b style="color:var(--acc2)">Ligar ao lançamento</b></div><div id="dcl-${x.n}"></div>`}</div>`; };
+  const s = sheet(`<div class="row between" style="margin-bottom:8px"><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button><b>${esc(c.nome)}</b><button class="iconbtn" id="dc-edit" aria-label="Editar" style="box-shadow:none;background:var(--soft)">${ti('pencil', 18)}</button></div>
+    <div class="card" style="margin:0"><div class="row between"><div class="row">${icone}<div><div style="font-weight:700">${esc(c.nome)}</div><div class="small muted">${donoTag(c.dono)} ${P0.length} parcelas</div></div></div><div style="text-align:right"><b>${esc(brl(resta))}</b><div class="tiny">falta</div></div></div>
+      <div class="bar" style="margin:12px 0 6px"><i style="width:${P0.length ? pagas.length / P0.length * 100 : 0}%;background:var(--amb)"></i></div>
+      <div class="tiny">${pagas.length} de ${P0.length} pagas${pend[0] ? ' · próxima ' + esc(dshort(pend[0].venc)) : c.quitado ? ' · quitada em ' + esc(dshort(c.quitado)) : ''}</div>
+      <div id="dc-eco"></div></div>
+    ${pagas.length ? `<div class="grupo-t">Parcelas pagas</div><div class="card" style="padding:4px 14px">${pagas.map(linha).join('')}</div>` : ''}
+    ${pend.length ? `<div class="grupo-t">Faltam</div><div class="card" style="padding:4px 14px">${pend.slice(0, 6).map(x => `<div class="pcl row between"><span class="small">Parcela ${x.n} · venc. ${esc(dshort(x.venc))}</span><b class="small">${esc(brl(x.valor))}</b></div>`).join('')}${pend.length > 6 ? `<div class="tiny" style="padding:8px 0">e mais ${pend.length - 6}</div>` : ''}</div>` : ''}
+    <div class="grid2" style="margin-top:12px">${pend.length ? `<button class="btn" data-quitar="${c.id}">Quitar</button>` : '<span></span>'}<button class="btn pri" id="dc-ok">Salvar</button></div>`);
+  const pintaEco = () => { const e = eco(), j = jur(); s.querySelector('#dc-eco').innerHTML = (e > 0.009 ? `<div class="tiny" style="margin-top:6px;color:var(--grn)">${ti('discount', 13, 'style="vertical-align:-2px"')} Economizou ${esc(brl(e))} com desconto por pagar adiantado</div>` : '') + (j > 0.009 ? `<div class="tiny" style="margin-top:4px;color:var(--red)">${ti('alert-triangle', 13, 'style="vertical-align:-2px"')} Pagou ${esc(brl(j))} de juros por atraso</div>` : ''); };
+  pintaEco();
+  const mexidos = new Set();
+  s.querySelectorAll('[data-dcn]').forEach(inp => inp.oninput = () => { const x = P0.find(y => y.n === +inp.dataset.dcn), v = Math.round((P.money(inp.value) || 0) * 100) / 100; x[inp.dataset.dck] = v; if (!v) delete x[inp.dataset.dck]; x.descMan = true; mexidos.add(x); pintaEco(); });
+  s.querySelectorAll('[data-dctx]').forEach(el => el.onclick = () => { const t = S.tx.find(y => y.id === el.dataset.dctx); if (t) { s.remove(); editarTx(t); } });
+  s.querySelectorAll('[data-dcdes]').forEach(b => b.onclick = () => confirma('Desligar o pagamento desta parcela? A parcela continua paga.', () => {
+    const x = P0.find(y => y.n === +b.dataset.dcdes), t = S.tx.find(y => y.id === x.pagoTx), ag = Date.now(); delete x.pagoTx; delete x.desc; delete x.jur; delete x.descMan; x.manual = true;
+    if (t) { const ainda = S.contratos.some(k => (k.parcelas || []).some(y => y.pagoTx === t.id)); if (!ainda) { delete t.contrato; delete t.contratos; t.desligado = true; } somaDescontoTx(t); t.upd = ag; }
+    c.upd = ag; save(); s.remove(); detalheContrato(c); }, 'Desligar'));
+  s.querySelectorAll('[data-dcliga]').forEach(b => b.onclick = () => {
+    const x = P0.find(y => y.n === +b.dataset.dcliga), ref = x.pagoEm || x.venc, ok = new Set(S.contas.filter(k => k.tipo === 'conta').map(k => k.id));
+    const L = live().filter(t => t.valor < 0 && ok.has(t.conta) && Math.abs(P.diffDias(t.data, ref)) <= 10 && t.tipo !== 'transf').sort((a, b) => Math.abs(-a.valor - x.valor) - Math.abs(-b.valor - x.valor)).slice(0, 6);
+    s.querySelector('#dcl-' + x.n).innerHTML = L.length ? `<div class="tiny" style="margin:8px 0 4px">Pagamentos perto de ${esc(dshort(ref))}:</div>` + L.map(t => `<div class="pctx" data-dcpick="${esc(t.id)}"><span class="m">${esc(t.nome || t.desc)} · ${esc(conta(t.conta).nome)} · ${esc(dshort(t.data))}</span><b>${esc(brl(-t.valor))}</b></div>`).join('') : '<div class="tiny" style="margin-top:6px">Nenhum pagamento perto dessa data.</div>';
+    s.querySelectorAll('[data-dcpick]').forEach(el => el.onclick = () => { const t = S.tx.find(y => y.id === el.dataset.dcpick), ag = Date.now();
+      x.pagoTx = t.id; x.pagoEm = t.data; delete x.manual;
+      const ja = [...new Set(S.contratos.filter(k => (k.parcelas || []).some(y => y.pagoTx === t.id)).map(k => k.id))];
+      if (ja.length === 1 && (c.parcelas || []).filter(y => y.pagoTx === t.id).length === 1) acertoParcela(c, x, -t.valor, t.data);
+      t.contrato = ja[0]; if (ja.length > 1) t.contratos = ja; else delete t.contratos; delete t.desligado;
+      if (t.tipo !== 'pagdivida') Object.assign(t, { tipo: 'pagdivida', cat: '', sub: '' }); somaDescontoTx(t); t.upd = ag; c.upd = ag; ajustaContrato(c); save(); s.remove(); detalheContrato(c); });
+  });
+  s.querySelector('#dc-edit').onclick = () => { s.remove(); editarContrato(c); };
+  s.querySelector('#dc-ok').onclick = () => { const ag = Date.now(); for (const x of mexidos) { const t = x.pagoTx && S.tx.find(y => y.id === x.pagoTx); if (t) { somaDescontoTx(t); t.upd = ag; } } c.upd = ag; save(); s.remove(); render(); if (mexidos.size) toast('Desconto salvo'); };
+}
 const parcAtrasadas = c => (c.parcelas || []).filter(x => !x.pago && x.venc < today());
 const restoContrato = c => (c.entrada && !c.entrada.pago ? c.entrada.valor || 0 : 0) + (c.parcelas && c.parcelas.length ? c.parcelas.filter(x => !x.pago).reduce((a, x) => a + x.valor, 0) : c.parcela * Math.max(0, c.total - c.pagas));
 // um pagamento que quita parcelas de várias dívidas (ex.: dois tratamentos pagos juntos); pago em dia com valor menor = desconto
 function pagaParcelas(t, quita, agora) {
   agora = agora || Date.now(); const A = Math.round(-t.valor * 100) / 100, soma = Math.round(quita.reduce((a, q) => a + q.x.valor, 0) * 100) / 100;
   const ultV = quita.reduce((m, q) => q.x.venc > m ? q.x.venc : m, ''), emDia = t.data <= P.addDays(ultV, 3), dif = Math.round((soma - A) * 100) / 100;
-  for (const q of quita) { q.x.pago = true; q.x.pagoEm = t.data; q.x.pagoTx = t.id; delete q.x.desc;
+  for (const q of quita) { q.x.pago = true; q.x.pagoEm = t.data; q.x.pagoTx = t.id; if (!q.x.descMan) delete q.x.desc;
     if (dif > 0.009) q.x.desc = Math.round(dif * q.x.valor / soma * 100) / 100; q.c.upd = agora; }
   const ids = [...new Set(quita.map(q => q.c.id))]; t.contrato = ids[0]; if (ids.length > 1) t.contratos = ids; else delete t.contratos;
   delete t.desconto; if (dif > 0.009) t.desconto = dif;
@@ -4525,7 +4638,7 @@ function pagInfo(c) {
   const pg = live().filter(t => t.cartao === c.id).sort((a, b) => b.data.localeCompare(a.data))[0];
   const pp = c.pagaPor && conta(c.pagaPor);
   let h = pp ? `<div class="tiny" style="margin-top:8px">${ti('link', 14)} Ligado à conta ${esc(pp.nome)}</div>` : '';
-  if (pg) { const f = pg.fatura; h += `<div class="small" style="margin-top:8px">Último pagamento: <b>${esc(brl(-pg.valor))}</b> em ${dshort(pg.data)} pela conta ${esc((conta(pg.conta) || {}).nome || '')}${f && f.dif > 0.01 ? ` · <b style="color:var(--red)">${esc(brl(f.dif))} ${f.juros ? `de juros (${f.nAtraso} compra(s) pagas depois do vencimento)` : 'a mais que as compras: confira'}</b>` : f && f.falta > 0.01 ? ` · <span class="muted">quitou ${esc(brl(f.compras))} em compras; o resto continua em aberto</span>` : f && f.falta > 0.01 ? ` · <b style="color:var(--amb)">faltou ${esc(brl(f.falta))}</b>` : f ? ' · <span style="color:var(--grn)">bateu com as compras</span>' : ''}</div>`; }
+  if (pg) { const jt = S.tx.find(x => x.id === c.id + '|juros|' + pg.id), f = pg.fatura && !(jt && jt.del) ? pg.fatura : null; h += `<div class="small" style="margin-top:8px">Último pagamento: <b>${esc(brl(-pg.valor))}</b> em ${dshort(pg.data)} pela conta ${esc((conta(pg.conta) || {}).nome || '')}${f && f.dif > 0.01 ? (f.juros ? ` = compras ${esc(brl(f.compras))} + <b style="color:var(--red)">juros ${esc(brl(f.dif))}</b> (${(() => { const A = (f.atrasadas || []).map(id => S.tx.find(x => x.id === id)).filter(Boolean).map(x => x.venc).sort(); return A.length ? f.nAtraso + (f.nAtraso > 1 ? ' compras venceram ' : ' compra venceu ') + (A.length > 1 && A[0] !== A[A.length - 1] ? 'de ' + dshort(A[0]).slice(0, 2) + ' a ' + dshort(A[A.length - 1]) : 'em ' + dshort(A[0])) : f.nAtraso + ' compra(s) pagas depois do vencimento'; })()})` : ` · <b style="color:var(--red)">${esc(brl(f.dif))} a mais que as compras: confira</b>`) : f && f.falta > 0.01 ? ` · <span class="muted">quitou ${esc(brl(f.compras))} em compras; o resto continua em aberto</span>` : f && f.falta > 0.01 ? ` · <b style="color:var(--amb)">faltou ${esc(brl(f.falta))}</b>` : f ? ' · <span style="color:var(--grn)">bateu com as compras</span>' : ''}</div>`; }
   return h;
 }
 // próximas faturas: o que já foi lançado e ainda vai vencer + as parcelas futuras das compras parceladas
@@ -4577,7 +4690,7 @@ function rDividas() {
   for (const b of blocos) {
     const meses = Object.entries(b.porMes).sort();
     h += `<div class="card" data-cartaod="${b.c.id}" style="cursor:pointer"><div class="row between"><div class="row">${logoBanco(b.c)}<div><div style="font-weight:700">${esc(b.c.nome)}</div><div class="small muted">${donoTag(b.c.dono)} ${cobraDe(b.c) === 'prazo' ? 'Cada compra vence em ' + b.c.prazo + ' dias' : cobraDe(b.c) === 'parcelas' ? 'Parcelas por compra' + (b.c.diaParc ? ' · dia ' + b.c.diaParc : '') : b.c.fech ? 'Fecha dia ' + b.c.fech + ' · vence dia ' + b.c.venc : '<span class="tag amb">Configurar fechamento</span>'}</div></div></div><div style="text-align:right"><div style="font-weight:700">${esc(brl(b.tot))}</div><div class="tiny">a vencer</div></div></div>
-    ${b.c.limite ? (() => { const u = abertoCartao(b.c).total, pc = Math.min(100, u / b.c.limite * 100); return `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin-top:10px"><i style="width:${pc.toFixed(1)}%"></i></div><div class="tiny">Livre ${esc(brl(b.c.limite - u))} de ${esc(brl0(b.c.limite))}${melhorDia(b.c) ? ' · melhor dia de compra: ' + melhorDia(b.c) : ''}</div>`; })() : melhorDia(b.c) ? `<div class="tiny" style="margin-top:6px">Melhor dia de compra: ${melhorDia(b.c)}</div>` : ''}
+    ${b.c.limite ? (() => { const u = abertoCartao(b.c).usoLim, pc = Math.min(100, u / b.c.limite * 100); return `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin-top:10px"><i style="width:${pc.toFixed(1)}%"></i></div><div class="tiny">Livre ${esc(brl(b.c.limite - u))} de ${esc(brl0(b.c.limite))}${melhorDia(b.c) ? ' · melhor dia de compra: ' + melhorDia(b.c) : ''}</div>`; })() : melhorDia(b.c) ? `<div class="tiny" style="margin-top:6px">Melhor dia de compra: ${melhorDia(b.c)}</div>` : ''}
     ${pagInfo(b.c)}
     ${b.nAtr ? `<div class="banner red" style="margin:10px 0 0">${ti('alert-triangle', 18)} <span>${b.nAtr} compra(s) vencida(s) sem pagar: <b>${esc(brl(b.atr))}</b>. Atrasar cobra juros.</span></div>` : ''}
     ${b.prox ? `<div class="small" style="margin-top:10px">Próximo vencimento: <b>${dlabel(b.prox.venc)}</b></div>` : ''}
@@ -4662,7 +4775,7 @@ document.addEventListener('click', e => {
   const p = e.target.closest('[data-pagou]'); if (p) { e.stopPropagation(); const c = S.contratos.find(x => x.id === p.dataset.pagou);
     if (c.parcelas && c.parcelas.length) { const x = c.parcelas.find(y => !y.pago); if (x) { x.pago = true; x.pagoEm = today(); x.manual = true; } ajustaContrato(c); } else c.pagas = Math.min(c.total, c.pagas + 1);
     c.upd = Date.now(); save(); render(); toast('Parcela ' + c.pagas + '/' + c.total + ' marcada como paga'); return; }
-  const k = e.target.closest('[data-contr]'); if (k) editarContrato(S.contratos.find(x => x.id === k.dataset.contr));
+  const k = e.target.closest('[data-contr]'); if (k) { const c = S.contratos.find(x => x.id === k.dataset.contr); if (c && (c.parcelas || []).length) detalheContrato(c); else editarContrato(c); }
   const ec = e.target.closest('[data-editconta]'); if (ec) editarConta(conta(ec.dataset.editconta));
 });
 function editarContrato(c) {
@@ -4966,7 +5079,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 45;
+const VERSAO = 46;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
@@ -5009,8 +5122,8 @@ function itemConta(c, dentro) {
   const pp = c.pagaPor && conta(c.pagaPor);
   const sub = dentro ? (c.capital || /^COTAS CAPITAL/.test(P.norm(c.nome)) ? 'Cotas capital' : 'Cofrinho') : (TIPOS_CONTA[c.tipo] || '') + (pp ? ' · paga pela conta ' + pp.nome : '') + (ehCart(c) ? (cobraDe(c) === 'fatura' ? (c.fech ? (+today().slice(8) === c.fech ? ' · hoje é o melhor dia de compra' : ' · melhor dia ' + c.fech) : c.tipo === 'cartao' ? ' · configurar fechamento' : '') : ' · ' + COBRA[cobraDe(c)].toLowerCase()) + (c.limite ? ' · limite ' + brl0(c.limite) : '') : '');
   if (dentro) { const s = saldoConta(c); return `<div class="it" data-editconta="${c.id}" style="padding-left:22px"><div class="ic" style="width:32px;height:32px;background:var(--accbg);color:var(--acc)">${ti(c.capital || /^COTAS CAPITAL/.test(P.norm(c.nome)) ? 'coins' : 'pig', 18)}</div><div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc(sub)}</div></div>${s != null ? `<div class="val small">${esc(brl(s))}</div>` : '<span class="tag amb">informar</span>'}</div>`; }
-  const s = ['conta', 'invest', 'beneficio'].includes(c.tipo) ? saldoConta(c) : null;
-  return `<div class="it" ${ehCart(c) ? 'data-cartaod' : 'data-editconta'}="${c.id}">${logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc(sub)}</div></div>${s != null ? `<div class="val small ${s < 0 ? 'neg' : ''}">${esc(brl(s))}</div>` : `<span style="color:var(--tx3)">${ic('right', 'width="18" height="18"')}</span>`}</div>`;
+  const s = ['conta', 'invest', 'beneficio'].includes(c.tipo) ? saldoConta(c) : null, ue = ['conta', 'beneficio'].includes(c.tipo) ? ultimoExtrato(c) : null, velho = ue && P.diffDias(today(), ue) > 15;
+  return `<div class="it" ${ehCart(c) ? 'data-cartaod' : 'data-editconta'}="${c.id}">${logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc(sub)}${ue ? ` · <span style="${velho ? 'color:var(--amb);font-weight:600' : ''}">último extrato ${esc(dshort(ue))}</span>` : ''}</div></div>${s != null ? `<div class="val small ${s < 0 ? 'neg' : ''}">${esc(brl(s))}</div>` : `<span style="color:var(--tx3)">${ic('right', 'width="18" height="18"')}</span>`}</div>`;
 }
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-souu]'); if (s) { S.eu = s.dataset.souu; save(false); render(); }
@@ -5029,7 +5142,7 @@ const CORES_BANCO = ['#820AD1', '#3E8E2F', '#009EE3', '#FF7A00', '#1F4E9C', '#E3
 function detalheCartaoSheet(c) {
   if (!c) return;
   const k = cobraDe(c), A = abertoCartao(c), hoje = today(), hm = mkey(hoje);
-  const lim = c.limite || 0, pct = lim ? Math.min(100, A.total / lim * 100) : 0, livre = lim - A.total;
+  const lim = c.limite || 0, pct = lim ? Math.min(100, A.usoLim / lim * 100) : 0, livre = lim - A.usoLim;
   const meses = Object.entries(A.porMes).filter(([, v]) => v > 0.004).sort().slice(0, 6);
   const md = melhorDia(c), prox = meses[0];
   const cab = k === 'fatura' ? (c.fech && c.venc ? 'Fecha dia ' + c.fech + ' · vence dia ' + c.venc : 'Configurar fechamento e vencimento') : k === 'prazo' ? 'Cada compra vence em ' + (c.prazo || '?') + ' dias' : 'Parcelas mensais' + (c.diaParc ? ' · vencem dia ' + c.diaParc : '');
