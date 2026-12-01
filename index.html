@@ -1334,7 +1334,7 @@ const CATALOGO = {
   nubank: { conta: { tipo: 'conta' }, cartao: { nome: 'Cartão Nubank', fechNu: true } },
   inter: { conta: { tipo: 'conta' }, cartao: { nome: 'Cartão Inter' } },
   sicredi: { conta: { tipo: 'conta' }, cartao: { nome: 'Cartão Sicredi' } },
-  'mercado-pago': { conta: { tipo: 'conta' }, cartao: { nome: 'Cartão Mercado Pago' }, credito: { nome: 'Mercado Crédito', cobra: 'parcelas', pagChaves: ['MERCADO CREDITO'] } },
+  'mercado-pago': { conta: { tipo: 'conta' }, cartao: { nome: 'Cartão Mercado Pago' } }, // Mercado Crédito fica em Dívidas (v49)
   caju: { conta: { tipo: 'beneficio' } }, flash: { conta: { tipo: 'beneficio' } },
   bonuscred: { credito: { nome: 'BônusCred', cobra: 'prazo', prazo: 30, pagChaves: ['BNC CADASTROS', 'BONUSPAGO'] } },
   shopee: { credito: { nome: 'Shopee', cobra: 'fatura', venc: 6, fech: 26, pagChaves: ['SHPP BRASIL', 'MAREE'] } },
@@ -1786,14 +1786,17 @@ const primeiraLinha = (data, dia) => { for (let k = 0; k < 4; k++) { const v = v
 function jurosParcelas(c) {
   const L = (c.parcelas || []).slice().sort((a, b) => a.n - b.n); if (!L.length) return null;
   const pv = +c.liberado || 0, tot = L.reduce((a, x) => a + x.valor, 0); const J = {};
-  if (L.every(x => x.jp != null)) {
-    const pr = L.map(x => x.valor - x.jp), sp = pr.reduce((a, v) => a + v, 0), f = pv > 0 && pv < sp ? pv / sp : 1;
-    L.forEach((x, i) => J[x.n] = r2(Math.max(0, x.valor - pr[i] * f))); return J;
-  }
+  if (L.every(x => x.jp != null)) { L.forEach(x => J[x.n] = r2(Math.max(0, x.jp))); return J; } // juros de cada parcela exatamente como no PDF
   if (!(pv > 0) || tot <= pv + 0.009) return null;
   const pmt = tot / L.length, i = taxaMes(pv, pmt, L.length) / 100; let saldo = pv;
   L.forEach((x, k) => { let j = k === L.length - 1 ? x.valor - saldo : saldo * i; j = Math.max(0, Math.min(x.valor, j)); J[x.n] = r2(j); saldo -= x.valor - j; });
   return J;
+}
+// IOF dentro de cada parcela (n → R$): o PDF soma o IOF ao valor financiado; a parte da parcela que é IOF fica separada do produto
+function iofParcelas(c) {
+  const L = (c.parcelas || []).slice().sort((a, b) => a.n - b.n), pv = +c.liberado || 0; if (!L.length || !(pv > 0) || !L.every(x => x.jp != null)) return null;
+  const pr = L.map(x => Math.max(0, x.valor - x.jp)), sp = pr.reduce((a, v) => a + v, 0), iof = r2(sp - pv); if (!(iof > 0.009)) return null;
+  const I = {}; let acc = 0; L.forEach((x, i) => { const v = i === L.length - 1 ? r2(iof - acc) : r2(pr[i] * iof / sp); I[x.n] = v; acc = r2(acc + v); }); return I;
 }
 // categoria da parte "produto" (ou do empréstimo) de uma parcela
 const catContr = c => c.modo === 'produto' && c.produto && c.produto.cat ? { cat: c.produto.cat, sub: c.produto.sub || '' } : { cat: 'Empréstimos', sub: c.nome || 'Empréstimo' };
@@ -1805,6 +1808,7 @@ function opcoesDesp(sel) {
 }
 // dia do vencimento da linha: o das outras dívidas do Mercado Crédito da mesma pessoa
 function diaLinhaDe(b) {
+  const dp = ((S.mcLimite || {})[b.dono] || {}).dia; if (dp) return dp; // um dia só por pessoa (muda no app do Mercado Pago em "Alterar data")
   const C = (S.contratos || []).filter(k => ehMC(k) && k !== b && k.dono === b.dono && k.modo !== 'extra');
   const d = C.map(k => k.diaLinha).find(Boolean); if (d) return d;
   const n = {}; for (const k of C) for (const x of k.parcelas || []) if (x.venc) { const dd = +x.venc.slice(8); n[dd] = (n[dd] || 0) + 1; }
@@ -1831,7 +1835,7 @@ function pagosMC() {
   for (const c of C) { sig += '|' + c.id + ':' + (c.upd || 0) + ':' + (c.liberado || 0); for (const x of c.parcelas || []) if (x.pagoTx) sig += ',' + x.n + x.pagoTx; }
   if (PAGOS_MC && PAGOS_MC.sig === sig) return PAGOS_MC.m;
   const m = new Map();
-  for (const c of C) { const J = jurosParcelas(c) || {}; for (const x of c.parcelas || []) if (x.pago && x.pagoTx) { if (!m.has(x.pagoTx)) m.set(x.pagoTx, []); m.get(x.pagoTx).push({ c, x, J: J[x.n] || 0 }); } }
+  for (const c of C) { const J = jurosParcelas(c) || {}, I = iofParcelas(c) || {}; for (const x of c.parcelas || []) if (x.pago && x.pagoTx) { if (!m.has(x.pagoTx)) m.set(x.pagoTx, []); m.get(x.pagoTx).push({ c, x, J: J[x.n] || 0, I: I[x.n] || 0 }); } }
   PAGOS_MC = { sig, m }; return m;
 }
 // pagamento de parcela(s) do Mercado Crédito: a parte do produto vai para a categoria do produto (ou Empréstimos), os juros para Juros e tarifas
@@ -1839,13 +1843,14 @@ function partesContr(t, g) {
   const Q = pagosMC().get(t.id); if (!Q || !Q.length) return null;
   const A = r2(-valorGasto(t)); if (!(A > 0)) return null;
   const outros = (S.contratos || []).some(k => !ehMC(k) && (k.parcelas || []).some(y => y.pagoTx === t.id));
-  const por = new Map(); let jur = 0, soma = 0;
-  for (const q of Q) { const cc = catContr(q.c), k = cc.cat + '\u0001' + cc.sub; por.set(k, Object.assign(por.get(k) || { cat: cc.cat, sub: cc.sub, a: 0 }, {})); por.get(k).a += q.x.valor - q.J; jur += q.J; soma += q.x.valor; }
+  const por = new Map(); let jur = 0, iof = 0, soma = 0;
+  for (const q of Q) { const cc = catContr(q.c), k = cc.cat + '\u0001' + cc.sub; por.set(k, Object.assign(por.get(k) || { cat: cc.cat, sub: cc.sub, a: 0 }, {})); por.get(k).a += q.x.valor - q.J - (q.I || 0); jur += q.J; iof += q.I || 0; soma += q.x.valor; }
   const P2 = [...por.values()]; let dif = r2(A - soma), atraso = 0, fora = 0;
-  if (dif < 0) { const cut = Math.min(jur, -dif); jur -= cut; dif += cut; if (dif < 0) { const tp = P2.reduce((a, p) => a + p.a, 0) || 1; P2.forEach(p => p.a += dif * p.a / tp); } }
+  if (dif < 0) { const cut = Math.min(jur, -dif); jur -= cut; dif += cut; if (dif < 0) { const c2 = Math.min(iof, -dif); iof -= c2; dif += c2; } if (dif < 0) { const tp = P2.reduce((a, p) => a + p.a, 0) || 1; P2.forEach(p => p.a += dif * p.a / tp); } }
   else if (dif > 0) { if (outros) fora = dif; else atraso = dif; }
   const out = P2.map(p => ({ cat: p.cat, sub: p.sub, v: -r2(p.a) }));
   if (jur > 0.004) out.push({ cat: 'Juros e tarifas', sub: SUB_JUROS_EMP, v: -r2(jur) });
+  if (iof > 0.004) out.push({ cat: 'Juros e tarifas', sub: 'IOF', v: -r2(iof) });
   if (atraso > 0.004) out.push({ cat: 'Juros e tarifas', sub: 'Juros por atraso', v: -r2(atraso) });
   if (fora > 0.004) out.push({ cat: g.cat, sub: g.sub, v: -r2(fora) });
   const res = r2(-A - out.reduce((a, p) => a + p.v, 0)); if (Math.abs(res) > 0.0001) { const mx = out.reduce((m, p) => Math.abs(p.v) > Math.abs(m.v) ? p : m, out[0]); mx.v = r2(mx.v + res); }
@@ -2469,8 +2474,9 @@ function cardFaturas(mk) {
 const temDadosMes = mk => live().some(t => mesDe(t) === mk && filtraQuem(t));
 function seloVar(v, ant, ok) {
   if (!ok) return '';
-  if (!(ant > 0.004)) return v > 0.004 ? '<span class="selo nv">novo</span>' : '';
+  if (!(ant > 0.004) || (ant < 20 && v > ant * 3) || ant < v * 0.1) return v > 0.004 ? '<span class="selo nv">novo</span>' : '';
   const p = (v - ant) / ant * 100; if (Math.abs(p) < 1) return '<span class="selo eq">=</span>';
+  if (p > 300) return '<span class="selo up">▲ bem acima</span>';
   return `<span class="selo ${p > 0 ? 'up' : 'dn'}">${p > 0 ? '▲' : '▼'} ${Math.round(Math.abs(p))}%</span>`;
 }
 function cardParaOnde(T, Ta, okAnt) {
@@ -4490,7 +4496,7 @@ function detalheContrato(c) {
   const eco = () => P0.reduce((a, x) => a + (x.pago && x.desc > 0 ? x.desc : 0), 0), jur = () => P0.reduce((a, x) => a + (x.pago && x.jur > 0 ? x.jur : 0), 0);
   const icone = c.banco && bancoDe({ banco: c.banco }) ? logoBanco({ banco: c.banco }) : `<div class="ic" style="background:var(--ambbg);color:var(--amb)">${ti(ehFinanc(c) ? ({ carro: 'car', moto: 'motorbike' })[c.bem] || 'home' : c.tipo === 'fgts' ? 'file-dollar' : c.tipo === 'pessoa' ? 'user' : 'building-bank', 20)}</div>`;
   const jurosC = c.totalPagar && c.liberado ? c.totalPagar - c.liberado : 0, atrC = parcAtrasadas(c), jrC = -live().filter(t => t.jurosDe === c.id).reduce((a, t) => a + t.valor, 0), qs = pend.length ? quitacaoSugerida(c) : null;
-  const JP = ehMC(c) ? jurosParcelas(c) : null;
+  const JP = ehMC(c) ? jurosParcelas(c) : null, IP = ehMC(c) ? iofParcelas(c) || {} : {};
   const outros = t => { const L = []; for (const k of S.contratos) if (k !== c) for (const y of k.parcelas || []) if (y.pagoTx === t.id) L.push('a parcela ' + y.n + ' de ' + k.nome); return L; };
   const linha = x => { const t = x.pagoTx && S.tx.find(y => y.id === x.pagoTx && !y.del), cx = t && conta(t.conta), atras = x.pagoEm > P.addDays(x.venc, 3), v = atras ? x.jur || 0 : x.desc || 0, ou = t ? outros(t) : [];
     return `<div class="pcl"><div class="row between"><b class="small">Parcela ${x.n} · venc. ${esc(dshort(x.venc))}</b><span class="tag acc">paga ${esc(dshort(x.pagoEm || x.venc))}</span></div>
@@ -4513,7 +4519,7 @@ function detalheContrato(c) {
     ${atrC.length ? `<div class="banner red" style="margin:0 0 10px">${ti('alert-triangle', 18)} <span>${atrC.length} parcela(s) atrasada(s): <b>${esc(brl(atrC.reduce((a, x) => a + x.valor, 0)))}</b>. Atrasar cobra juros.</span></div>` : ''}
     ${qs ? `<div class="banner amb" style="margin:0 0 10px">${ti('help-circle', 18)} <span>O pagamento de <b>${esc(brl(-qs.t.valor))}</b> em ${esc(dshort(qs.t.data))} quitou esta dívida? Faltavam ${esc(brl(qs.soma))}.</span><button class="btn sm" data-quitar="${c.id}" data-qtx="${esc(qs.t.id)}">Ver</button></div>` : ''}
     ${pagas.length ? `<div class="grupo-t">Parcelas pagas</div><div class="card" style="padding:4px 14px">${pagas.map(linha).join('')}</div>` : ''}
-    ${pend.length ? `<div class="grupo-t">Faltam</div><div class="card" style="padding:4px 14px">${pend.slice(0, 6).map(x => `<div class="pcl"><div class="row between"><span class="small">Parcela ${x.n} · venc. ${esc(dshort(x.venc))}</span><b class="small">${esc(brl(x.valor))}</b></div>${JP && JP[x.n] > 0.004 ? `<div class="tiny">${esc(brl(x.valor - JP[x.n]))} ${c.modo === 'produto' ? 'do produto' : 'do empréstimo'} + <span style="color:var(--red)">${esc(brl(JP[x.n]))} de juros</span></div>` : ''}</div>`).join('')}${pend.length > 6 ? `<div class="tiny" style="padding:8px 0">e mais ${pend.length - 6}</div>` : ''}</div>` : ''}
+    ${pend.length ? `<div class="grupo-t">Faltam</div><div class="card" style="padding:4px 14px">${pend.slice(0, 6).map(x => `<div class="pcl"><div class="row between"><span class="small">Parcela ${x.n} · venc. ${esc(dshort(x.venc))}</span><b class="small">${esc(brl(x.valor))}</b></div>${JP && JP[x.n] > 0.004 ? `<div class="tiny">${esc(brl(x.valor - JP[x.n] - (IP[x.n] || 0)))} ${c.modo === 'produto' ? 'do produto' : 'do empréstimo'} + <span style="color:var(--red)">${esc(brl(JP[x.n]))} de juros</span>${IP[x.n] > 0.004 ? ` + ${esc(brl(IP[x.n]))} de IOF` : ''}</div>` : ''}</div>`).join('')}${pend.length > 6 ? `<div class="tiny" style="padding:8px 0">e mais ${pend.length - 6}</div>` : ''}</div>` : ''}
     ${pend.length ? `<div class="grid2" style="margin-top:12px"><button class="btn" data-quitar="${c.id}">Quitar</button><button class="btn" id="dc-mais1">${ti('plus', 15)} 1 paga</button></div>` : ''}
     <button class="btn pri full" id="dc-ok" style="margin-top:10px">Salvar</button>`);
   if (s.querySelector('#dc-mais1')) s.querySelector('#dc-mais1').onclick = () => { const x = (c.parcelas || []).find(y => !y.pago); if (x) { x.pago = true; x.pagoEm = today(); x.manual = true; } ajustaContrato(c); c.upd = Date.now(); save(); s.remove(); render(); detalheContrato(c); toast('Parcela ' + c.pagas + '/' + c.total + ' marcada como paga'); };
@@ -4587,17 +4593,34 @@ function baixaMercadoCredito(agora) {
       // parcelas em aberto que vencem perto do pagamento (de 40 dias antes até 10 dias depois), agrupadas pelo vencimento
       const quita = cs.map(c => ({ c, x: (c.parcelas || []).filter(x => !x.pago && t.data >= P.addDays(x.venc, -40) && t.data <= P.addDays(x.venc, 10)).sort((a, b) => a.venc.localeCompare(b.venc))[0] })).filter(q => q.x);
       if (quita.length < 2) continue;
-      const soma = quita.reduce((a, q) => a + q.x.valor, 0);
-      if (A > soma + 0.01 || A < soma * 0.8) continue;
+      const soma = quita.reduce((a, q) => a + q.x.valor, 0), jq = quita.reduce((a, q) => a + ((jurosParcelas(q.c) || {})[q.x.n] || 0), 0);
+      if (A > soma + 0.01 || A < soma - Math.min(jq || soma * 0.1, soma * 0.1) - 0.01) continue; // antecipado: o desconto não passa dos juros nem de 10%
       pagaParcelas(t, quita, agora); n += quita.length;
     }
   }
   if (n) PAGOS_MC = null;
   return n;
 }
+// compra do Mercado Livre em que parte saiu na hora (o limite não cobriu tudo): esse débito vai para a categoria do produto
+function vinculaVistaMC(agora) {
+  let n = 0;
+  for (const c of (S.contratos || []).filter(c => ehMC(c) && c.modo === 'produto' && c.vista > 0.004)) {
+    let t = c.vistaTx && S.tx.find(x => x.id === c.vistaTx && !x.del);
+    if (!t) { const d0 = c.contratado || ((c.parcelas || [])[0] || {}).venc; if (!d0) continue;
+      const contas = new Set(S.contas.filter(x => c.dono === 'casa' || x.dono === c.dono).map(x => x.id));
+      t = live().filter(x => contas.has(x.conta) && Math.abs(-x.valor - c.vista) < 0.011 && Math.abs(P.diffDias(x.data, d0)) <= 3 && !x.contrato && (!x.vistaDe || x.vistaDe === c.id))
+        .sort((a, b) => Math.abs(P.diffDias(a.data, d0)) - Math.abs(P.diffDias(b.data, d0)))[0];
+      if (!t) continue; c.vistaTx = t.id; c.upd = agora; n++; }
+    const cat = c.produto && c.produto.cat ? c.produto.cat : '', sub = cat ? c.produto.sub || '' : '';
+    if (t.vistaDe !== c.id || (cat && (t.tipo !== 'despesa' || t.cat !== cat || (t.sub || '') !== sub))) {
+      t.vistaDe = c.id; if (cat) Object.assign(t, { tipo: 'despesa', cat, sub }); if (!t.nome || t.nome === t.desc) t.nome = (c.nome || 'Compra') + ' – pago na hora'; t.upd = agora; n++; }
+  }
+  return n;
+}
 // liga pagamentos do extrato às parcelas (valor parecido, perto do vencimento, na conta do mesmo banco)
 function baixaContratos() {
   let n = 0; const agora = Date.now();
+  n += vinculaVistaMC(agora);
   n += vinculaParcelasPagas(agora);
   n += baixaVariasDividas(agora);
   n += baixaMercadoCredito(agora);
@@ -4612,7 +4635,7 @@ function baixaContratos() {
       cands = live().filter(t => contasC.includes(t.conta) && t.valor < 0 && !usados.has(t.id) && /EMPREST|CREDITO|PARCELA|MERCADO CREDITO|EMPRESTIMO/.test(P.norm(t.desc + ' ' + (t.nome || '')))); }
     cands.sort((a, b) => a.data.localeCompare(b.data));
     const antes = n;
-    const tol = c.variavel ? 0.3 : 0.12, pend = () => c.parcelas.filter(x => !x.pago);
+    const tol = c.variavel ? 0.3 : ehMC(c) ? 0.08 : 0.12, pend = () => c.parcelas.filter(x => !x.pago);
     for (const t of cands) {
       if (t.contrato || t.desligado || !pend().length) continue;
       const A = -t.valor;
@@ -4668,8 +4691,8 @@ function previaContrato(d, nomeArq) {
   <div id="ctp-prod"><label class="l">O que comprou</label><input class="f" id="ctp-nome" value="${esc(ex && ex.modo === 'produto' ? ex.nome : '')}" placeholder="ex.: Secador">
   <label class="l">Categoria</label><select class="f" id="ctp-cat">${opcoesDesp(mc0.produto ? mc0.produto.cat + '|' + (mc0.produto.sub || '') : '')}</select></div>` : ''}
   <div class="row" style="gap:10px;align-items:flex-end"><div style="flex:1"><label class="l">De quem é</label><select class="f" id="ctp-dono">${[...S.pessoas.map(p => [p.id, p.nome]), ['casa', 'Casa (os dois)']].map(([k, n]) => `<option value="${k}" ${k === dono ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>${d.mc ? `<div style="flex:1" id="ctp-vw"><label class="l">Pago na hora</label><input class="f" id="ctp-vista" inputmode="decimal" value="${ex && ex.vista ? String(ex.vista).replace('.', ',') : ''}" placeholder="R$ 0,00"></div>` : ''}</div>
-  ${d.mc ? '<div class="tiny" id="ctp-vt" style="margin-top:4px">Se uma parte saiu do saldo, Pix ou cartão porque o limite não cobriu tudo.</div><p class="tiny">Vai para Dívidas › Mercado Crédito. Cada parcela entra nos gastos do mês em que for paga, com os juros separados.</p>' : ''}
-  <p class="tiny">${ex ? 'Esse contrato já está em Dívidas: atualizo as parcelas pagas.' : 'Vai para Dívidas, com o vencimento de cada parcela. Os pagamentos que aparecerem no extrato dão baixa sozinhos.'}</p>
+  ${d.mc ? '<div class="tiny" id="ctp-vt" style="margin-top:4px">Se uma parte saiu do saldo, Pix ou cartão porque o limite não cobriu tudo.</div><p class="tiny">Vai para Dívidas › Mercado Crédito. Cada parcela entra nos gastos do mês em que for paga, com os juros separados, e o débito do extrato dá baixa sozinho.</p>' : ''}
+  ${ex ? '<p class="tiny">Esse contrato já está em Dívidas: atualizo as parcelas pagas.</p>' : d.mc ? '' : '<p class="tiny">Vai para Dívidas, com o vencimento de cada parcela. Os pagamentos que aparecerem no extrato dão baixa sozinhos.</p>'}
   <div class="grid2"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ctp-ok">${ex ? 'Atualizar' : 'Adicionar dívida'}</button></div>`);
   let modo = mc0.modo;
   const mcUI = () => { if (!d.mc) return; s.querySelector('#ctp-prod').style.display = modo === 'produto' ? '' : 'none'; s.querySelector('#ctp-vw').style.visibility = modo === 'produto' ? '' : 'hidden'; s.querySelector('#ctp-vt').style.display = modo === 'produto' ? '' : 'none'; };
@@ -4683,7 +4706,7 @@ function previaContrato(d, nomeArq) {
         const v = Math.abs(P.money(s.querySelector('#ctp-vista').value) || 0); c.vista = v > 0.004 ? Math.round(v * 100) / 100 : undefined;
         const nm = s.querySelector('#ctp-nome').value.trim(); if (nm) c.nome = nm; }
       else { delete c.produto; delete c.vista; }
-      if (c.contratado || d.contratado) { const dd = +(d.parcelas[0] || {}).venc?.slice(8); if (modo !== 'extra' && dd && utilMC(d.parcelas[0].venc)) c.diaLinha = c.diaLinha || dd; }
+      if (c.contratado || d.contratado) { const dd = +(d.parcelas[0] || {}).venc?.slice(8); if (modo !== 'extra' && dd && utilMC(d.parcelas[0].venc)) { c.diaLinha = c.diaLinha || dd; guardaDiaMC(s.querySelector('#ctp-dono').value, c.diaLinha); } }
       PAGOS_MC = null; }
     const pagosAntes = new Map(((ex && ex.parcelas) || []).map(x => [x.n, x]));
     Object.assign(c, { numero: d.numero, banco: d.banco, nome: c.nome || (ex && ex.nome) || d.nome, dono: s.querySelector('#ctp-dono').value, liberado: d.liberado, totalPagar: d.totalPagar, juros: d.juros, contratado: d.contratado,
@@ -5075,7 +5098,7 @@ function rDividas() {
     const resta = restoContrato(c), prox = c.parcelas && c.parcelas.find(x => !x.pago), atr = parcAtrasadas(c), pct = c.total ? c.pagas / c.total * 100 : 0, e = econ(c);
     const sub = quit(c) ? `${c.pagas} de ${c.total} · ${c.quitado ? 'quitada em ' + esc(dshort(c.quitado)) : 'quitada'}` : (atr.length ? `<span style="color:var(--red)">${atr.length} atrasada${atr.length > 1 ? 's' : ''}</span>` : `${c.pagas + 1} de ${c.total}`) + (c.tipo === 'fgts' ? ' · por ano' : prox ? ' · próx. ' + esc(dshort(prox.venc)) : '');
     const mcs = ehMC(c) ? mcSub(c) : '';
-    return `<div class="dvl" data-contr="${c.id}"><div class="row" style="gap:10px">${iconeContr(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${mcs ? '' : donoTag(c.dono) + ' '}${mcs ? esc(mcs.ln) + ' · ' : ''}${sub}</div>${mcs && mcs.prod ? `<div class="s" style="color:var(--tx3)">${esc(mcs.prod)}</div>` : ''}</div>
+    return `<div class="dvl" data-contr="${c.id}"><div class="row" style="gap:10px">${iconeContr(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${mcs ? '' : donoTag(c.dono) + ' '}${mcs ? mcs.ln + ' · ' : ''}${sub}</div>${mcs && mcs.prod ? `<div class="s" style="color:var(--tx3)">${esc(mcs.prod)}</div>` : ''}</div>
       <div style="text-align:right"><b>${esc(brl(quit(c) ? 0 : resta))}</b><div class="tiny" ${quit(c) && e > 0.009 ? 'style="color:var(--grn)"' : ''}>${quit(c) ? (e > 0.009 ? 'economizou ' + esc(brl0(e)) : 'paga') : 'falta' + (c.variavel ? ' (estim.)' : '')}</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3);flex:none"')}</div>
       <div class="bar" style="margin:8px 0 0 50px"><i style="width:${pct}%;background:var(--amb)"></i></div></div>`; };
   const grupo = (k, ic, cor, nome, L, resumo, topo, icH) => !L.length ? '' : `<div class="dvg${ab[k] ? ' on' : ''}"><div class="dvh" data-dvg="${k}">${icH || icBox(ic, cor, 34)}<span class="t">${nome} <span class="muted" style="font-weight:500">· ${L.length}</span></span><span class="tiny" style="margin-left:auto;text-align:right">${resumo}</span>${ti(ab[k] ? 'chevron-down' : 'chevron-right', 16)}</div>${ab[k] ? `${topo || ''}<div class="dvc">${L.map(linhaContr).join('')}</div>` : ''}</div>`;
@@ -5084,7 +5107,7 @@ function rDividas() {
   const grupoMC = dono => { const L = ct.filter(c => ehMC(c) && !quit(c) && c.dono === dono), k = 'mc:' + dono, R = resumoMC(L, dono);
     const topo = `<div class="mctopo">${R.meses.length ? `<div class="row wrap" style="gap:6px">${R.meses.map(m => `<span class="tag ${m.ini === R.meses[0].ini ? 'amb' : ''}">${esc(m.rot)} ${esc(brl(m.v))}</span>`).join('')}</div>` : ''}
       <div class="mcbox row" style="gap:8px"><span style="flex:1">Limite disponível: <b>${R.lim ? esc(brl(R.lim.lim || 0)) : '—'}</b> · Dinheiro Extra: <b>${R.lim && R.lim.extra ? esc(brl(R.lim.extra)) : '—'}</b><br><span class="tiny">${R.lim ? 'como você viu no app do Mercado Pago em ' + esc(dshort(R.lim.em)) : 'veja no app do Mercado Pago e anote aqui'}</span></span><button class="btn sm" data-mclim="${esc(dono)}">Atualizar</button></div>
-      ${R.juros > 0.009 ? `<div class="mcbox">Juros em todas: <b style="color:var(--red)">${esc(brl(R.juros))}</b>${R.prox && R.prox.j > 0.009 ? ` · em ${esc(MES[+R.prox.m.slice(5) - 1].toLowerCase())}, ${esc(brl(R.prox.j))} dos ${esc(brl(R.prox.v))} são juros` : ''}</div>` : ''}</div>`;
+      ${R.juros > 0.009 ? `<div class="mcbox">Juros e IOF de todas: <b style="color:var(--red)">${esc(brl(R.juros))}</b>${R.prox && R.prox.j > 0.009 ? ` · em ${esc(MES[+R.prox.m.slice(5) - 1].toLowerCase())}, ${esc(brl(R.prox.j))} dos ${esc(brl(R.prox.v))} são juros` : ''}</div>` : ''}</div>`;
     return grupo(k, '', '', 'Mercado Crédito ' + (V.quem === 'all' || dono === 'casa' ? '<span class="muted" style="font-weight:500">· ' + esc(dono === 'casa' ? 'Casa' : pnome(dono)) + '</span>' : ''), L, 'falta ' + esc(brl(L.reduce((a, c) => a + restoContrato(c), 0))), topo, logoBanco({ banco: 'Mercado Pago' }, 34)).replace('· ' + L.length + '</span></span>', '</span></span>'); };
   const sug = ct.map(c => !quit(c) && quitacaoSugerida(c) ? { c, q: quitacaoSugerida(c) } : null).filter(Boolean);
   const PF = proximasFaturas();
@@ -5115,10 +5138,12 @@ function rDividas() {
 const gruposDivAbertos = () => { const d = { emp: true, fin: false, quit: false }; try { const a = Object.assign(d, JSON.parse(localStorage.getItem('gema-div-grupos') || '{}')); return new Proxy(a, { get: (o, k) => typeof k === 'string' && k.startsWith('mc:') && !(k in o) ? true : o[k] }); } catch (e) { return d; } };
 // linha do Mercado Crédito: modalidade, categoria e preço do produto
 function mcSub(c) {
-  const ln = c.modo === 'produto' ? 'Compra' + (c.produto && c.produto.cat ? ' · ' + c.produto.cat.replace(/ e .*$/, '') + (c.produto.sub ? ' › ' + c.produto.sub.replace(/ e .*$/, '') : '') : '') : MODOS_MC[c.modo] || 'Empréstimo';
-  const prod = c.modo === 'produto' && c.vista > 0.004 && c.liberado ? `Produto ${brl(c.vista + c.liberado)}: ${brl(c.vista)} pago na hora + ${brl(c.liberado)} financiados` : '';
+  const ln = c.modo === 'produto' ? 'Compra' + (c.produto && c.produto.cat ? ' · ' + esc(c.produto.cat.replace(/ e .*$/, '')) + (c.produto.sub ? ' › ' + esc(c.produto.sub.replace(/ e .*$/, '')) : '') : ' · <span style="color:var(--amb)">escolha a categoria</span>') : MODOS_MC[c.modo] || 'Empréstimo';
+  const prod = c.modo === 'produto' && c.vista > 0.004 && c.liberado ? `Produto ${brl(c.vista + c.liberado)}: ${brl(c.vista)} pago na hora${c.vistaTx ? '' : ' (ainda não achei no extrato)'} + ${brl(c.liberado)} financiados` : '';
   return { ln, prod };
 }
+// guarda o dia de vencimento da linha de uma pessoa (vale para as próximas compras)
+function guardaDiaMC(dono, dia) { if (!(dia >= 1 && dia <= 31)) return; S.mcLimite = S.mcLimite || {}; const a = S.mcLimite[dono] || {}; if (a.dia === dia) return; S.mcLimite[dono] = Object.assign({}, a, { dia, upd: Date.now() }); }
 // meses que faltam (iguais seguidos viram "jun–dez"), juros de todas e o limite anotado
 function resumoMC(L, dono) {
   const pm = {}; for (const c of L) for (const x of c.parcelas || []) if (!x.pago) { const m = x.venc.slice(0, 7); pm[m] = (pm[m] || 0) + x.valor; }
@@ -5126,7 +5151,7 @@ function resumoMC(L, dono) {
   for (const m of ms) { const v = r2(pm[m]), u = meses[meses.length - 1]; if (u && Math.abs(u.v - v) < 0.005 && addMonth(u.fim, 1) === m && meses.length > 0 && u.ini !== ms[0]) { u.fim = m; } else meses.push({ ini: m, fim: m, v }); }
   // o 1º mês fica sozinho (é a próxima fatura); os iguais depois dele se juntam
   meses.forEach(x => { const a = MESC[+x.ini.slice(5) - 1], b = MESC[+x.fim.slice(5) - 1]; x.rot = x.ini === x.fim ? a : a + '–' + b; });
-  let juros = 0; const jm = {}; for (const c of L) { const J = jurosParcelas(c); if (!J) continue; for (const x of c.parcelas || []) { juros += J[x.n] || 0; if (!x.pago) { const m = x.venc.slice(0, 7); jm[m] = (jm[m] || 0) + (J[x.n] || 0); } } }
+  let juros = 0; const jm = {}; for (const c of L) { const J = jurosParcelas(c); if (!J) continue; const I = iofParcelas(c) || {}; for (const x of c.parcelas || []) { const j = (J[x.n] || 0) + (I[x.n] || 0); juros += j; if (!x.pago) { const m = x.venc.slice(0, 7); jm[m] = (jm[m] || 0) + j; } } }
   const prox = ms[0] ? { m: ms[0], v: r2(pm[ms[0]]), j: r2(jm[ms[0]] || 0) } : null;
   return { meses, juros: r2(juros), prox, lim: (S.mcLimite || {})[dono] || null };
 }
@@ -5135,9 +5160,12 @@ function limiteMC(dono) {
   const s = sheet(`<div class="row between"><h2 style="margin:0">Limite do Mercado Crédito</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x')}</button></div>
     <p class="small muted" style="margin-top:6px">O app não calcula o limite: o Mercado Pago muda conforme o perfil. Anote o que aparece no app${dono !== 'casa' ? ' de ' + esc(pnome(dono)) : ''}.</p>
     <div class="grid2"><div><label class="l">Limite disponível</label><input class="f" id="ml-l" inputmode="decimal" value="${v(a.lim)}" placeholder="R$ 0,00"></div><div><label class="l">Dinheiro Extra</label><input class="f" id="ml-e" inputmode="decimal" value="${v(a.extra)}" placeholder="não tem"></div></div>
+    <label class="l">Dia do vencimento da linha</label><input class="f" id="ml-d" inputmode="numeric" value="${a.dia || diaLinhaDe({ dono }) || ''}" placeholder="ex.: 6">
+    <div class="tiny" style="margin-top:4px">Se mudar no app do Mercado Pago (“Alterar data”), mude aqui: vale para as próximas compras.</div>
     <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ml-ok">Salvar</button></div>`);
   s.querySelector('#ml-ok').onclick = () => { const n = id => { const x = Math.abs(P.money(s.querySelector(id).value)); return isNaN(x) ? 0 : r2(x); };
-    S.mcLimite = S.mcLimite || {}; S.mcLimite[dono] = { lim: n('#ml-l'), extra: n('#ml-e') || undefined, em: today(), upd: Date.now() }; save(); s.remove(); render(); toast('Limite anotado'); };
+    const dd = parseInt(s.querySelector('#ml-d').value, 10);
+    S.mcLimite = S.mcLimite || {}; S.mcLimite[dono] = { lim: n('#ml-l'), extra: n('#ml-e') || undefined, dia: dd >= 1 && dd <= 31 ? dd : a.dia, em: today(), upd: Date.now() }; save(); s.remove(); render(); toast('Limite anotado'); };
 }
 // quitação: um pagamento que paga todas as parcelas que faltam (o desconto é a diferença)
 function pendentesContrato(c) { return (c.parcelas || []).filter(x => !x.pago); }
@@ -5373,7 +5401,7 @@ function editarContrato(c, pre) {
       if (b.mc) { b.modo = modo;
         if (modo === 'produto') { const [cat, sub] = q('#ct-pcat').value.split('|'); b.produto = cat ? { cat, sub: sub || '' } : undefined; const v = num('#ct-vista'); b.vista = v || undefined; }
         else { delete b.produto; delete b.vista; }
-        if (!doPdf) { if (q('#ct-dt').value) b.contratado = q('#ct-dt').value; const dia = int('#ct-dia'); b.diaLinha = modo !== 'extra' && dia >= 1 && dia <= 31 ? dia : undefined;
+        if (!doPdf) { if (q('#ct-dt').value) b.contratado = q('#ct-dt').value; const dia = int('#ct-dia'); b.diaLinha = modo !== 'extra' && dia >= 1 && dia <= 31 ? dia : undefined; if (b.diaLinha) guardaDiaMC(q('#ct-dono').value, b.diaLinha);
           b.prazo = modo === 'extra' ? +(s.querySelector('[data-pz].on') || {}).dataset?.pz || undefined : undefined; } }
       else { delete b.modo; delete b.produto; delete b.vista; }
       PAGOS_MC = null;
@@ -5413,8 +5441,7 @@ function rAjustes() {
     <label class="l">Nome completo no Pix (pode pôr mais de um, separados por vírgula)</label><input class="f" data-alias="${p.id}" value="${esc((p.aliases || []).join(', '))}" placeholder="Ex.: ANA MARIA DA SILVA">
     ${p.id !== S.eu && S.pessoas.length > 1 ? `<button class="btn sm" data-delpessoa="${p.id}" style="margin-top:10px;color:var(--red)">${ti('trash', 15)} Excluir ${esc(p.nome || 'pessoa')}</button>` : ''}</div>`).join('')}
   <button class="btn sm" id="pes-add" style="margin-top:12px">${ti('user-plus', 15)} Adicionar pessoa</button>
-  <label class="l">MEI ou outro negócio (textos que aparecem no extrato, como o CNPJ)</label><input class="f" id="mei" value="${esc((S.meiChaves || []).join(', '))}" placeholder="ex.: 12345678, 12.345.678">
-  <div class="tiny" style="margin-top:4px">O que vem do MEI entra como “Retirada do MEI”. O que vai para ele é despesa (“MEI › Aporte”).</div></div>
+  <div class="tiny" style="margin-top:12px">O MEI ou outro negócio fica em Mais › Transferências.</div></div>
 `,
     tema: `  <div class="card"><h2>Aparência</h2><div class="seg">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([k, n]) => `<button class="${temaAtual() === k ? 'on' : ''}" data-tema="${k}">${n}</button>`).join('')}</div><div class="tiny" style="margin-top:6px">Vale só para este celular. Automático segue o modo do iPhone.</div></div>
 `,
@@ -5422,7 +5449,7 @@ function rAjustes() {
 `,
     rodape: `  <p class="tiny" style="text-align:center">${SYNC.on ? 'Os dados ficam neste celular e sincronizados com o outro celular.' : 'Os dados ficam só neste celular.'} ${storageOk ? '' : 'Atenção: o navegador não está guardando: salve backups com frequência.'}</p>`,
   };
-  const TIT = { sync: 'Família', 'g-conta': 'Contas', 'g-cartao': 'Cartões de crédito', 'g-credito': 'Crédito em app e loja', arquivadas: 'Arquivadas', sync: 'Família', contas: 'Contas e cartões', cats: 'Categorias e ícones', regras: 'Regras automáticas', transf: 'Transferências', backup: 'Backup e restaurar', pessoas: 'Pessoas e MEI', tema: 'Tema' };
+  const TIT = { sync: 'Família', 'g-conta': 'Contas', 'g-cartao': 'Cartões de crédito', 'g-credito': 'Crédito em app e loja', arquivadas: 'Arquivadas', sync: 'Família', contas: 'Contas e cartões', cats: 'Categorias e ícones', regras: 'Regras automáticas', transf: 'Transferências', backup: 'Backup e restaurar', pessoas: 'Pessoas', tema: 'Tema' };
   const sec = V.maisSec;
   let h;
   if (!sec) h = menuMais(lastB);
@@ -5604,7 +5631,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 48;
+const VERSAO = 50;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
@@ -5755,7 +5782,7 @@ function editarConta(c, grupo, pre = {}) {
   ${grupo === 'conta' ? `<div class="campo" style="margin-top:12px"><span class="k">${ti('sum', 18)}</span><div class="v"><div>Entra no saldo total</div><div class="tiny">Desligado, a conta aparece mas não soma no “Saldo nas contas”</div></div><button class="tg ${b.foraTotal ? '' : 'on'}" id="cc-total" type="button" aria-label="Entra no saldo total"></button></div>
   <div class="campo"><span class="k">${ti('star', 18)}</span><div class="v"><div>Conta principal de <span id="cc-pnome">${esc(pnome(b.dono))}</span></div><div class="tiny">Já vem escolhida no “Novo gasto”</div></div><button class="tg ${pp && pp.contaPrincipal === b.id ? 'on' : ''}" id="cc-princ" type="button" aria-label="Conta principal"></button></div>` : ''}
   <div id="cc-cart"><label class="l" ${grupo === 'cartao' ? 'style="display:none"' : ''}>Como cobra</label>
-    <div class="seg cobra" id="cc-cobra" ${grupo === 'cartao' ? 'style="display:none"' : ''}>${Object.entries(COBRA).map(([k, n]) => `<button type="button" data-cobra="${k}" class="${cobraDe(b) === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="seg cobra" id="cc-cobra" ${grupo === 'cartao' ? 'style="display:none"' : ''}>${Object.entries(COBRA).filter(([k]) => k !== 'parcelas' || cobraDe(b) === 'parcelas').map(([k, n]) => `<button type="button" data-cobra="${k}" class="${cobraDe(b) === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <label class="l">Limite (R$)</label><input class="f" id="cc-lim" inputmode="decimal" value="${b.limite ? String(b.limite.toFixed(2)).replace('.', ',') : ''}" placeholder="ex.: 2.000,00">
     <div id="cc-w-fatura"><div class="grid2"><div><label class="l">Dia do vencimento</label><input class="f" id="cc-venc" inputmode="numeric" value="${b.venc || ''}" placeholder="ex.: 15"></div><div><label class="l">Dia do fechamento <span class="tag acc" id="cc-auto" style="display:none;padding:1px 6px">auto</span></label><input class="f" id="cc-fech" inputmode="numeric" value="${b.fech || ''}" placeholder="ex.: 8"></div></div>
       <div class="tiny" id="cc-fdica" style="margin-top:4px"></div>
