@@ -220,6 +220,13 @@ h2{font-size:15px}
 .rendg{display:flex;gap:11px;align-items:center;background:var(--grnbg);border-radius:16px;padding:12px 14px;margin-top:10px}.rendg .mid{flex:1;min-width:0}.rendg .t{font-weight:600}.rendg .s{font-size:12px;color:var(--tx2)}
 .seg.mini{padding:3px}.seg.mini button{padding:6px 10px;font-size:12.5px;flex:none}
 details.comob summary{list-style:none}details.comob summary::-webkit-details-marker{display:none}details.comob+details.comob{border-top:1px solid var(--line)}details.comob[open] summary svg:last-child{transform:rotate(180deg)}
+html,body{overflow-x:hidden;max-width:100%}.app{overflow-x:clip}.mid{min-width:0}img,svg{max-width:100%}
+input.f,select.f,textarea.f{min-width:0;max-width:100%}input[type=date].f,input[type=month].f{display:block;min-height:44px}input[type=date]::-webkit-date-and-time-value{text-align:left}
+@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
+.ccmini{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:2px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.ccmini::-webkit-scrollbar{display:none}
+.ccmini button{flex:none;width:124px;border:0;background:var(--card);border-radius:16px;padding:10px 11px;text-align:left;box-shadow:var(--sh);font:inherit;color:var(--tx);cursor:pointer}
+.ccmini .t{display:flex;align-items:center;gap:7px}.ccmini .n{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}.ccmini .pp{font-size:10px;font-weight:700;color:var(--tx3)}
+.ccmini .v{font-size:16px;font-weight:700;letter-spacing:-.02em;margin-top:8px;white-space:nowrap}.ccmini .s{font-size:11px;color:var(--tx3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.avisos{padding:4px 16px}.avl{display:flex;gap:11px;align-items:center;padding:11px 0;font-size:13.5px;cursor:pointer}.avl+.avl{border-top:1px solid var(--line)}
 .avl .avi{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none}.avl .tx{flex:1;color:var(--tx)}.avl b.ac{font-weight:700;white-space:nowrap;color:var(--acc2)}
 .fluxo .l{display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px}.fluxo .l span:first-child{color:var(--tx2)}
@@ -2233,12 +2240,11 @@ const nomeCofre = c => c.capital || /^COTAS CAPITAL/.test(P.norm(c.nome)) ? 'Cot
 function cardsContas(L) {
   const topo = L.filter(x => !(ehCofre(x.c) && x.c.daConta && L.some(y => y.c.id === x.c.daConta)));
   if (!topo.length) return '';
-  const tipoTx = { conta: 'Conta', beneficio: 'Benefício', invest: 'Investimento' };
-  return `<div class="secao"><b>Minhas contas</b><button data-tab="ajustes" data-irajc>Ver todas</button></div><div class="acards">${topo.map(x => {
+  return `<div class="secao"><b>Minhas contas</b><button data-iracontas>Ver todas</button></div><div class="ccmini">${topo.map(x => {
     const cof = L.filter(y => ehCofre(y.c) && y.c.daConta === x.c.id && y.s != null), tc = cof.reduce((a, y) => a + y.s, 0);
-    const sub = x.semExtrato ? 'Sem extrato neste mês' : x.s == null ? 'Toque para informar o saldo' : cof.length ? '+ ' + nomeCofre(cof[0].c) + ' ' + brl(tc) : tipoTx[x.c.tipo] || '';
-    return `<button class="acard" data-contad="${x.c.id}" style="background:${corBanco(x.c)}"><div class="t">${logoMini(x.c, 24)}<span>${esc(x.c.nome)}</span><span class="pp">${esc((pnome(x.c.dono)[0] || '').toUpperCase())}</span></div>
-      <div class="v">${x.s == null ? '—' : (x.s < 0 ? '− ' : '') + brlC(Math.abs(x.s))}</div><div class="s">${esc(sub)}</div></button>`; }).join('')}</div>`;
+    const sub = x.semExtrato ? '<span style="color:var(--amb)">sem extrato no mês</span>' : x.s == null ? 'informar saldo' : tc > 0.004 ? `<span style="color:var(--grn)">+ ${esc(brl0(tc))} guardado</span>` : esc(pnome(x.c.dono));
+    return `<button data-contad="${x.c.id}"><div class="t">${logoMini(x.c, 24)}<span class="n">${esc(x.c.nome)}</span>${S.pessoas.length > 1 ? `<span class="pp">${esc((pnome(x.c.dono)[0] || '').toUpperCase())}</span>` : ''}</div>
+      <div class="v" style="${x.s != null && x.s < 0 ? 'color:var(--red)' : ''}">${x.s == null ? '—' : (x.s < 0 ? '− ' : '') + esc(brl(Math.abs(x.s)))}</div><div class="s">${sub}</div></button>`; }).join('')}</div>`;
 }
 // fatura do mês que ainda não foi importada (cartão com compras no mês anterior e nada neste)
 function faturasFaltando(mk) {
@@ -2612,6 +2618,7 @@ function rResumo() {
     <div class="big">${totCx == null ? '—' : (totCx < 0 ? '− ' : '') + brlC(Math.abs(totCx))}</div>
     ${pv && pv.contas != null && !passado ? `<div class="sep"><span>Saldo previsto no fim do mês</span><b style="white-space:nowrap">${pv.contas < 0 ? '− ' : ''}${esc(brl(Math.abs(pv.contas)))}</b></div>` : ''}
     ${(() => { const gu = S.contas.filter(c => ativa(c) && c.tipo === 'invest' && (V.quem === 'all' || c.dono === V.quem)).reduce((a, c) => a + (saldoConta(c) || 0), 0); return gu > 0.004 ? `<div class="sep"><span>Guardado nos cofrinhos</span><b>${esc(brl(gu))}</b></div>` : ''; })()}</div>
+  ${cardsContas(L)}
   ${primeirosPassos()}
   ${avisosInicio(mk, T)}
   <div class="card res"><h2 style="margin-bottom:2px">Resultado do mês</h2>
@@ -5777,7 +5784,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 53;
+const VERSAO = 54;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
