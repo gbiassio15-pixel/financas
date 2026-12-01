@@ -850,19 +850,19 @@ const CATS_DESP = [
   ['Transporte', '', '#2F7BE5', ['Combustível', 'Manutenção', 'Pneus', 'Lavagem', 'IPVA e licenciamento', 'Seguro', 'Estacionamento e pedágio', 'Uber e ônibus'], 'Essenciais'],
   ['Saúde', '', '#D6404A', ['Farmácia', 'Consultas e exames', 'Dentista', 'Plano de saúde'], 'Essenciais'],
   ['Celular e assinaturas', '', '#C2185B', ['Recarga e plano', 'Streaming', 'Apps'], 'Essenciais'],
-  ['Educação', '', '#2F6DB5', ['Cursos online', 'Escola', 'Livros'], 'Essenciais'],
+  ['Educação', '', '#00695C', ['Cursos online', 'Escola', 'Livros'], 'Essenciais'],
   ['Comer fora', '', '#E36A2E', ['Restaurante', 'Lanches e sorvete', 'Delivery', 'Bebidas', 'Marmita'], 'Estilo de vida'],
   ['Roupas e calçados', '', '#9B51E0', ['Roupas', 'Calçados', 'Roupas íntimas'], 'Estilo de vida'],
-  ['Beleza e cuidados', '', '#D2487A', ['Perfumes', 'Maquiagem', 'Cremes', 'Cabelo e barba', 'Manicure'], 'Estilo de vida'],
+  ['Beleza e cuidados', '', '#EC6FA6', ['Perfumes', 'Maquiagem', 'Cremes', 'Cabelo e barba', 'Manicure'], 'Estilo de vida'],
   ['Casa e eletro', '', '#0E9AA7', ['Eletrodomésticos', 'Móveis', 'Utensílios', 'Limpeza', 'Decoração'], 'Estilo de vida'],
   ['Eletrônicos', '', '#4A5568', ['Aparelho de celular', 'Acessórios', 'Consertos', 'Computador', 'TV e games'], 'Estilo de vida'],
-  ['Pets', '', '#B26B00', ['Ração', 'Veterinário', 'Brinquedos e acessórios'], 'Estilo de vida'],
-  ['Lazer', '', '#0B8A6F', ['Passeios', 'Viagens', 'Eventos'], 'Estilo de vida'],
-  ['Presentes', '', '#F2416B', ['Presentes', 'Doações'], 'Estilo de vida'],
+  ['Pets', '', '#A0662B', ['Ração', 'Veterinário', 'Brinquedos e acessórios'], 'Estilo de vida'],
+  ['Lazer', '', '#7FAE3A', ['Passeios', 'Viagens', 'Eventos'], 'Estilo de vida'],
+  ['Presentes', '', '#F2B705', ['Presentes', 'Doações'], 'Estilo de vida'],
   ['Empréstimos', '', '#8D6E63', ['Limite do cartão', 'Pix no crédito', 'Outros empréstimos'], 'Financeiro'],
-  ['Financiamentos', '', '#6D5FD9', ['Casa', 'Carro', 'Moto'], 'Financeiro'],
-  ['Juros e tarifas', '', '#607D8B', ['Juros por atraso', 'Juros do Pix no crédito', 'Juros de empréstimo', 'Tarifas', 'Seguro do cartão', 'IOF', 'Taxa da maquininha'], 'Financeiro'],
-  ['MEI', '', '#6D5FD9', ['Aporte', 'DAS'], 'Financeiro'],
+  ['Financiamentos', '', '#7B3F5E', ['Casa', 'Carro', 'Moto'], 'Financeiro'],
+  ['Juros e tarifas', '', '#9E9D24', ['Juros por atraso', 'Juros do Pix no crédito', 'Juros de empréstimo', 'Tarifas', 'Seguro do cartão', 'IOF', 'Taxa da maquininha'], 'Financeiro'],
+  ['MEI', '', '#2E3A8C', ['Aporte', 'DAS'], 'Financeiro'],
   ['Outros', '', '#9196A1', [], 'Financeiro'],
 ];
 const grupoCat = c => (c && (c.grupo || (CATS_DESP.find(x => x[0] === c.nome) || [])[4])) || 'Estilo de vida';
@@ -961,6 +961,7 @@ function migra() {
   if (S.mig < 20) migra20();
   if (S.mig < 21) migra21();
   if (S.mig < 22) migra22();
+  if (S.mig < 23) migra23();
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
 }
 // regras sem sentido: "usar sempre" num gasto tinha marcado também o dinheiro que ENTRAVA com o mesmo nome (ex.: Pix do marido
@@ -999,6 +1000,12 @@ function migra22() {
     c.upd = ag;
   }
   S.mig = 22; salvaLocal();
+}
+// versão 53: cores das categorias com menos azul (Moradia, Financiamentos e MEI tinham a mesma cor). Só troca quem ainda está com a cor antiga do app
+function migra23() {
+  const ANT = {"Educação": "#2F6DB5", "Financiamentos": "#6D5FD9", "MEI": "#6D5FD9", "Juros e tarifas": "#607D8B", "Lazer": "#0B8A6F", "Presentes": "#F2416B", "Beleza e cuidados": "#D2487A", "Pets": "#B26B00"};
+  for (const c of S.cats.despesa || []) { const v = ANT[c.nome], n = (CATS_DESP.find(x => x[0] === c.nome) || [])[2]; if (v && n && String(c.cor || '').toUpperCase() === v) c.cor = n; }
+  S.mig = 23; salvaLocal();
 }
 // também roda depois de juntar backup antigo: tudo que vier com nome velho passa para o novo
 function normalizaCats21() {
@@ -2122,32 +2129,58 @@ function graficoAcumulado() {
   if (futuro) return '';
   const diario = V.evo === 'dia', A = gastoAcumulado(V.mes, diario), B = gastoAcumulado(ant, diario);
   const ate = atual ? +hoje.slice(8, 10) : A.length - 1;
-  const W = 300, H = 90, mAnt = MES[+ant.slice(5) - 1].toLowerCase();
+  const W = 320, H = 132, x0 = 34, top = 18, bot = 18, mAnt = MES[+ant.slice(5) - 1].toLowerCase(), mAt = MES[+V.mes.slice(5) - 1].toLowerCase();
   const seg = `<div class="seg mini">${[['acum', 'Acumulado'], ['dia', 'Por dia']].map(([k, n]) => `<button class="${(V.evo || 'acum') === k ? 'on' : ''}" data-evo="${k}">${n}</button>`).join('')}</div>`;
-  let svg, frase;
+  const dx = d => x0 + 4 + (d - 1) / 30 * (W - x0 - 8), eixoX = [1, 10, 20, 30].map(d => `<text x="${dx(d).toFixed(1)}" y="${H - 3}" text-anchor="middle" font-size="10" fill="var(--tx3)">${d}</text>`).join('');
+  let svg, topo, rod;
   if (diario) {
-    const vals = A.slice(1, ate + 1), mx = Math.max(1, ...vals), bw = W / 31;
-    svg = vals.map((v, i) => v > 0.004 ? `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - v / mx * (H - 4)).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(v / mx * (H - 4)).toFixed(1)}" rx="1.5" fill="var(--acc)"/>` : '').join('');
-    const tot = vals.reduce((a, v) => a + v, 0), maior = vals.indexOf(Math.max(...vals));
-    frase = tot > 0.004 ? `Média de ${esc(brl0(tot / Math.max(1, vals.length)))} por dia. Maior gasto no dia ${maior + 1}: ${esc(brl0(vals[maior]))}. <span class="muted">Compras no cartão aparecem no dia do vencimento da fatura.</span>` : 'Sem despesas neste mês.';
+    const vals = A.slice(1, ate + 1), mx = escalaTopo(Math.max(1, ...vals)), y = v => H - bot - v / mx * (H - top - bot), bw = (W - x0 - 8) / 31;
+    const tot = vals.reduce((a, v) => a + v, 0), med = tot / Math.max(1, vals.length), maior = vals.indexOf(Math.max(...vals));
+    svg = grade(W, H, x0, y, mx) + vals.map((v, i) => v > 0.004 ? `<rect x="${(dx(i + 1) - bw / 2 + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(y(0) - y(v)).toFixed(1)}" rx="2.5" fill="${i === maior ? 'var(--red)' : 'var(--acc)'}"/>` : '').join('')
+      + (tot > 0.004 ? `<line x1="${x0}" x2="${W}" y1="${y(med).toFixed(1)}" y2="${y(med).toFixed(1)}" stroke="var(--tx2)" stroke-width="1.2" stroke-dasharray="5 4"/><text x="${W}" y="${(y(med) - 5).toFixed(1)}" text-anchor="end" font-size="10" font-weight="700" fill="var(--tx2)">média ${esc(brl0(med))}</text>` : '') + eixoX;
+    topo = tot > 0.004 ? pilula(`Maior gasto no dia ${maior + 1}: ${esc(brl0(vals[maior]))}`, 'red') : '';
+    rod = tot > 0.004 ? '<span class="muted">Compras no cartão aparecem no dia do vencimento da fatura.</span>' : 'Sem despesas neste mês.';
   } else {
-    const mx = Math.max(1, ...A.slice(0, ate + 1), ...B);
-    const x = i => (i - 1) / 30 * W, y = v => H - v / mx * (H - 6);
-    const linha = (arr, n) => arr.slice(1, n + 1).map((v, i) => (i ? 'L' : 'M') + x(i + 1).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
-    const dif = A[ate] - (B[Math.min(ate, B.length - 1)] || 0);
-    frase = !B[B.length - 1] ? 'Sem gastos no mês anterior para comparar.' : Math.abs(dif) < 1 ? `Igual ao mesmo dia de ${mAnt}.` : `${dif < 0 ? 'Vocês gastaram' : 'Já são'} ${esc(brl0(Math.abs(dif)))} ${dif < 0 ? 'a menos' : 'a mais'} que ${atual ? 'no mesmo dia de' : 'em'} ${mAnt}.`;
-    svg = `<path d="${linha(B, B.length - 1)}" fill="none" stroke="var(--tx3)" stroke-width="2" stroke-dasharray="4 4" opacity=".6"/><path d="${linha(A, ate)}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round"/><circle cx="${x(ate)}" cy="${y(A[ate])}" r="4" fill="var(--acc)"/>`;
+    const mx = escalaTopo(Math.max(1, ...A.slice(0, ate + 1), ...B)), y = v => H - bot - v / mx * (H - top - bot);
+    const pts = (arr, n) => arr.slice(1, n + 1).map((v, i) => [dx(i + 1), y(v)]);
+    const path = P2 => P2.map(([px, py], i) => (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1)).join(' ');
+    const PA = pts(A, ate), PB = pts(B, B.length - 1), dif = A[ate] - (B[Math.min(ate, B.length - 1)] || 0), [ex, ey] = PA[PA.length - 1] || [dx(1), y(0)];
+    svg = `<defs><linearGradient id="gev" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--acc);stop-opacity:.32"/><stop offset="1" style="stop-color:var(--acc);stop-opacity:0"/></linearGradient></defs>`
+      + grade(W, H, x0, y, mx)
+      + (PB.length ? `<path d="${path(PB)}" fill="none" stroke="var(--tx3)" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>` : '')
+      + (PA.length ? `<path d="${path(PA)} L${ex.toFixed(1)} ${y(0).toFixed(1)} L${PA[0][0].toFixed(1)} ${y(0).toFixed(1)}Z" fill="url(#gev)"/><path d="${path(PA)}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="5" fill="var(--card)" stroke="var(--acc)" stroke-width="3"/><text x="${Math.min(ex, W - 4).toFixed(1)}" y="${Math.max(11, ey - 10).toFixed(1)}" text-anchor="${ex > W - 40 ? 'end' : 'middle'}" font-size="11" font-weight="700" fill="var(--tx)">${esc(brl0(A[ate]))}</text>` : '') + eixoX;
+    topo = !B[B.length - 1] ? '' : Math.abs(dif) < 1 ? pilula(`Igual a ${mAnt}`, 'acc') : pilula(`${dif > 0 ? '▲' : '▼'} ${esc(brl0(Math.abs(dif)))} ${dif > 0 ? 'a mais' : 'a menos'} que ${atual ? 'no mesmo dia de ' : ''}${mAnt}`, dif > 0 ? 'red' : 'grn');
+    rod = `<div class="row small muted" style="gap:14px"><span><span class="dot" style="display:inline-block;background:var(--acc)"></span> ${esc(MES[+V.mes.slice(5) - 1])}</span><span><span class="dot" style="display:inline-block;background:var(--tx3)"></span> ${esc(MES[+ant.slice(5) - 1])} (tracejado)</span></div>`;
   }
-  return `<div class="card"><div class="row between" style="flex-wrap:wrap;gap:6px"><h2 style="margin:0">Evolução das despesas${V.tab === 'ano' ? ' em ' + MES[+V.mes.slice(5) - 1].toLowerCase() : ''}</h2>${seg}</div>
-  <svg viewBox="-2 -2 ${W + 4} ${H + 4}" width="100%" style="margin:10px 0 4px;display:block">${svg}</svg>
-  ${diario ? '' : `<div class="row small muted" style="gap:14px"><span><span class="dot" style="display:inline-block;background:var(--acc)"></span> ${esc(MES[+V.mes.slice(5) - 1])}</span><span><span class="dot" style="display:inline-block;background:var(--tx3)"></span> ${esc(MES[+ant.slice(5) - 1])}</span></div>`}
-  <div class="small" style="margin-top:6px">${frase}</div></div>`;
+  const vazio = !(Math.max(0, ...A.slice(0, ate + 1)) > 0.004) && !(Math.max(0, ...B) > 0.004);
+  if (vazio) return `<div class="card"><div class="row between" style="flex-wrap:wrap;gap:6px"><h2 style="margin:0">Evolução das despesas${V.tab === 'ano' ? ' em ' + mAt : ''}</h2></div><div class="small muted" style="margin-top:8px">Sem despesas neste mês até agora.</div></div>`;
+  return `<div class="card"><div class="row between" style="flex-wrap:wrap;gap:6px"><h2 style="margin:0">Evolução das despesas${V.tab === 'ano' ? ' em ' + mAt : ''}</h2>${seg}</div>
+  ${topo ? `<div style="margin-top:10px">${topo}</div>` : ''}
+  ${diario && !(Math.max(0, ...A.slice(1, ate + 1)) > 0.004) ? '' : `<svg viewBox="0 0 ${W} ${H}" width="100%" style="margin:10px 0 6px;display:block;overflow:visible">${svg}</svg>`}
+  <div class="small">${diario && !(Math.max(0, ...A.slice(1, ate + 1)) > 0.004) ? 'Sem despesas neste mês até agora.' : rod}</div></div>`;
+}
+// gráficos: número curto no eixo (1,5 mil) e topo "redondo" da escala
+const kfmt = v => v >= 1000 ? (Math.round(v / 100) / 10).toString().replace('.', ',').replace(/,0$/, '') + ' mil' : String(Math.round(v));
+const escalaTopo = v => { if (!(v > 0)) return 1; const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e; return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(x => f <= x) || 10) * e; };
+const grade = (W, H, x0, y, mx) => [0, mx / 2, mx].map(v => `<line x1="${x0}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line)" stroke-width="1" ${v ? 'stroke-dasharray="3 4"' : ''}/><text x="${x0 - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--tx3)">${v ? kfmt(v) : '0'}</text>`).join('');
+const pilula = (txt, cor) => `<span style="display:inline-block;background:var(--${cor}bg);color:var(--${cor});border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:700">${txt}</span>`;
+// cor mais clara (mistura com branco): tons da mesma categoria para as subcategorias
+const clareia = (hex, f) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return hex; const n = parseInt(m[1], 16); return '#' + [16, 8, 0].map(b => Math.round(((n >> b) & 255) + (255 - ((n >> b) & 255)) * f).toString(16).padStart(2, '0')).join(''); };
+// meia-lua das despesas (Para onde foi): cada fatia é uma categoria (ou subcategoria), da esquerda para a direita
+function meiaLua(L, corDe, R, w, gap) {
+  const t = L.reduce((a, [, v]) => a + v, 0) || 1, cx = R + w, cy = R + w; let a0 = 180, h = '';
+  const p = d => [cx + R * Math.cos(d * Math.PI / 180), cy + R * Math.sin(d * Math.PI / 180)];
+  L.forEach(([k, v], i) => { const sw = v / t * 180, s = a0 + (i ? gap / 2 : 0), e = a0 + sw - (i < L.length - 1 ? gap / 2 : 0); a0 += sw;
+    const [x1, y1] = p(s), [x2, y2] = p(Math.max(e, s + .4)), rd = sw > 7 || L.length === 1;
+    h += `<path d="M${x1.toFixed(2)} ${y1.toFixed(2)} A${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}" fill="none" stroke="${corDe(k, i)}" stroke-width="${w}" stroke-linecap="${rd ? 'round' : 'butt'}"/>`; });
+  return `<svg viewBox="-2 -2 ${2 * (R + w) + 4} ${R + w + 6}" width="100%" style="display:block;overflow:visible">${h}</svg>`;
 }
 // rosca das despesas por categoria
-function rosca(cats, total, centro) {
+function rosca(cats, total, centro, corDe) {
   let off = 25; const tot = cats.reduce((a, [, v]) => a + v, 0) || 1;
   const segs = cats.map(([k, v]) => { const p = v / tot * 100, g = cats.length > 1 ? Math.min(.8, p / 3) : 0, d = Math.max(.01, p - g);
-    const h = `<circle r="15.9155" cx="21" cy="21" fill="none" stroke="${catInfo('despesa', k).cor}" stroke-width="5.5" stroke-dasharray="${d.toFixed(3)} ${(100 - d).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"/>`; off -= p; return h; }).join('');
+    const h = `<circle r="15.9155" cx="21" cy="21" fill="none" stroke="${corDe ? corDe(k) : catInfo('despesa', k).cor}" stroke-width="5.5" stroke-dasharray="${d.toFixed(3)} ${(100 - d).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"/>`; off -= p; return h; }).join('');
   return `<div class="rosca"><svg viewBox="0 0 42 42" width="168" height="168"><circle r="15.9155" cx="21" cy="21" fill="none" stroke="var(--soft)" stroke-width="5.5"/>${segs}</svg><div class="rc"><div class="tiny">${centro}</div><b>${esc(brl(total))}</b></div></div>`;
 }
 // barra de meses (desliza para os lados)
@@ -2517,14 +2550,23 @@ function cardParaOnde(T, Ta, okAnt) {
   const acima = okAnt ? cats.map(([k, v]) => [k, v - (Ta.porCat[k] || 0), Ta.porCat[k] || 0]).filter(([, d, m]) => m > 0.004 && d > Math.max(30, m * 0.15)).sort((a, b) => b[1] - a[1]).slice(0, 2) : [];
   const mostrar = V.todasCat ? cats : cats.slice(0, 5);
   return `<div class="card" id="para-onde"><div class="row between"><h2 style="margin:0">Para onde foi</h2>${cats.length > 5 ? `<button class="linkbtn" data-todascat>${V.todasCat ? 'só as maiores' : 'todas (' + cats.length + ')'}</button>` : ''}</div>
-    ${okAnt && Ta.desp > 0.004 ? `<div class="small" style="margin:4px 0 2px">${seloVar(T.desp, Ta.desp, true)} <span class="muted">${esc(brl0(Math.abs(dif)))} ${dif >= 0 ? 'acima' : 'abaixo'} da ${esc(mAnt)}</span></div>` : ''}
+    ${(() => { const big = !!V.todasCat, ab = V.abreCat && T.porSub[V.abreCat] ? V.abreCat : null;
+      const subs = ab ? Object.entries(T.porSub[ab]).filter(([, x]) => x > 0.004).sort((a, b) => b[1] - a[1]) : [];
+      const fat = ab && subs.length ? subs : big ? cats : cats.slice(0, 5), cb = ab ? catInfo('despesa', ab).cor : '';
+      const cor = ab && subs.length ? (k, i) => clareia(cb, Math.min(.7, i * .16)) : k => catInfo('despesa', k).cor;
+      const R = big ? 122 : 96, wd = big ? 22 : 18, larg = big ? 290 : 230;
+      const meio = ab ? `<div class="tiny" style="max-width:150px;margin:0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ab || 'Sem categoria')}</div><b style="font-size:${big ? 22 : 19}px;letter-spacing:-.02em">${esc(brl(T.porCat[ab] || 0))}</b>`
+        : `<div class="tiny">Total gasto</div><b style="font-size:${big ? 22 : 19}px;letter-spacing:-.02em">${esc(big ? brl(T.desp) : brl0(T.desp))}</b>`;
+      const cmp = ab ? `<div class="tiny" style="text-align:center;margin-top:8px">${subs.length > 1 ? subs.length + ' subcategorias · ' : ''}toque de novo na categoria para voltar</div>`
+        : okAnt && Ta.desp > 0.004 ? `<div style="text-align:center;margin-top:8px">${seloVar(T.desp, Ta.desp, true)} <span class="small muted">${esc(brl0(Math.abs(dif)))} ${dif >= 0 ? 'acima' : 'abaixo'} da média</span></div>` : '';
+      return `<div style="position:relative;width:${larg}px;max-width:100%;margin:${big ? 12 : 8}px auto 0">${meiaLua(fat, cor, R, wd, big ? 1.6 : 4)}<div style="position:absolute;left:0;right:0;bottom:0;text-align:center">${meio}</div></div>${cmp}<div style="height:6px"></div>`; })()}
     ${false ? `<div class="tiny" style="margin:2px 0 6px;color:var(--tx2)">${ti('trending-up', 14, 'style="vertical-align:-2px;color:var(--red)"')} Gastou mais que o normal em: ${acima.map(([k, d]) => `<b>${esc(k || 'Sem categoria')}</b> (+${esc(brl0(d))})`).join(', ')}${ritmoMes(V.mes, 1) ? ' até agora' : ''}</div>` : ''}
     ${mostrar.map(([k, v]) => { const ab = V.abreCat === k, o = (S.orc || {})[k];
       return `<div class="linha" data-cat="${esc(k)}" style="cursor:pointer">${catIc('despesa', k, 34)}<div class="mid"><div class="row between"><span class="t">${esc(k || 'Sem categoria')}</span><span class="v">${esc(brl(v))}</span></div>
         <div class="row between" style="margin-top:2px"><span class="tiny">${Math.round(v / tot * 100)}%${o ? ' · limite ' + esc(brl0(o)) : ''}</span>${seloVar(v, Ta.porCat[k] || 0, okAnt)}</div>
-        <div class="barrinha"><i style="width:${Math.max(3, v / mx * 100)}%;background:${o && v > o ? 'var(--red)' : catInfo('despesa', k).cor}"></i></div></div></div>
+        <div class="barrinha"><i style="width:${Math.max(3, v / mx * 100)}%;background:${catInfo('despesa', k).cor}"></i></div></div></div>
         ${ab ? (() => { const subs = Object.entries(T.porSub[k] || {}).filter(([, x]) => Math.abs(x) > 0.004).sort((a, b) => b[1] - a[1]); const sa = (Ta.porSub || {})[k] || {};
-          return `<div style="margin:0 0 6px 45px;border-left:2px solid ${catInfo('despesa', k).cor}33;padding-left:10px">${subs.map(([sb, x]) => `<div class="row between" data-catsub="${esc(k)}|${esc(sb)}" style="padding:6px 0;cursor:pointer;gap:8px"><span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sb || (k ? 'Sem subcategoria' : 'Sem categoria'))}</span><span class="row" style="gap:6px"><span class="small" style="font-weight:600">${esc(brl(x))}</span>${seloVar(x, sa[sb] || 0, okAnt)}</span></div>`).join('')}
+          return `<div style="margin:0 0 6px 45px;border-left:2px solid ${catInfo('despesa', k).cor}33;padding-left:10px">${subs.map(([sb, x], si) => `<div class="row between" data-catsub="${esc(k)}|${esc(sb)}" style="padding:6px 0;cursor:pointer;gap:8px"><span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:${clareia(catInfo('despesa', k).cor, Math.min(.7, si * .16))}"></span>${esc(sb || (k ? 'Sem subcategoria' : 'Sem categoria'))}</span><span class="row" style="gap:6px"><span class="small" style="font-weight:600">${esc(brl(x))}</span>${seloVar(x, sa[sb] || 0, okAnt)}</span></div>`).join('')}
           <button class="btn sm" data-catver="${esc(k)}" style="margin:4px 0 2px">${ti('list', 15)} Ver lançamentos</button></div>`; })() : ''}`; }).join('')}
     ${(() => { const ng = Object.entries(T.porCat).filter(([, v]) => v < -0.004); if (!ng.length) return '';
       return ng.map(([k, v]) => `<div class="linha" data-catver="${esc(k)}" style="cursor:pointer">${catIc('despesa', k, 34)}<div class="mid"><div class="row between"><span class="t">${esc(k || 'Sem categoria')}</span><span class="v" style="color:var(--grn)">− ${esc(brl(-v))}</span></div><div class="tiny">Devoluções e entradas nesta categoria abatem do total. Toque para conferir.</div></div></div>`).join(''); })()}
@@ -2583,7 +2625,8 @@ function rResumo() {
   ${cardFalta(mk, 3)}
   ${(() => { const Tm = mediaGastos(mk); return cardParaOnde(T, Tm, Tm.n > 0); })()}
   ${recs.length && !V.abreRec ? `<div class="card" id="de-onde" data-abrerec style="cursor:pointer;padding:12px 16px"><div class="row" style="gap:11px">${icBox('arrow-down-left', '#3F8A14', 32)}<b style="flex:1">De onde veio</b><b class="small" style="color:var(--grn)">${esc(brl(T.ent))}</b>${ti('chevron-right', 16)}</div></div>` : ''}
-  ${recs.length && V.abreRec ? `<div class="card" id="de-onde"><div class="row between" data-abrerec style="cursor:pointer"><h2 style="margin:0">De onde veio</h2><span class="row" style="gap:6px"><b class="small" style="color:var(--grn)">${esc(brl(T.ent))}</b>${ti('chevron-up', 16)}</span></div>
+  ${recs.length && V.abreRec ? `<div class="card" id="de-onde"><div class="row between" data-abrerec style="cursor:pointer"><h2 style="margin:0">De onde veio</h2>${ti('chevron-up', 16)}</div>
+    <div style="position:relative;width:230px;max-width:100%;margin:10px auto 8px">${meiaLua(recs, k => k === 'Empréstimos recebidos' ? '#B26B00' : catInfo('receita', k).cor, 96, 18, 4)}<div style="position:absolute;left:0;right:0;bottom:0;text-align:center"><div class="tiny">Total recebido</div><b style="font-size:19px;letter-spacing:-.02em;color:var(--grn)">${esc(brl0(T.ent))}</b></div></div>
     ${recs.map(([k, v]) => `<div class="linha" data-reccat="${esc(k)}" style="cursor:pointer">${k === 'Empréstimos recebidos' ? icBox('cash', '#B26B00', 34) : catIc('receita', k, 34)}<div class="mid"><div class="row between"><span class="t">${esc(k || 'Sem categoria')}</span><span class="v" style="color:var(--grn)">${esc(brl(v))}</span></div><div class="row between"><span class="tiny">${Math.round(v / T.ent * 100)}% das receitas${k === 'Empréstimos recebidos' ? ' · vira dívida' : ''}</span>${seloVar(v, Ta.porRec[k] || 0, okAnt)}</div></div></div>`).join('')}
     ${V.quem === 'all' ? '<p class="tiny" style="margin:8px 0 0">Pix entre vocês e transferências entre contas não entram aqui.</p>' : ''}</div>` : ''}
   ${false ? `<div class="card"><div class="row between"><h2 style="margin:0">Cobranças que se repetem</h2><button class="btn sm" data-tab="fixas">Ver</button></div><p class="tiny" style="margin:4px 0 2px">Aparecem todo mês com o mesmo valor. Confira se ainda usam cada uma.</p>
@@ -3192,6 +3235,24 @@ function rendAno(D) { const rend = D.L.filter(t => t.tipo === 'receita' && t.cat
       <div class="it" style="cursor:default"><div class="ic" style="background:var(--accbg);color:var(--grn)">${ti('pig', 20)}</div><div class="mid"><div class="t">Rendimento dos cofrinhos</div></div><div class="val pos">${esc(brl(rc))}</div></div>
       <div class="it" style="cursor:default"><div class="ic" style="background:var(--accbg);color:var(--grn)">${ti('discount', 20)}</div><div class="mid"><div class="t">Descontos e cashback</div><div class="s">Pagar em dia ou adiantado, cashback</div></div><div class="val pos">${esc(brl(dsc))}</div></div>
       <div class="it" style="cursor:default"><div class="ic" style="background:var(--redbg);color:var(--red)">${ti('alert-triangle', 20)}</div><div class="mid"><div class="t">Juros pagos</div><div class="s">Atrasos e tarifas de juros</div></div><div class="val neg">${esc(brl(jur))}</div></div></div>` }; }
+// Ano › Mês a mês: entradas e despesas de cada mês; tocar escolhe o mês (a evolução embaixo acompanha)
+function graficoMeses(D) {
+  const W = 320, H = 140, x0 = 34, top = 10, bot = 18, mx = escalaTopo(Math.max(1, ...D.porMes.map(t => Math.max(t.ent, t.desp))));
+  const y = v => H - bot - v / mx * (H - top - bot), slot = (W - x0) / 12, bw = Math.min(10, slot / 2 - 2), sel = D.meses.indexOf(V.mes);
+  const tem = t => t.ent > 0.004 || t.desp > 0.004;
+  const barras = D.porMes.map((t, i) => { const cx = x0 + slot * (i + .5), op = sel >= 0 && i !== sel ? .35 : 1;
+    return `<g data-anomes="${D.meses[i]}" style="cursor:pointer"><rect x="${(x0 + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" fill="transparent"/>
+      ${i === sel ? `<rect x="${(x0 + slot * i + 1).toFixed(1)}" y="${top - 6}" width="${(slot - 2).toFixed(1)}" height="${H - top - bot + 6}" rx="8" fill="var(--soft)"/>` : ''}
+      ${t.ent > 0.004 ? `<rect x="${(cx - bw - 1).toFixed(1)}" y="${y(t.ent).toFixed(1)}" width="${bw}" height="${(y(0) - y(t.ent)).toFixed(1)}" rx="3" fill="var(--grn)" opacity="${op}"/>` : ''}
+      ${t.desp > 0.004 ? `<rect x="${(cx + 1).toFixed(1)}" y="${y(t.desp).toFixed(1)}" width="${bw}" height="${(y(0) - y(t.desp)).toFixed(1)}" rx="3" fill="var(--red)" opacity="${op}"/>` : ''}
+      <text x="${cx.toFixed(1)}" y="${H - 3}" text-anchor="middle" font-size="10.5" font-weight="${i === sel ? 800 : 500}" fill="var(--${i === sel ? 'tx' : tem(t) ? 'tx2' : 'tx3'})">${MESC[i][0].toUpperCase()}</text></g>`; }).join('');
+  const t = sel >= 0 ? D.porMes[sel] : null, sd = t ? t.ent - t.desp : 0;
+  return `<div class="card"><div class="row between"><h2 style="margin:0">Mês a mês</h2>${t ? `<button class="linkbtn" data-irmes="${V.mes}">abrir ${esc(MES[sel].toLowerCase())}</button>` : ''}</div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" style="margin:12px 0 8px;display:block;overflow:visible">${grade(W, H - 0, x0, y, mx)}${barras}</svg>
+    ${t ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b class="small" style="margin-right:2px">${esc(MES[sel])}</b><span class="small" style="color:var(--grn)">${ti('arrow-down-left', 13, 'style="vertical-align:-2px"')} ${esc(brl0(t.ent))}</span><span class="small" style="color:var(--red)">${ti('arrow-up-right', 13, 'style="vertical-align:-2px"')} ${esc(brl0(t.desp))}</span>${tem(t) ? pilula(`${sd >= 0 ? 'Sobrou' : 'Faltou'} ${esc(brl0(Math.abs(sd)))}`, sd >= 0 ? 'grn' : 'red') : ''}</div>` : `<div class="row small muted" style="gap:14px"><span><span class="dot" style="display:inline-block;background:var(--grn)"></span> Entradas</span><span><span class="dot" style="display:inline-block;background:var(--red)"></span> Despesas</span></div>`}
+    <div class="tiny" style="margin-top:6px">Toque num mês para ver os números e a evolução dele.</div></div>`;
+}
+document.addEventListener('click', e => { const g = e.target.closest('[data-anomes]'); if (g && V.tab === 'ano') { V.mes = g.dataset.anomes; const y = window.scrollY; render(); window.scrollTo(0, y); } });
 function rAno() {
   const ano = V.ano || +V.mes.slice(0, 4); V.ano = ano;
   const D = dadosAno(ano);
@@ -3204,18 +3265,27 @@ function rAno() {
   <div class="seg" style="margin-bottom:14px">${quemOpts().map(([k, n]) => `<button class="${V.quem === k ? 'on' : ''}" data-quem="${k}">${esc(n)}</button>`).join('')}</div>
   <div class="hero"><div class="lbl">Saldo do ano</div><div class="big">${esc(brl(ent - desp))}</div><div class="two"><div>Entradas<b>${esc(brl(ent))}</b></div><div style="text-align:right">Despesas<b>${esc(brl(desp))}</b></div></div>
   <div class="sep"><span>Média de despesas por mês</span><b style="font-size:15px">${esc(brl(desp / comDados))}</b></div></div>
-  <div class="card"><h2>Mês a mês</h2><div class="mbar" style="gap:4px">${D.porMes.map((t, i) => `<div class="c" data-irmes="${D.meses[i]}"><div class="bb" style="gap:2px"><i style="width:7px;height:${t.ent / mx * 86}px;background:var(--grn)"></i><i style="width:7px;height:${t.desp / mx * 86}px;background:var(--red)"></i></div><span class="ml">${MESC[i][0].toUpperCase()}</span></div>`).join('')}</div>
-  <div class="row small muted" style="gap:14px;margin-top:6px"><span><span class="dot" style="display:inline-block;background:var(--grn)"></span> Entradas</span><span><span class="dot" style="display:inline-block;background:var(--red)"></span> Despesas</span></div></div>
+  ${graficoMeses(D)}
   <div class="card">${(() => { const gr = {}; for (const [k, v] of cats) { const g = grupoCat(catInfo('despesa', k) || { nome: k }); gr[g] = (gr[g] || 0) + v; }
       return desp > 0 ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${GRUPOS_CAT.filter(g => gr[g]).map(g => `<span class="tag">${g} ${Math.round(gr[g] / desp * 100)}%</span>`).join('')}</div>` : ''; })()}
-    <div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Maiores categorias</h2>${cats.length > 4 ? `<button class="linkbtn" id="ano-cats">${V.anoCats ? 'ver menos' : 'ver todas'}</button>` : ''}</div>
-    ${cats.length ? `<div class="list">${(V.anoCats ? cats : cats.slice(0, 4)).map(([k, v]) => `<div class="it" style="cursor:default">${catIc('despesa', k, 36)}<div class="mid"><div class="row between"><span class="t">${esc(k || 'Sem categoria')}</span><span class="val">${esc(brl(v))}</span></div><div class="s">${Math.round(v / desp * 100)}% · média ${esc(brl0(v / comDados))} por mês${(() => { const a = D.cats[k], i = a.indexOf(Math.max(...a)); return comDados > 1 ? ' · maior em ' + MESC[i] : ''; })()}</div></div></div>`).join('')}</div>${!V.anoCats && cats.length > 4 ? `<div class="tiny" style="padding:6px 0 2px">e mais ${cats.length - 4} categorias</div>` : ''}` : '<div class="small muted">Nenhuma despesa neste ano.</div>'}</div>
+    <div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Maiores categorias</h2>${cats.length > 5 ? `<button class="linkbtn" id="ano-cats">${V.anoCats ? 'só as maiores' : 'todas (' + cats.length + ')'}</button>` : ''}</div>
+    ${cats.length ? (() => { const big = !!V.anoCats, ab = V.anoAbre && cats.some(([k]) => k === V.anoAbre) ? V.anoAbre : null;
+      const sub = {}; if (ab) for (const t of D.porMes) for (const [sb, x] of Object.entries((t.porSub || {})[ab] || {})) sub[sb] = (sub[sb] || 0) + x;
+      const subs = Object.entries(sub).filter(([, x]) => x > 0.004).sort((a, b) => b[1] - a[1]), cb = ab ? catInfo('despesa', ab).cor : '';
+      const fat = ab && subs.length ? subs : big ? cats.map(([k, v]) => [k, v]) : cats.slice(0, 5).map(([k, v]) => [k, v]);
+      const cor = ab && subs.length ? (k, i) => clareia(cb, Math.min(.7, i * .16)) : k => catInfo('despesa', k).cor;
+      const vt = ab ? cats.find(([k]) => k === ab)[1] : desp;
+      return `<div style="position:relative;width:${big ? 290 : 230}px;max-width:100%;margin:10px auto 4px">${meiaLua(fat, cor, big ? 122 : 96, big ? 22 : 18, big ? 1.6 : 4)}<div style="position:absolute;left:0;right:0;bottom:0;text-align:center"><div class="tiny" style="max-width:150px;margin:0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ab ? esc(ab || 'Sem categoria') : 'Gasto no ano'}</div><b style="font-size:${big ? 22 : 19}px;letter-spacing:-.02em">${esc(big ? brl(vt) : brl0(vt))}</b></div></div>
+      ${ab ? `<div class="tiny" style="text-align:center;margin-bottom:4px">${subs.length > 1 ? subs.length + ' subcategorias · ' : ''}toque de novo na categoria para voltar</div>` : ''}`; })() : ''}
+    ${cats.length ? `<div class="list">${(V.anoCats ? cats : cats.slice(0, 5)).map(([k, v]) => `<div class="it" data-anocat="${esc(k)}" style="cursor:pointer">${catIc('despesa', k, 36)}<div class="mid"><div class="row between"><span class="t">${esc(k || 'Sem categoria')}</span><span class="val">${esc(brl(v))}</span></div><div class="s">${Math.round(v / desp * 100)}% · média ${esc(brl0(v / comDados))} por mês${(() => { const a = D.cats[k], i = a.indexOf(Math.max(...a)); return comDados > 1 ? ' · maior em ' + MESC[i] : ''; })()}</div><div class="barrinha"><i style="width:${Math.max(3, v / cats[0][1] * 100)}%;background:${catInfo('despesa', k).cor}"></i></div></div></div>${V.anoAbre === k ? (() => { const sub = {}; for (const t of D.porMes) for (const [sb, x] of Object.entries((t.porSub || {})[k] || {})) sub[sb] = (sub[sb] || 0) + x; const L2 = Object.entries(sub).filter(([, x]) => Math.abs(x) > 0.004).sort((a, b) => b[1] - a[1]);
+      return `<div style="margin:0 0 6px 48px;border-left:2px solid ${catInfo('despesa', k).cor}33;padding-left:10px">${L2.map(([sb, x], si) => `<div class="row between" style="padding:6px 0;gap:8px"><span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:${clareia(catInfo('despesa', k).cor, Math.min(.7, si * .16))}"></span>${esc(sb || 'Sem subcategoria')}</span><span class="small" style="font-weight:600">${esc(brl(x))}</span></div>`).join('')}</div>`; })() : ''}`).join('')}</div>` : '<div class="small muted">Nenhuma despesa neste ano.</div>'}</div>
   ${ano === +V.mes.slice(0, 4) ? graficoAcumulado() : ''}
   ${(() => { const R = rendAno(D); return `<div class="dvg"><div class="dvh" id="ano-rend">${icBox('discount', '#3F8A14', 34)}<span class="t">Rendimentos, descontos e juros</span><span class="tiny" style="margin-left:auto;color:var(--${R.saldo < 0 ? 'red' : 'grn'})">${R.saldo < 0 ? '−' : '+'}${esc(brl(Math.abs(R.saldo)))}</span>${ti('chevron-right', 16)}</div></div>`; })()}
   ${maiores.length ? `<div class="dvg"><div class="dvh" id="ano-maiores">${icBox('chart-bar', '#D6404A', 34)}<span class="t">${Math.min(5, maiores.length)} maiores gastos</span><span style="margin-left:auto"></span>${ti('chevron-right', 16)}</div></div>` : ''}
   <div class="dvg"><div class="dvh" id="ano-ir">${icBox('receipt', '#6D5FD9', 34)}<span class="t">Imposto de renda</span><span class="tiny" style="margin-left:auto">saldos, dívidas, saúde</span>${ti('chevron-right', 16)}</div></div>
   <div class="dvg"><div class="dvh" id="exp-ano">${icBox('download', '#607D8B', 34)}<span class="t">Exportar planilha do ano</span><span style="margin-left:auto"></span>${ti('chevron-right', 16)}</div></div>`;
   if ($('#ano-cats')) $('#ano-cats').onclick = () => { V.anoCats = !V.anoCats; const y = window.scrollY; render(); window.scrollTo(0, y); };
+  document.querySelectorAll('[data-anocat]').forEach(x => x.onclick = () => { V.anoAbre = V.anoAbre === x.dataset.anocat ? null : x.dataset.anocat; const y = window.scrollY; render(); window.scrollTo(0, y); });
   $('#ano-rend').onclick = () => sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Rendimentos, descontos e juros · ${ano}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>${rendAno(D).html}`);
   if ($('#ano-maiores')) $('#ano-maiores').onclick = () => sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Maiores gastos · ${ano}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div><div class="list" data-fechar-ao-tocar>${maiores.slice(0, 5).map(itemTx).join('')}</div>`);
   $('#ano-ir').onclick = () => sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Imposto de renda · ${ano}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>${cardIR(ano) || '<div class="small muted">Nada para o imposto de renda neste ano.</div>'}`);
@@ -5707,7 +5777,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 52;
+const VERSAO = 53;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
