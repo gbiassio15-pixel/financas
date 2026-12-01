@@ -134,7 +134,7 @@ label.l{display:block;font-size:12.5px;font-weight:600;color:var(--tx2);margin:1
 .ml{font-size:11px;color:var(--tx3);font-weight:600}
 hr.s{border:0;border-top:1px solid var(--line);margin:12px 0}
 .hide{display:none!important}
-.ic svg{display:block}.ic.bk{position:relative;overflow:hidden}.ic.bk img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ic svg{display:block}.ic.bk{position:relative;overflow:hidden;box-shadow:0 0 0 1px var(--line)}.ic.bk img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .atal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
 .atal button{border:0;border-radius:16px;padding:10px 4px 9px;background:var(--accbg);color:var(--acc2);font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}
 .tema{display:flex;background:var(--soft);border-radius:11px;padding:2px;gap:1px}.tema button{border:0;background:none;width:32px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--tx3);cursor:pointer}.tema button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.08)}
@@ -198,7 +198,7 @@ h2{font-size:15px}
 .acard .v{font-size:17px;font-weight:700;letter-spacing:-.02em}
 .acard .s{font-size:11.5px;opacity:.85}
 .acard .pp{margin-left:auto;background:rgba(255,255,255,.22);border-radius:99px;padding:1px 7px;font-size:11px;flex:none}
-.lgc{width:24px;height:24px;border-radius:50%;background:#fff;flex:none;overflow:hidden;display:grid;place-items:center;font-size:9px;font-weight:800;color:#333}
+.lgc{width:24px;height:24px;border-radius:30%;background:#fff;box-shadow:0 0 0 1px var(--line);flex:none;overflow:hidden;display:grid;place-items:center;font-size:9px;font-weight:800;color:#333}
 .lgc img{width:100%;height:100%;object-fit:cover;display:block}
 /* listas e linhas */
 .linha{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--line)}
@@ -1370,7 +1370,7 @@ function logoBanco(c, size = 40) {
   const b = bancoDe(c);
   const sig = b ? b[1] : (N.replace(/[^A-Z0-9 ]/g, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2) || '?');
   const bg = b ? b[2] : '#6F7581', fg = b && b[3] ? b[3] : '#fff';
-  const img = c && c.icone ? c.icone : c && c.logo ? 'logo-' + c.logo + '.png' : b && b[4] ? 'logo-' + b[4] + '.png' : '';
+  const img = c && c.icone ? c.icone : c && c.logo ? 'logo-' + c.logo + '.png?v=55' : b && b[4] ? 'logo-' + b[4] + '.png?v=55' : '';
   return `<div class="ic bk" style="width:${size}px;height:${size}px;background:${bg};color:${fg};font-size:${Math.round(size * 0.34)}px;border-radius:${Math.round(size * .32)}px">${esc(sig)}${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`;
 }
 const TIPOS_CONTA = { conta: 'Conta', cartao: 'Cartão de crédito', loja: 'Crédito em loja', beneficio: 'Benefício', invest: 'Investimento / cofrinho' };
@@ -1957,7 +1957,7 @@ const sinalBrl = v => (v < 0 ? '− ' : '') + brl(Math.abs(v));
 function bancoDe(c) { if (c && c.logo) { const l = BANCOS.find(x => x[4] === c.logo); if (l) return l; } const N = P.norm((c && (c.banco || c.nome)) || ''); return BANCOS.find(([re]) => re.test(N)) || null; }
 const corBanco = c => (c && c.cor) || ((bancoDe(c) || [])[2]) || '#4A5568';
 function logoMini(c, size = 24) {
-  const b = bancoDe(c), img = c && c.icone ? c.icone : c && c.logo ? 'logo-' + c.logo + '.png' : b && b[4] ? 'logo-' + b[4] + '.png' : '';
+  const b = bancoDe(c), img = c && c.icone ? c.icone : c && c.logo ? 'logo-' + c.logo + '.png?v=55' : b && b[4] ? 'logo-' + b[4] + '.png?v=55' : '';
   if (img) return `<span class="lgc" style="width:${size}px;height:${size}px"><img src="${esc(img)}" alt="" loading="lazy" onerror="this.parentNode.innerHTML='${ti('building-bank', 14).replace(/"/g, '&quot;')}'"></span>`;
   return `<span class="lgc" style="width:${size}px;height:${size}px;color:${corBanco(c)}">${ti(c && c.tipo === 'invest' ? 'pig-money' : 'building-bank', Math.round(size * .6))}</span>`;
 }
@@ -4616,7 +4616,7 @@ function detalheContrato(c) {
   if (!c) return;
   const P0 = c.parcelas || [], pagas = P0.filter(x => x.pago), pend = P0.filter(x => !x.pago), resta = restoContrato(c);
   const eco = () => P0.reduce((a, x) => a + (x.pago && x.desc > 0 ? x.desc : 0), 0), jur = () => P0.reduce((a, x) => a + (x.pago && x.jur > 0 ? x.jur : 0), 0);
-  const icone = c.banco && bancoDe({ banco: c.banco }) ? logoBanco({ banco: c.banco }) : `<div class="ic" style="background:var(--ambbg);color:var(--amb)">${ti(ehFinanc(c) ? ({ carro: 'car', moto: 'motorbike' })[c.bem] || 'home' : c.tipo === 'fgts' ? 'file-dollar' : c.tipo === 'pessoa' ? 'user' : 'building-bank', 20)}</div>`;
+  const icone = iconeDivida(c);
   const jurosC = c.totalPagar && c.liberado ? c.totalPagar - c.liberado : 0, atrC = parcAtrasadas(c), jrC = -live().filter(t => t.jurosDe === c.id).reduce((a, t) => a + t.valor, 0), qs = pend.length ? quitacaoSugerida(c) : null;
   const JP = ehMC(c) ? jurosParcelas(c) : null, IP = ehMC(c) ? iofParcelas(c) || {} : {};
   const outros = t => { const L = []; for (const k of S.contratos) if (k !== c) for (const y of k.parcelas || []) if (y.pagoTx === t.id) L.push('a parcela ' + y.n + ' de ' + k.nome); return L; };
@@ -5165,6 +5165,16 @@ $('#fileIn').onchange = async e => { const fs = [...e.target.files]; e.target.va
 
 // ================= DÍVIDAS =================
 const BENS = { casa: 'Casa', carro: 'Carro', moto: 'Moto', outro: 'Outro' };
+// ícone da dívida: a foto/logo que vocês puseram, a logo do banco, ou o ícone da categoria (Financiamentos › Casa, Empréstimos…)
+function iconeDivida(c, size = 40) {
+  if (c.icone) return logoBanco({ icone: c.icone, banco: c.banco }, size);
+  if (c.logo) return logoBanco({ logo: c.logo, banco: c.banco }, size);
+  if (c.icn) return icBox(c.icn, c.icCor || '#607D8B', size);
+  if (ehMC(c)) return logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, size);
+  if (c.banco && bancoDe({ banco: c.banco })) return logoBanco({ banco: c.banco }, size);
+  if (ehFinanc(c)) return catIc('despesa', 'Financiamentos', size, BENS[c.bem] || 'Casa');
+  return catIc('despesa', 'Empréstimos', size, c.tipo === 'emprestimo' || c.tipo === 'outro' ? 'Outros empréstimos' : '', c.tipo === 'fgts' ? 'file-dollar' : c.tipo === 'pessoa' ? 'user' : '');
+}
 const ehFinanc = c => c && (c.tipo === 'financ' || c.tipo === 'casa' || c.tipo === 'vendedor');
 const TIPOS_CONTRATO = { emprestimo: 'Empréstimo', financ: 'Financiamento', fgts: 'Saque-aniversário FGTS', pessoa: 'Dívida com alguém', outro: 'Outro', casa: 'Financiamento', vendedor: 'Financiamento' };
 function pagInfo(c) {
@@ -5199,11 +5209,12 @@ function rDividas() {
   const ct = S.contratos.filter(c => V.quem === 'all' || c.dono === V.quem);
   const restoContr = ct.filter(c => c.tipo !== 'fgts').reduce((a, c) => a + restoContrato(c), 0);
   const restoFgts = ct.filter(c => c.tipo === 'fgts').reduce((a, c) => a + restoContrato(c), 0);
-  // grupos: empréstimos (inclui FGTS e dívida com alguém), financiamentos e quitados; abertos/fechados ficam guardados no aparelho
+  // grupos: empréstimos (bancos e FGTS), com pessoas e lojas, financiamentos e quitados; abertos/fechados ficam guardados no aparelho
   const quit = c => c.total > 0 && c.pagas >= c.total;
-  const G = { emp: ct.filter(c => !quit(c) && !ehFinanc(c) && !ehMC(c)), fin: ct.filter(c => !quit(c) && ehFinanc(c)), quit: ct.filter(quit) };
+  const comAlguem = c => c.tipo === 'pessoa' || c.tipo === 'outro';
+  const G = { emp: ct.filter(c => !quit(c) && !ehFinanc(c) && !ehMC(c) && !comAlguem(c)), out: ct.filter(c => !quit(c) && comAlguem(c)), fin: ct.filter(c => !quit(c) && ehFinanc(c)), quit: ct.filter(quit) };
   const ab = gruposDivAbertos();
-  const iconeContr = c => c.banco && bancoDe({ banco: c.banco }) ? logoBanco({ banco: c.banco }) : `<div class="ic" style="background:var(--ambbg);color:var(--amb)">${ti(ehFinanc(c) ? ({ carro: 'car', moto: 'motorbike' })[c.bem] || 'home' : c.tipo === 'fgts' ? 'file-dollar' : c.tipo === 'pessoa' ? 'user' : 'building-bank', 20)}</div>`;
+  const iconeContr = c => iconeDivida(c);
   const econ = c => (c.parcelas || []).reduce((s, x) => s + (x.pago && x.desc > 0 ? x.desc : 0), 0);
   const linhaContr = c => {
     const resta = restoContrato(c), prox = c.parcelas && c.parcelas.find(x => !x.pago), atr = parcAtrasadas(c), pct = c.total ? c.pagas / c.total * 100 : 0, e = econ(c);
@@ -5219,7 +5230,7 @@ function rDividas() {
     const topo = `<div class="mctopo">${R.meses.length ? `<div class="row wrap" style="gap:6px">${R.meses.map(m => `<span class="tag ${m.ini === R.meses[0].ini ? 'amb' : ''}">${esc(m.rot)} ${esc(brl(m.v))}</span>`).join('')}</div>` : ''}
       <div class="mcbox row" style="gap:8px"><span style="flex:1">Limite disponível: <b>${R.lim ? esc(brl(R.lim.lim || 0)) : '—'}</b> · Dinheiro Extra: <b>${R.lim && R.lim.extra ? esc(brl(R.lim.extra)) : '—'}</b><br><span class="tiny">${R.lim ? 'como você viu no app do Mercado Pago em ' + esc(dshort(R.lim.em)) : 'veja no app do Mercado Pago e anote aqui'}</span></span><button class="btn sm" data-mclim="${esc(dono)}">Atualizar</button></div>
       ${R.juros > 0.009 ? `<div class="mcbox">Juros e IOF de todas: <b style="color:var(--red)">${esc(brl(R.juros))}</b>${R.prox && R.prox.j > 0.009 ? ` · em ${esc(MES[+R.prox.m.slice(5) - 1].toLowerCase())}, ${esc(brl(R.prox.j))} dos ${esc(brl(R.prox.v))} são juros` : ''}</div>` : ''}</div>`;
-    return grupo(k, '', '', 'Mercado Crédito ' + (V.quem === 'all' || dono === 'casa' ? '<span class="muted" style="font-weight:500">· ' + esc(dono === 'casa' ? 'Casa' : pnome(dono)) + '</span>' : ''), L, 'falta ' + esc(brl(L.reduce((a, c) => a + restoContrato(c), 0))), topo, logoBanco({ banco: 'Mercado Pago' }, 34)).replace('· ' + L.length + '</span></span>', '</span></span>'); };
+    return grupo(k, '', '', 'Mercado Crédito ' + (V.quem === 'all' || dono === 'casa' ? '<span class="muted" style="font-weight:500">· ' + esc(dono === 'casa' ? 'Casa' : pnome(dono)) + '</span>' : ''), L, 'falta ' + esc(brl(L.reduce((a, c) => a + restoContrato(c), 0))), topo, logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, 34)).replace('· ' + L.length + '</span></span>', '</span></span>'); };
   const sug = ct.map(c => !quit(c) && quitacaoSugerida(c) ? { c, q: quitacaoSugerida(c) } : null).filter(Boolean);
   const PF = proximasFaturas();
   let h = cabecalho('Dívidas', false) + `
@@ -5238,7 +5249,8 @@ function rDividas() {
   const fa = G.fin.reduce((a, c) => a + parcAtrasadas(c).length, 0), eq = G.quit.reduce((a, c) => a + econ(c), 0);
   for (const d of donosMC) h += grupoMC(d);
   h += grupo('emp', 'building-bank', '#B26B00', 'Empréstimos', G.emp, 'falta ' + esc(brl(G.emp.filter(c => c.tipo !== 'fgts').reduce((a, c) => a + restoContrato(c), 0))));
-  h += grupo('fin', 'home', '#6D5FD9', 'Financiamentos', G.fin, (fa ? `<span style="color:var(--red)">${fa} atrasada${fa > 1 ? 's' : ''}</span> · ` : '') + esc(brl0(G.fin.reduce((a, c) => a + restoContrato(c), 0))));
+  h += grupo('out', 'users', '#D2487A', 'Com pessoas e lojas', G.out, (() => { const a = G.out.reduce((x, c) => x + parcAtrasadas(c).length, 0); return (a ? `<span style="color:var(--red)">${a} atrasada${a > 1 ? 's' : ''}</span> · ` : '') + 'falta ' + esc(brl(G.out.reduce((x, c) => x + restoContrato(c), 0))); })());
+  h += grupo('fin', 'home', '#7B3F5E', 'Financiamentos', G.fin, (fa ? `<span style="color:var(--red)">${fa} atrasada${fa > 1 ? 's' : ''}</span> · ` : '') + esc(brl0(G.fin.reduce((a, c) => a + restoContrato(c), 0))));
   h += grupo('quit', 'circle-check', '#3F8A14', 'Quitados', G.quit, eq > 0.009 ? `<span style="color:var(--grn)">economizou ${esc(brl0(eq))}</span>` : '');
   if (restoFgts) h += `<p class="tiny">FGTS comprometido com o saque-aniversário: ${esc(brl(restoFgts))}.</p>`;
   $('#app').innerHTML = h;
@@ -5376,6 +5388,8 @@ function editarContrato(c, pre) {
   <div id="ct-bcw" ${b.tipo === 'fgts' ? 'style="display:none"' : ''}><label class="l" id="ct-bcl">${fin() ? 'Banco ou de quem' : b.tipo === 'pessoa' ? 'De quem' : 'Banco'}</label>
     <div class="row wrap" id="ct-bcs" style="gap:8px;margin-bottom:8px;${fin() || b.tipo === 'pessoa' ? 'display:none' : ''}">${BANCOS.map(k => `<button type="button" class="chip lgchip${P.norm(b.banco || '') === P.norm(LOGO_NOME[k]) ? ' on' : ''}" data-bco="${k}">${logoBanco({ banco: LOGO_NOME[k] }, 24)} ${LOGO_NOME[k]}</button>`).join('')}<button type="button" class="chip${b.banco && !BANCOS.some(k => P.norm(b.banco) === P.norm(LOGO_NOME[k])) ? ' on' : ''}" data-bco="">+ Outro</button></div>
     <input class="f" id="ct-banco" value="${esc(b.banco || '')}" placeholder="${fin() ? 'ex.: COHAPAR, Caixa, quem vendeu' : b.tipo === 'pessoa' ? 'ex.: nome de quem emprestou' : 'nome do banco ou loja'}" ${!fin() && b.tipo !== 'pessoa' && (!b.banco || BANCOS.some(k => P.norm(b.banco) === P.norm(LOGO_NOME[k]))) ? 'style="display:none"' : ''}></div>
+  <div class="campo" id="ct-fl" style="cursor:pointer;margin-top:10px"><span id="ct-flv">${iconeDivida(b, 36)}</span><div class="v"><div class="l">Foto ou logo</div><div id="ct-flt">${b.icone ? 'Foto' : b.logo ? esc(LOGO_NOME[b.logo] || 'Mercado Crédito') : b.icn ? 'Ícone' : 'Automático'}</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3)"')}</div>
+  <input type="file" accept="image/*" id="ct-foto-in" class="hide">
   <label class="l">Nome</label><input class="f" id="ct-nome" value="${esc(b.nome)}" placeholder="${fin() ? 'Financiamento da casa' : 'Empréstimo'}">
   <label class="l">De quem</label><div class="seg" id="ct-donos">${[...S.pessoas.map(p => [p.id, pnome(p.id)]), ['casa', 'Casa']].map(([k, n]) => `<button type="button" class="${k === b.dono ? 'on' : ''}" data-dono="${k}">${esc(n)}</button>`).join('')}</div><input type="hidden" id="ct-dono" value="${esc(b.dono)}">
   <div id="ct-mcw" style="display:none">
@@ -5445,6 +5459,26 @@ function editarContrato(c, pre) {
   s.querySelectorAll('input').forEach(x => x.addEventListener('input', resumo));
   // ---- Mercado Crédito
   let modo = b.modo || 'dinheiro', pdMan = !novo;
+  // foto ou logo: automático (logo do banco ou ícone da categoria), uma logo da biblioteca, um ícone do app ou uma foto
+  let esc_ = { icone: b.icone, logo: b.logo, icn: b.icn, icCor: b.icCor };
+  const atual = () => Object.assign({}, b, { tipo: q('#ct-tipo').value || b.tipo, banco: q('#ct-banco').value.trim(), icone: esc_.icone, logo: esc_.logo, icn: esc_.icn, icCor: esc_.icCor });
+  const pintaFoto = () => { const v = q('#ct-flv'); if (!v) return; v.innerHTML = iconeDivida(atual(), 36); q('#ct-flt').textContent = esc_.icone ? 'Foto' : esc_.logo ? (LOGO_NOME[esc_.logo] || 'Mercado Crédito') : esc_.icn ? 'Ícone' : 'Automático'; };
+  s.addEventListener('input', e => { if (e.target.id === 'ct-banco') pintaFoto(); }); s.addEventListener('change', () => setTimeout(pintaFoto, 0)); s.addEventListener('click', e => { if (!e.target.closest('#ct-fl')) setTimeout(pintaFoto, 0); });
+  q('#ct-foto-in').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; try { esc_ = { icone: await iconeDeImagem(f) }; pintaFoto(); } catch (e) { toast('Não consegui usar essa imagem'); } ev.target.value = ''; };
+  q('#ct-fl').onclick = () => {
+    const at = atual(), auto = iconeDivida(Object.assign({}, at, { icone: undefined, logo: undefined, icn: undefined }), 44), k0 = esc_.icone ? '@foto' : esc_.logo || (esc_.icn ? '@icone' : '');
+    const f = sheet(`<div class="row between" style="margin-bottom:10px"><h2 style="margin:0">Foto ou logo</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x')}</button></div>
+      <div class="logolib"><button type="button" data-fl="" class="${!k0 ? 'on' : ''}"><span class="up" style="border-style:solid">${auto}</span><span>Automático</span></button>
+        <button type="button" data-fl="@icone" class="${k0 === '@icone' ? 'on' : ''}"><span class="up" style="border-style:solid">${esc_.icn ? icBox(esc_.icn, esc_.icCor || '#607D8B', 44) : ti('category', 20)}</span><span>Ícone</span></button>
+        <button type="button" data-fl="@foto" class="${k0 === '@foto' ? 'on' : ''}"><span class="up">${esc_.icone ? `<img src="${esc_.icone}" alt="">` : ti('photo-plus', 20)}</span><span>Outra foto</span></button></div>
+      <div class="tiny" style="margin:6px 2px 0">Automático: a logo do banco ou o ícone da categoria (Casa, Carro, Empréstimos…).</div>
+      <div class="grupo-t">Logos</div>
+      <div class="logolib">${LOGOS.concat(['mercado-credito']).map(l => `<button type="button" data-fl="${l}" class="${k0 === l ? 'on' : ''}"><img src="logo-${l}.png?v=55" alt=""><span>${esc(LOGO_NOME[l] || 'Mercado Crédito')}</span></button>`).join('')}</div>`);
+    f.querySelectorAll('[data-fl]').forEach(x => x.onclick = () => { const k = x.dataset.fl;
+      if (k === '@foto') { f.remove(); q('#ct-foto-in').click(); return; }
+      if (k === '@icone') { f.remove(); escolheIcone(esc_.icn || ({ carro: 'car', moto: 'motorbike' })[b.bem] || 'building-store', esc_.icCor || CORES_IC[1], (ic, co) => { esc_ = { icn: ic, icCor: co }; pintaFoto(); }); return; }
+      esc_ = k ? { logo: k } : {}; f.remove(); pintaFoto(); });
+  };
   const mcVis = () => b.tipo === 'emprestimo' && ehMPbanco(q('#ct-banco').value);
   const mcOn = () => mcVis() && q('#ct-mc').checked;
   const mcUI = () => { const v = mcVis(), on = mcOn();
@@ -5495,6 +5529,7 @@ function editarContrato(c, pre) {
   if (!novo) q('#ct-del').onclick = () => confirma('Excluir esta dívida?', () => { S.contratos = S.contratos.filter(x => x !== c); marcaApagado('contratos', c.id); save(); s.remove(); render(); }, 'Excluir');
   q('#ct-ok').onclick = () => {
     const tipo = q('#ct-tipo').value, nome = q('#ct-nome').value.trim() || TIPOS_CONTRATO[tipo];
+    for (const k of ['icone', 'logo', 'icn', 'icCor']) { if (esc_[k]) b[k] = esc_[k]; else delete b[k]; }
     Object.assign(b, { tipo, nome, dono: q('#ct-dono').value, banco: q('#ct-banco').value.trim() || undefined, chaves: q('#ct-ch').value.split(',').map(x => x.trim()).filter(Boolean), upd: Date.now() });
     if (tipo !== 'financ') delete b.bem; else b.bem = b.bem || 'casa';
     if (!doPdf) {
@@ -5784,7 +5819,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 54;
+const VERSAO = 55;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
@@ -5930,7 +5965,7 @@ function editarConta(c, grupo, pre = {}) {
   <div id="cc-inv"><label class="l">Fica dentro de qual conta</label><select class="f" id="cc-daconta"><option value="">Nenhuma</option>${S.contas.filter(x => x.tipo === 'conta').map(x => `<option value="${x.id}" ${x.id === b.daConta ? 'selected' : ''}>${esc(x.nome)} · ${esc(pnome(x.dono))}</option>`).join('')}</select>
     <div class="tiny" style="margin-top:4px">A logo vem da conta. Guardar e Resgatar mexem nas duas.</div></div>
   <div id="cc-libw"><label class="l">${grupo === 'credito' ? 'Loja ou app' : grupo === 'conta' ? 'Banco ou benefício' : 'Banco'}</label>
-  <div class="logolib" id="cc-lib">${libOrd.map(l => `<button type="button" data-logo="${l}" class="${l === logoAtual ? 'on' : ''}"><img src="logo-${l}.png" alt=""><span>${esc(LOGO_NOME[l])}</span></button>`).join('')}
+  <div class="logolib" id="cc-lib">${libOrd.map(l => `<button type="button" data-logo="${l}" class="${l === logoAtual ? 'on' : ''}"><img src="logo-${l}.png?v=55" alt=""><span>${esc(LOGO_NOME[l])}</span></button>`).join('')}
     <button type="button" id="cc-ico" class="${b.icone ? 'on' : ''}"><span class="up" id="cc-ico-prev">${b.icone ? `<img src="${esc(b.icone)}" alt="">` : ti('photo-plus', 20)}</span><span>Outra foto</span></button></div>
   <div class="tiny" id="cc-preset" style="margin-top:6px"></div></div>
   <input type="file" accept="image/*" id="cc-ico-in" class="hide">
