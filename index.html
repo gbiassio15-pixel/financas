@@ -969,6 +969,7 @@ function migra() {
   if (S.mig < 21) migra21();
   if (S.mig < 22) migra22();
   if (S.mig < 23) migra23();
+  { const agora = Date.now(); let k = 0; for (const t of S.tx) if (!t.del && contaMorta(t.conta)) { t.del = true; t.upd = agora; k++; } if (k) { console.log('lançamentos de conta apagada:', k); salvaLocal(); } }
   if (S.mig < 24) { const j = (S.cats.despesa || []).find(c => c.nome === 'Juros e tarifas'); if (j && !j.subs.includes('Juros de parcelamento')) j.subs.splice(3, 0, 'Juros de parcelamento'); S.mig = 24; salvaLocal(); }
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
 }
@@ -1482,6 +1483,10 @@ function renderSuave(ja) {
     const y = window.scrollY; render(); window.scrollTo(0, y);
   }, ja ? 50 : 700);
 }
+// um lançamento apagado só volta se a outra cópia foi restaurada depois da exclusão (desfazer, importar de novo de propósito).
+// Sem isso, um celular com a cópia velha "ressuscitava" o que o outro apagou só por ter mexido nele depois.
+const mantemApagado = (a, d) => a && a.del && !d.del && !((d.restaurado || 0) >= (a.upd || 0));
+const contaMorta = id => !!id && !conta(id) && !!(((S.apagados || {}).contas || {})[id]);
 function recebeTx(snap) {
   if (!S.sync || !S.sync.tx) S.sync = { tx: {}, cfg: {} };
   let n = 0; const mapa = new Map(S.tx.map(t => [t.id, t]));
@@ -1490,8 +1495,9 @@ function recebeTx(snap) {
     const d = ch.doc.data(); if (!d || !d.id) continue;
     if ((S.mig || 0) >= 21 && (d.tipo === 'despesa' || d.tipo === 'receita')) { const [tp, ct, sb] = mapeiaCat(d.tipo, d.cat, d.sub, (d.desc || '') + ' ' + (d.nome || '')); d.tipo = tp; d.cat = ct; d.sub = sb; if (Array.isArray(d.partes)) for (const q of d.partes) { const [, c2, s2] = mapeiaCat('despesa', q.cat, q.sub); q.cat = c2; q.sub = s2; } }
     const a = mapa.get(d.id);
+    if (!d.del && contaMorta(d.conta)) d.del = true;
     if (!a) { S.tx.push(d); mapa.set(d.id, d); n++; }
-    else if ((d.upd || 0) > (a.upd || 0)) { for (const k of Object.keys(a)) if (!(k in d)) delete a[k]; Object.assign(a, d); n++; }
+    else if ((d.upd || 0) > (a.upd || 0)) { if (mantemApagado(a, d)) { a.upd = Math.max(a.upd || 0, d.upd || 0) + 1; n++; continue; } for (const k of Object.keys(a)) if (!(k in d)) delete a[k]; Object.assign(a, d); n++; }
     S.sync.tx[d.id] = Math.max(S.sync.tx[d.id] || 0, d.upd || 0);
   }
   SYNC.estado = 'ok'; SYNC.ultimo = Date.now();
@@ -4398,7 +4404,8 @@ function confirmaImport() {
     if (c.tipo === 'cartao' || c.tipo === 'loja') t.venc = l.r.venc || vencDe(c, t.data) || undefined;
     if (l.auto === 'manual') t.travado = true;
     const velho = S.tx.findIndex(x => x.id === t.id && x.del);
-    if (velho >= 0) S.tx[velho] = t; else S.tx.push(t); n++;
+    if (velho >= 0 && S.tx[velho].apagadoMao) continue;
+    if (velho >= 0) { t.restaurado = agora; S.tx[velho] = t; } else S.tx.push(t); n++;
     if (l.parTx) { const o = S.tx.find(x => x.id === l.parTx); if (o && !o.travado) Object.assign(o, { tipo: 'neutro', cat: '', sub: '', upd: agora }); }
     if (l.espelho === 'invest' && t.tipo === 'transf' && c.tipo !== 'invest') { const nv = espelhaInvest(t, c, agora); if (nv) criouInv = nv; }
   }
@@ -4517,7 +4524,7 @@ function mandaPara(t, destId, palpite) {
   const novo = { id, conta: destId, data: t.data, desc: pal + o.nome + ' · ' + pnome(o.dono), nome: pal + o.nome, valor: -t.valor, tipo: 'transf', cat: '', sub: '', espTransf: t.id, criado: agora, upd: agora };
   if (palpite) novo.palpite = true;
   if (ex && ex.apagadoMao && palpite) { t.par = 'fora'; t.upd = agora; return; }
-  if (ex) { Object.assign(ex, novo); if (!palpite) delete ex.palpite; delete ex.del; delete ex.apagadoMao; } else S.tx.push(novo);
+  if (ex) { if (ex.del) novo.restaurado = agora; Object.assign(ex, novo); if (!palpite) delete ex.palpite; delete ex.del; delete ex.apagadoMao; } else S.tx.push(novo);
   t.par = id; t.paraConta = destId; t.upd = agora;
 }
 function resolverTransf(lista) {
@@ -4578,7 +4585,7 @@ function conciliaFaturas() {
         pg.fatura.juros = venceu;
         if (ex && ex.del && ex.apagadoMao) { pg.fatura.dif = 0; delete pg.fatura.juros; }
         if (!ex) { S.tx.push(Object.assign({ id: jid, conta: c.id, data: D, pagoEm: D, valor: -dif, tipo: 'despesa', juros: pg.id, criado: agora, upd: agora }, nj)); mudou = true; }
-        else if (!ex.travado && !ex.apagadoMao && (ex.del || Math.abs(ex.valor + dif) > 0.004 || ex.desc !== nj.desc)) { Object.assign(ex, nj, { valor: -dif }); delete ex.del; ex.upd = agora; mudou = true; }
+        else if (!ex.travado && !ex.apagadoMao && (ex.del || Math.abs(ex.valor + dif) > 0.004 || ex.desc !== nj.desc)) { if (ex.del) ex.restaurado = agora; Object.assign(ex, nj, { valor: -dif }); delete ex.del; ex.upd = agora; mudou = true; }
       } else if (ex && !ex.del && !ex.travado) { ex.del = true; ex.upd = agora; mudou = true; }
     }
     const vivos = new Set(live().filter(t => t.cartao === c.id).map(t => t.id));
@@ -5288,10 +5295,11 @@ function rDividas() {
   const grupo = (k, ic, cor, nome, L, resumo, topo, icH) => !L.length ? '' : `<div class="dvg${ab[k] ? ' on' : ''}"><div class="dvh" data-dvg="${k}">${icH || icBox(ic, cor, 34)}<span class="t">${nome} <span class="muted" style="font-weight:500">· ${L.length}</span></span><span class="tiny" style="margin-left:auto;text-align:right">${resumo}</span>${ti(ab[k] ? 'chevron-down' : 'chevron-right', 16)}</div>${ab[k] ? `${topo || ''}<div class="dvc">${L.map(linhaContr).join('')}</div>` : ''}</div>`;
   // Mercado Crédito: um grupo por pessoa, com os meses que faltam, o limite (como visto no app) e os juros
   const donosMC = [...new Set(ct.filter(c => ehMC(c) && !quit(c)).map(c => c.dono))];
-  const grupoMC = dono => { const L = ct.filter(c => ehMC(c) && !quit(c) && c.dono === dono), k = 'mc:' + dono, R = resumoMC(L, dono);
+  const grupoMC = (dono, corpo) => { const L = ct.filter(c => ehMC(c) && !quit(c) && c.dono === dono), k = 'mc:' + dono, R = resumoMC(L, dono);
     const topo = `<div class="mctopo">${R.meses.length ? `<div class="row wrap" style="gap:6px">${R.meses.map(m => `<span class="tag ${m.ini === R.meses[0].ini ? 'amb' : ''}">${esc(m.rot)} ${esc(brl(m.v))}</span>`).join('')}</div>` : ''}
       <div class="mcbox row" style="gap:8px"><span style="flex:1">${(() => { const D = mcDados(dono); return D.lim ? `Limite: usado <b>${esc(brl(D.usado))}</b> de ${esc(brl(D.lim))} · ${D.usado > D.lim ? `<b style="color:var(--red)">passou ${esc(brl(D.usado - D.lim))}</b>` : `livre <b>${esc(brl(D.lim - D.usado))}</b>`}` : 'Limite total: <b>—</b>'; })()} · Dinheiro Extra: <b>${R.lim && R.lim.extra ? esc(brl(R.lim.extra)) : '—'}</b><br><span class="tiny">${R.lim ? 'como você viu no app do Mercado Pago em ' + esc(dshort(R.lim.em)) : 'veja no app do Mercado Pago e anote aqui'}</span></span><button class="btn sm" data-mclim="${esc(dono)}">Atualizar</button></div>
       ${R.juros > 0.009 ? `<div class="mcbox">Juros e IOF de todas: <b style="color:var(--red)">${esc(brl(R.juros))}</b>${R.prox && R.prox.j > 0.009 ? ` · em ${esc(MES[+R.prox.m.slice(5) - 1].toLowerCase())}, ${esc(brl(R.prox.j))} dos ${esc(brl(R.prox.v))} são juros` : ''}</div>` : ''}</div>`;
+    if (corpo) return `<div style="margin:0 0 8px">${topo}<div class="dvc">${L.map(linhaContr).join('')}</div></div>`;
     return grupo(k, '', '', 'Mercado Crédito ' + (V.quem === 'all' || dono === 'casa' ? '<span class="muted" style="font-weight:500">· ' + esc(dono === 'casa' ? 'Casa' : pnome(dono)) + '</span>' : ''), L, 'falta ' + esc(brl(L.reduce((a, c) => a + restoContrato(c), 0))), topo, logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, 34)).replace('· ' + L.length + '</span></span>', '</span></span>'); };
   const sug = ct.map(c => !quit(c) && quitacaoSugerida(c) ? { c, q: quitacaoSugerida(c) } : null).filter(Boolean);
   const PF = proximasFaturas();
@@ -5300,13 +5308,15 @@ function rDividas() {
   <div class="row between" style="margin-top:10px;font-size:12px;opacity:.85"><div>Cartões e lojas<b style="display:block;font-size:15px">${esc(brl0(totalAberto))}</b></div><div style="text-align:right">Empréstimos e financ.<b style="display:block;font-size:15px">${esc(brl0(restoContr))}</b></div></div></div>
   <h2 style="margin:18px 2px 10px">Cartões e lojas</h2>`;
   if (!blocos.length && !donosMC.length) h += `<div class="card empty small">Nenhuma compra em cartão ou loja ainda.</div>`;
-  else if (!blocos.length) h += '';
   else h += `<div class="card" style="padding:6px 14px">${PF.length ? `<div class="row wrap" style="gap:6px;padding:8px 0 6px">${PF.slice(0, 4).map(x => `<span class="tag amb">${esc(MESC[+x.m.slice(5) - 1])} ${esc(brl0(x.total))}</span>`).join('')}</div>` : ''}
     ${blocos.map(b => { const lim = b.c.limite ? usoLimite(b.c) : 0, pc = b.c.limite ? Math.min(100, lim / b.c.limite * 100) : 0;
       const sub = (b.nAtr ? `<span style="color:var(--red)">${b.nAtr} vencida${b.nAtr > 1 ? 's' : ''}</span>` : b.prox ? (cobraDe(b.c) === 'prazo' ? 'próx. ' : 'vence ') + esc(dshort(b.prox.venc)) : b.c.fech ? 'vence dia ' + b.c.venc : '<span class="tag amb">Configurar fechamento</span>') + (b.c.limite ? ' · livre ' + esc(brl0(b.c.limite - lim)) : '');
       return `<div class="dvl" data-cartaod="${b.c.id}"><div class="row" style="gap:10px">${logoBanco(b.c)}<div class="mid"><div class="t">${esc(b.c.nome)}</div><div class="s">${donoTag(b.c.dono)} ${sub}</div></div><div style="text-align:right"><b>${esc(brl(b.tot))}</b><div class="tiny">a vencer</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3);flex:none"')}</div>
-        ${b.c.limite ? `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin:8px 0 0 50px"><i style="width:${pc.toFixed(1)}%"></i></div>` : ''}</div>`; }).join('')}</div>`;
-  for (const d of donosMC) h += grupoMC(d);
+        ${b.c.limite ? `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin:8px 0 0 50px"><i style="width:${pc.toFixed(1)}%"></i></div>` : ''}</div>`; }).join('')}
+    ${donosMC.map(d => { const D = mcDados(d), pc = D.lim ? Math.min(100, D.usado / D.lim * 100) : 0, ab = gruposDivAbertos()['mc:' + d];
+      const sub = (D.prox ? 'vence ' + esc(dshort(D.prox)) : 'sem parcelas') + (D.lim ? (D.usado > D.lim ? ` · <span style="color:var(--red)">passou ${esc(brl0(D.usado - D.lim))}</span>` : ' · livre ' + esc(brl0(D.lim - D.usado))) : '');
+      return `<div class="dvl" data-dvg="mc:${d}"><div class="row" style="gap:10px">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' })}<div class="mid"><div class="t">Mercado Crédito</div><div class="s">${donoTag(d)} ${sub}</div></div><div style="text-align:right"><b>${esc(brl(D.usado))}</b><div class="tiny">a vencer</div></div>${ti(ab ? 'chevron-up' : 'chevron-down', 16, 'style="color:var(--tx3);flex:none"')}</div>
+        ${D.lim ? `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin:8px 0 0 50px"><i style="width:${pc.toFixed(1)}%"></i></div>` : ''}</div>${ab ? grupoMC(d, true) : ''}`; }).join('')}</div>`;
   h += `<div class="row between" style="margin:18px 2px 10px"><h2 style="margin:0">Empréstimos e financiamentos</h2><button class="btn sm pri" id="novo-contr">${ic('plus', 'width="16" height="16"')} Adicionar</button></div>`;
   if (!ct.length) h += `<div class="card empty small"><div class="e">${ti('building-bank', 40)}</div>Cadastre empréstimos, financiamentos (casa, carro, moto) e o saque-aniversário.</div>`;
   for (const x of sug) h += `<div class="banner amb" style="margin:0 0 10px">${ti('help-circle', 18)} <span>O pagamento de <b>${esc(brl(-x.q.t.valor))}</b> em ${esc(dshort(x.q.t.data))} quitou <b>${esc(x.c.nome)}</b>? Faltavam ${esc(brl(x.q.soma))}.</span><button class="btn sm" data-quitar="${x.c.id}" data-qtx="${esc(x.q.t.id)}">Ver</button></div>`;
@@ -5948,7 +5958,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 56;
+const VERSAO = 57;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
@@ -6231,7 +6241,7 @@ function editarConta(c, grupo, pre = {}) {
     else if (sv && !isNaN(sn) && b.tipo === 'invest' && saldoAtual != null && sn - saldoAtual > 0.004 && !novo) {
       // cofrinho: o que cresceu sem ninguém guardar é rendimento (separado do rendimento da conta)
       const d = today(), id = b.id + '|rend|' + d, ex = S.tx.find(x => x.id === id);
-      if (ex) { ex.valor = Math.round((ex.valor + sn - saldoAtual) * 100) / 100; delete ex.del; ex.upd = Date.now(); }
+      if (ex) { ex.valor = Math.round((ex.valor + sn - saldoAtual) * 100) / 100; if (ex.del) ex.restaurado = Date.now(); delete ex.del; ex.upd = Date.now(); }
       else S.tx.push({ id, conta: b.id, data: d, desc: 'Rendimento do cofrinho ' + b.nome, nome: 'Rendimento do cofrinho', valor: Math.round((sn - saldoAtual) * 100) / 100, tipo: 'receita', cat: 'Rendimentos', sub: '', criado: Date.now(), upd: Date.now() });
     } else if (sv && !isNaN(sn) && (saldoAtual == null || Math.abs(sn - saldoAtual) > 0.004)) { b.saldoRef = { valor: sn, data: today(), manual: true }; delete b.parcial; }
     if (!sv && b.saldoRef) delete b.saldoRef;
@@ -6378,7 +6388,7 @@ $('#bkIn').onchange = async e => {
       // juntar: o mais recente vence; nada é apagado sem marca de exclusão
       let novos = 0, atual = 0;
       const mapa = new Map(S.tx.map(t => [t.id, t]));
-      for (const t of B.tx) { const a = mapa.get(t.id); if (!a) { S.tx.push(t); if (!t.del) novos++; } else if ((t.upd || 0) > (a.upd || 0)) { Object.assign(a, t); atual++; } }
+      for (const t of B.tx) { const a = mapa.get(t.id); if (!a) { if (!t.del && contaMorta(t.conta)) t.del = true; S.tx.push(t); if (!t.del) novos++; } else if ((t.upd || 0) > (a.upd || 0) && !mantemApagado(a, t)) { Object.assign(a, t); atual++; } }
       for (const c of B.contas) { const a = conta(c.id); if (!a) S.contas.push(c); else { if ((c.upd || 0) > (a.upd || 0)) Object.assign(a, c, { chaves: [...new Set([...(a.chaves || []), ...c.chaves])] }); else a.chaves = [...new Set([...(a.chaves || []), ...c.chaves])]; } }
       const ap = Object.assign({}, B.apagados || {}); for (const k in S.apagados || {}) ap[k] = Object.assign({}, ap[k] || {}, S.apagados[k]); S.apagados = ap;
       const vivo = (lista, x) => !((ap[lista] || {})[x.id] >= (x.upd || 0));
