@@ -1532,6 +1532,7 @@ const CFG = {
   recign: () => ({ itens: S.recIgn || [], upd: S.recIgnUpd || 0 }),
   mclim: () => ({ itens: S.mcLimite || {} }),
   saude: () => ({ itens: S.saudeOk || {}, upd: S.saudeOkUpd || 0 }),
+  env: () => ({ itens: S.env || {} }),
   meta: () => ({ mei: S.meiChaves || [], meiUpd: (S.cfgUpd || {}).mei || 0, apagados: S.apagados || {} }),
 };
 function recebeCfg(snap) {
@@ -1558,6 +1559,7 @@ function recebeCfg(snap) {
   if (docs.cats && (docs.cats.upd || 0) > (S.catsUpd || 0)) { S.cats = docs.cats.cats; S.catsUpd = docs.cats.upd; }
   if (docs.pessoas && (docs.pessoas.upd || 0) > (S.pessoasUpd || 0)) { S.pessoas = docs.pessoas.pessoas; S.pessoasUpd = docs.pessoas.upd; }
   if (docs.orc) { S.orcUpd = S.orcUpd || {}; for (const k in docs.orc.orcUpd || {}) if (docs.orc.orcUpd[k] > (S.orcUpd[k] || 0)) { if (docs.orc.orc[k] > 0) S.orc[k] = docs.orc.orc[k]; else delete S.orc[k]; S.orcUpd[k] = docs.orc.orcUpd[k]; } }
+  if (docs.env) { S.env = S.env || {}; for (const k in docs.env.itens || {}) { const r = docs.env.itens[k]; if (r && (r.upd || 0) > ((S.env[k] || {}).upd || 0)) S.env[k] = r; } }
   if (docs.saude) { if ((docs.saude.upd || 0) > (S.saudeOkUpd || 0)) { S.saudeOk = {}; S.saudeOkUpd = docs.saude.upd; } S.saudeOk = S.saudeOk || {}; for (const k in docs.saude.itens || {}) if (docs.saude.itens[k] > (S.saudeOk[k] || 0) && docs.saude.itens[k] > (S.saudeOkUpd || 0)) S.saudeOk[k] = docs.saude.itens[k]; }
   try { histRegistra('remoto'); } catch (e) { console.warn(e); }
   for (const n in docs) S.sync.cfg[n] = JSON.stringify(docs[n]);
@@ -2377,6 +2379,102 @@ function difSaldoSheet(cid, depois) {
   s.querySelector('#ds-ok').onclick = () => { h.ok = true; fim('Não vou mais avisar deste extrato', () => { volta(); save(); render(); }); };
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-difsaldo]'); if (!b || e.target.closest('[data-avok]')) return; e.stopPropagation(); const bg = b.closest('.sheetbg'); if (bg) bg.remove(); difSaldoSheet(b.dataset.difsaldo); }, true);
+// ================= v62: orçamento por envelope (família toda) =================
+TI['mail-opened'] = '<path d="M3 9l9 6l9 -6l-9 -6l-9 6" /> <path d="M21 9v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" /> <path d="M3 19l6 -6" /> <path d="M15 13l6 6" />';
+const ENV_FIXO = ['Financiamentos', 'Empréstimos'];
+const totFam = mk => { const q = V.quem; V.quem = 'all'; try { return totaisMes(mk); } finally { V.quem = q; } };
+const envDe = mk => (S.env || {})[mk] || null;
+const envAtivo = () => Object.keys(S.env || {}).length > 0;
+function envCarry(mk) { // o que veio da sobra do mês anterior
+  const a = envDe(addMonth(mk, -1)), out = { cats: {}, dist: 0 }; if (!a || !a.sobra) return out;
+  if (a.sobra.modo === 'levar') out.cats = Object.assign({}, a.sobra.cats || {}); else if (a.sobra.modo === 'distribuir') out.dist = Object.values(a.sobra.cats || {}).reduce((x, y) => x + y, 0);
+  return out;
+}
+function envMes(mk) {
+  const e = envDe(mk); if (!e) return null;
+  const T = totFam(mk), cr = envCarry(mk), col = {};
+  for (const [k, v] of Object.entries(e.dist || {})) col[k] = (col[k] || 0) + (+v || 0);
+  for (const [k, v] of Object.entries(cr.cats)) col[k] = (col[k] || 0) + v;
+  for (const m of e.mov || []) { col[m.de] = (col[m.de] || 0) - m.v; col[m.para] = (col[m.para] || 0) + m.v; }
+  const cats = Object.keys(col).filter(k => col[k] > 0.004 || (T.porCat[k] || 0) > 0.004).sort((a, b) => (ENV_FIXO.includes(b) ? 1 : 0) - (ENV_FIXO.includes(a) ? 1 : 0) || (col[b] || 0) - (col[a] || 0));
+  const L = cats.filter(k => col[k] > 0.004).map(k => ({ cat: k, col: r2(col[k]), gasto: r2(T.porCat[k] || 0), resta: r2(col[k] - (T.porCat[k] || 0)), fixo: ENV_FIXO.includes(k) }));
+  const fora = cats.filter(k => !(col[k] > 0.004) && (T.porCat[k] || 0) > 0.5).map(k => ({ cat: k, gasto: r2(T.porCat[k]) }));
+  return { e, T, L, fora, entra: T.ent + cr.dist, dist: Object.values(e.dist || {}).reduce((a, v) => a + (+v || 0), 0) + (e.guardar || 0) };
+}
+const envLimite = (mk, cat) => { const m = envMes(mk); if (!m) return (S.orc || {})[cat] || 0; const x = m.L.find(y => y.cat === cat); return x ? x.col : 0; };
+function envSugestao(modo, mk) {
+  const out = {};
+  if (modo === 'igual') { const a = envDe(addMonth(mk, -1)); if (a) return Object.assign({}, a.dist || {}); }
+  // média dos últimos 3 meses que têm gastos (mês sem extrato importado puxaria a média para baixo)
+  const ms = []; for (let i = 1; i <= 8 && ms.length < 3; i++) { const t = totFam(addMonth(mk, -i)); if (t.desp > 0) ms.push(t); }
+  const med = c => ms.length ? ms.reduce((a, t) => a + (t.porCat[c] || 0), 0) / ms.length : 0;
+  const cats = [...new Set([...ms.flatMap(t => Object.keys(t.porCat)), ...Object.keys(S.orc || {})])].filter(c => c && c !== 'MEI');
+  for (const c of cats) { const v = med(c) || (S.orc || {})[c] || 0; if (v >= 20) out[c] = ENV_FIXO.includes(c) ? r2(v) : Math.ceil(v / 50) * 50; }
+  return out;
+}
+function distribuirSheet(mk) {
+  mk = mk || mkey(today()); const e0 = envDe(mk), cr = envCarry(mk), T = totFam(mk), nm = MES[+mk.slice(5) - 1].toLowerCase();
+  let dist = e0 ? Object.assign({}, e0.dist) : envSugestao('media', mk), guardar = e0 ? e0.guardar || 0 : 0, auto = !e0;
+  const todas = () => [...new Set([...Object.keys(dist), ...(S.cats.despesa || []).map(c => c.nome)])].filter(c => c && c !== 'MEI');
+  const entra = T.ent + cr.dist;
+  const s = sheet(`<div class="row between"><h2 style="margin:0">Distribuir ${esc(nm)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div><div id="ds-corpo"></div>`);
+  const corpo = s.querySelector('#ds-corpo');
+  const desenha = () => {
+    const soma = Object.values(dist).reduce((a, v) => a + (+v || 0), 0), falta = r2(entra - soma - guardar), C = todas().sort((a, b) => (ENV_FIXO.includes(b) ? 1 : 0) - (ENV_FIXO.includes(a) ? 1 : 0) || (dist[b] || 0) - (dist[a] || 0));
+    const lin = c => `<div class="row" style="gap:10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center">${catIc('despesa', c, 30)}<div class="mid"><div class="t" style="font-weight:600">${esc(c)}${ENV_FIXO.includes(c) ? ' <span class="tag" style="font-size:10px">fixo</span>' : ''}</div>${cr.cats[c] ? `<div class="tiny">+ ${esc(brl0(cr.cats[c]))} que sobrou</div>` : ''}</div><input class="f" data-dsv="${esc(c)}" inputmode="decimal" style="margin:0 0 0 auto;width:108px;flex:none;text-align:right;font-weight:700" value="${dist[c] ? String((+dist[c]).toFixed(dist[c] % 1 ? 2 : 0)).replace('.', ',') : ''}" placeholder="0"></div>`;
+    const com = C.filter(c => dist[c] > 0), sem = C.filter(c => !(dist[c] > 0));
+    corpo.innerHTML = `<div class="hero" style="padding:14px 16px;margin:10px 0 10px"><div class="row between"><div><div class="lbl">Entrou em ${esc(nm)}${cr.dist ? ' + sobra' : ''}</div><b style="font-size:20px">${esc(brl(entra))}</b></div><div style="text-align:right"><div class="lbl" id="ds-fl">${falta < -0.004 ? 'Passou do que entrou' : 'Falta distribuir'}</div><b id="ds-fv" style="font-size:20px;color:${falta < -0.004 ? '#FF8A8A' : falta > 0.004 ? '#FFC94D' : '#B6E37A'}">${esc(brl(Math.abs(falta)))}</b></div></div></div>
+      ${T.ent < 1 ? '<div class="tiny" style="margin:-2px 2px 8px;color:var(--amb)">Ainda não entrou nada este mês. Dá para distribuir agora pelo que costuma entrar e ajustar quando o salário cair.</div>' : ''}
+      <div class="row wrap" style="gap:6px;margin:0 0 8px"><button class="btn sm pri" data-dsm="media">${ti('sparkles', 14)} Pela média</button>${envDe(addMonth(mk, -1)) ? '<button class="btn sm" data-dsm="igual">Igual ao mês passado</button>' : ''}<button class="btn sm" data-dsm="zera">Zerar</button></div>
+      <div class="card" style="padding:0 14px;margin:0">${com.map(lin).join('')}
+        <div class="row" style="gap:10px;padding:8px 0;align-items:center">${icBox('pig-money', '#6D5FD9', 30)}<div class="mid"><div class="t" style="font-weight:600">Guardar</div><div class="tiny">para o cofrinho ou uma meta</div></div><input class="f" id="ds-gu" inputmode="decimal" value="${guardar ? String(guardar).replace('.', ',') : ''}" placeholder="0" style="margin:0 0 0 auto;width:108px;flex:none;text-align:right;font-weight:700;color:var(--vio)"></div></div>
+      ${falta > 0.004 ? `<button class="btn sm full" id="ds-resto" style="margin-top:8px">Pôr o que falta (${esc(brl(falta))}) em Guardar</button>` : ''}
+      ${sem.length ? `<details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:600">Outras categorias (${sem.length})</summary><div class="card" style="padding:0 14px;margin:6px 0 0">${sem.map(lin).join('')}</div></details>` : ''}
+      <button class="btn pri full" id="ds-ok" style="margin-top:12px">${e0 ? 'Salvar' : 'Pronto, distribuído'}</button>
+      <div class="tiny" style="margin:8px 2px 0">Vale para a família toda: os gastos dos dois saem dos mesmos envelopes.</div>`;
+    const topo = () => { const f = r2(entra - Object.values(dist).reduce((a, v) => a + (+v || 0), 0) - guardar), fl = corpo.querySelector('#ds-fl'), fv = corpo.querySelector('#ds-fv'); fl.textContent = f < -0.004 ? 'Passou do que entrou' : 'Falta distribuir'; fv.textContent = brl(Math.abs(f)); fv.style.color = f < -0.004 ? '#FF8A8A' : f > 0.004 ? '#FFC94D' : '#B6E37A'; };
+    corpo.querySelectorAll('[data-dsv]').forEach(i => i.oninput = () => { const v = Math.abs(P.money(i.value)) || 0; if (v > 0) dist[i.dataset.dsv] = r2(v); else delete dist[i.dataset.dsv]; topo(); });
+    corpo.querySelector('#ds-gu').oninput = e => { guardar = r2(Math.abs(P.money(e.target.value)) || 0); topo(); };
+    corpo.querySelectorAll('[data-dsm]').forEach(b => b.onclick = () => { dist = b.dataset.dsm === 'zera' ? {} : envSugestao(b.dataset.dsm, mk); desenha(); });
+    if (corpo.querySelector('#ds-resto')) corpo.querySelector('#ds-resto').onclick = () => { const f = r2(entra - Object.values(dist).reduce((x, v) => x + (+v || 0), 0) - guardar); if (f > 0) guardar = r2(guardar + f); desenha(); };
+    corpo.querySelector('#ds-ok').onclick = () => { S.env = S.env || {}; S.env[mk] = Object.assign(S.env[mk] || { mov: [] }, { dist, guardar, feito: Date.now(), upd: Date.now() }); HMOT = 'distribuiu o orçamento de ' + nm; save(false); s.remove(); V.tab = 'metas'; render(); toast('Envelopes prontos'); };
+  };
+  desenha();
+}
+function cobrirSheet(mk, alvo) {
+  const m = envMes(mk); if (!m) return; const a = m.L.find(x => x.cat === alvo), fontes = m.L.filter(x => x.cat !== alvo && x.resta > 0.5 && !x.fixo).sort((x, y) => y.resta - x.resta);
+  const falta = a ? Math.max(0, -a.resta) : 0; let de = fontes[0] && fontes[0].cat;
+  const s = sheet(`<div class="row between"><h2 style="margin:0">${a && a.resta < 0 ? 'Cobrir ' + esc(alvo) : 'Mover para ' + esc(alvo)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    ${a && a.resta < 0 ? `<p class="tiny" style="margin:4px 0 8px">${esc(alvo)} passou ${esc(brl(falta))}. Tirar de:</p>` : '<p class="tiny" style="margin:4px 0 8px">Tirar de:</p>'}
+    <div class="card" style="padding:0 14px;margin:0">${fontes.map((x, i) => `<label class="row" style="gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:center;cursor:pointer">${catIc('despesa', x.cat, 28)}<div class="mid small">${esc(x.cat)} <span class="tiny">resta ${esc(brl0(x.resta))}</span></div><input type="radio" name="cb-de" value="${esc(x.cat)}" ${i === 0 ? 'checked' : ''}></label>`).join('') || '<div class="tiny" style="padding:12px 0">Nenhum envelope com sobra.</div>'}</div>
+    <label class="l">Quanto (R$)</label><input class="f" id="cb-v" inputmode="decimal" value="${String((falta || 0).toFixed(2)).replace('.', ',')}">
+    <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="cb-ok">Mover</button></div>`);
+  s.querySelector('#cb-ok').onclick = () => { const r = s.querySelector('input[name="cb-de"]:checked'), v = r2(Math.abs(P.money(s.querySelector('#cb-v').value)) || 0); if (!r || !(v > 0)) { toast('Escolha de onde e quanto'); return; }
+    const e = S.env[mk]; (e.mov = e.mov || []).push({ de: r.value, para: alvo, v, em: Date.now() }); e.upd = Date.now(); HMOT = 'moveu ' + brl(v) + ' de ' + r.value + ' para ' + alvo; save(false); s.remove(); render(); toast('Movido'); };
+}
+function sobraMes(mk) { const m = envMes(mk); if (!m) return null; const cats = {}; for (const x of m.L) if (!x.fixo && x.resta > 0.5) cats[x.cat] = r2(x.resta); const tot = Object.values(cats).reduce((a, v) => a + v, 0); return { cats, tot }; }
+function viradaPendente() { const mk = mkey(today()), a = addMonth(mk, -1), e = envDe(a); if (!e || e.sobra) return null; const s = sobraMes(a); return s && s.tot > 0.5 ? Object.assign(s, { mk: a }) : null; }
+function cardEnvelopes(mk) {
+  const hoje = today(), m = envMes(mk), vr = mk === mkey(hoje) ? viradaPendente() : null;
+  const vira = vr ? `<div class="card" style="padding:12px 14px;border:1.5px solid var(--acc)"><b>Sobrou ${esc(brl(vr.tot))} em ${esc(MES[+vr.mk.slice(5) - 1].toLowerCase())}</b><div class="tiny" style="margin:2px 0 8px">${Object.entries(vr.cats).slice(0, 4).map(([c, v]) => esc(c) + ' ' + esc(brl0(v))).join(' · ')}${Object.keys(vr.cats).length > 4 ? '…' : ''}</div>
+    <div class="row wrap" style="gap:6px"><button class="btn sm pri" data-envvira="levar">Levar para ${esc(MES[+mk.slice(5) - 1].toLowerCase())}</button><button class="btn sm" data-envvira="guardar">Guardar</button><button class="btn sm" data-envvira="distribuir">Voltar para distribuir</button></div></div>` : '';
+  if (!m) { const T = totFam(mk); if (mk < mkey(hoje)) return '';
+    return vira + `<div class="card" style="padding:14px 16px"><div class="row" style="gap:12px">${icBox('mail-opened', '#3F8A14', 40)}<div class="mid"><b>Orçamento por envelope</b><div class="tiny">${T.ent > 0 ? 'Entrou ' + esc(brl(T.ent)) + ' em ' + esc(MES[+mk.slice(5) - 1].toLowerCase()) + '. ' : ''}Reparta o dinheiro do mês entre as categorias e acompanhe quanto ainda pode gastar em cada uma.</div></div></div><button class="btn pri full" data-envdist="${mk}" style="margin-top:10px">Distribuir ${esc(MES[+mk.slice(5) - 1].toLowerCase())}</button></div>`; }
+  const dm = new Date(+mk.slice(0, 4), +mk.slice(5), 0).getDate(), dl = mk === mkey(hoje) ? dm - +hoje.slice(8) + 1 : mk > mkey(hoje) ? dm : 0;
+  const pode = m.L.reduce((a, x) => a + Math.max(0, x.resta), 0), podeV = m.L.filter(x => !x.fixo).reduce((a, x) => a + Math.max(0, x.resta), 0), falta = r2(m.entra - m.dist);
+  const bar = x => { const p = Math.min(100, x.gasto / Math.max(1, x.col) * 100), cor = x.resta < -0.004 ? 'var(--red)' : p > 80 ? 'var(--amb)' : 'var(--acc)'; return `<div style="height:7px;border-radius:9px;background:var(--soft);margin-top:6px;overflow:hidden"><i style="display:block;height:100%;width:${p.toFixed(1)}%;background:${cor}"></i></div>`; };
+  return vira + `<div class="card" style="padding:12px 14px"><div class="row between"><div><div class="tiny">Ainda pode gastar</div><b style="font-size:20px">${esc(brl(pode))}</b></div>${dl ? `<div style="text-align:right"><div class="tiny">por dia (sem fixos) · ${dl} dias</div><b style="font-size:20px">${esc(brl(podeV / dl))}</b></div>` : ''}</div>
+      ${Math.abs(falta) > 0.5 ? `<div class="tiny" style="margin-top:6px;color:var(--${falta > 0 ? 'amb' : 'red'})">${falta > 0 ? 'Ainda tem ' + esc(brl(falta)) + ' sem envelope' : 'Os envelopes passam ' + esc(brl(-falta)) + ' do que entrou'} · <a href="#" data-envdist="${mk}" style="color:inherit;font-weight:700">ajustar</a></div>` : ''}</div>
+    <div class="card" style="padding:0 14px">${m.L.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer" data-envcob="${esc(x.cat)}"><div class="row" style="gap:10px;align-items:center">${catIc('despesa', x.cat, 30)}<div class="mid"><div class="t" style="font-weight:600">${esc(x.cat)}${x.fixo ? ' <span class="tag" style="font-size:10px">fixo</span>' : ''}</div><div class="tiny">${esc(brl0(x.gasto))} de ${esc(brl0(x.col))}</div></div><b class="small" style="white-space:nowrap;color:${x.resta < -0.004 ? 'var(--red)' : 'inherit'}">${x.resta < -0.004 ? 'passou ' + esc(brl0(-x.resta)) : 'resta ' + esc(brl0(x.resta))}</b></div>${bar(x)}${x.resta < -0.5 && !x.fixo ? `<button class="btn sm pri" data-envcob="${esc(x.cat)}" style="margin-top:8px">Cobrir de outro envelope</button>` : ''}</div>`).join('')}
+      ${m.fora.length ? `<div class="tiny" style="padding:10px 0">Fora dos envelopes: ${m.fora.map(x => esc(x.cat) + ' ' + esc(brl0(x.gasto))).join(' · ')}</div>` : ''}
+      ${m.e.guardar ? `<div class="row" style="gap:10px;padding:10px 0;align-items:center">${icBox('pig-money', '#6D5FD9', 30)}<div class="mid small">Guardar</div><b class="small" style="color:var(--vio)">${esc(brl0(m.e.guardar))}</b></div>` : ''}</div>
+    <button class="btn sm full" data-envdist="${mk}">${ti('pencil', 14)} Mudar a distribuição</button>`;
+}
+document.addEventListener('click', e => {
+  const d = e.target.closest('[data-envdist]'); if (d) { e.preventDefault(); e.stopPropagation(); const bg = d.closest('.sheetbg'); if (bg) bg.remove(); distribuirSheet(d.dataset.envdist); return; }
+  const c = e.target.closest('[data-envcob]'); if (c && V.tab === 'metas') { e.stopPropagation(); cobrirSheet(V.mes, c.dataset.envcob); return; }
+  const v = e.target.closest('[data-envvira]'); if (v) { e.stopPropagation(); const vr = viradaPendente(); if (!vr) return; const modo = v.dataset.envvira; S.env[vr.mk].sobra = { modo, cats: vr.cats, em: Date.now() }; S.env[vr.mk].upd = Date.now(); HMOT = 'decidiu a sobra de ' + MES[+vr.mk.slice(5) - 1].toLowerCase(); save(false); render(); toast(modo === 'levar' ? 'A sobra foi para os envelopes deste mês' : modo === 'guardar' ? 'Marcado para guardar. Use o Guardar do + para registrar no cofrinho.' : 'A sobra volta para distribuir'); }
+}, true);
 // ================= v61: resumo do mês e patrimônio =================
 function resumoMes(mk) {
   const T = totaisMes(mk), ant = []; for (let i = 1; i <= 6 && ant.length < 3; i++) { const t = totaisMes(addMonth(mk, -i)); if (t.desp > 0) ant.push(t); }
@@ -2888,12 +2986,14 @@ function avisosInicio(mk, T) {
   for (const x of avisosVenc(mk)) A.push(x);
   if (mk === mkey(today())) { const X = extratosAtrasados(); if (X.length) A.push(['blu', 'file-upload', X.length === 1 ? `${X[0].c.nome} (${pnome(X[0].c.dono)}) sem extrato há ${P.diffDias(today(), X[0].u)} dias` : `${X.length} contas sem extrato há mais de 15 dias`, 'Ver', 'data-atrasados']); }
   if (mk === mkey(today())) { const sg = sugestoesReemb(), vz = reembAberto().filter(t => t.reemb.ate && t.reemb.ate < today()); if (sg.length) A.push(['grn', 'link', sg.length === 1 ? `Entrou ${brl(sg[0][1].valor)}: é o reembolso de “${sg[0][0].nome || sg[0][0].desc}”?` : `${sg.length} Pix parecem reembolsos`, 'Ver', 'data-tab="contas"']); else if (vz.length) A.push(['amb', 'arrow-back-up', vz.length === 1 ? `${vz[0].reemb.quem || 'Alguém'} ainda não devolveu ${brl(vz[0].reemb.valor)}` : `${vz.length} reembolsos passaram do prazo`, 'Ver', 'data-tab="contas"']); }
+  if (mk === mkey(today()) && envAtivo()) { const vr = viradaPendente(); if (vr) A.push(['grn', 'mail-opened', `Sobrou ${brl(vr.tot)} nos envelopes de ${MES[+vr.mk.slice(5) - 1].toLowerCase()}`, 'Decidir', 'data-tab="metas"']); else if (!envDe(mk) && totFam(mk).ent > 0) A.push(['grn', 'mail-opened', `Entrou ${brl(totFam(mk).ent)}: distribua nos envelopes`, 'Distribuir', `data-envdist="${mk}"`]); }
   if (mk === mkey(today())) { const sc = semConferir(); if (sc.length) A.push(['amb', 'scale', sc.length === 1 ? `Saldo do ${sc[0].nome} (${pnome(sc[0].dono)}) sem conferir ${diasSemConf(sc[0]) >= 999 ? 'ainda' : 'há ' + diasSemConf(sc[0]) + ' dias'}` : `${sc.length} saldos sem conferir há mais de 7 dias`, 'Conferir', 'data-conferir']);
     const sd = saudeItens().A.filter(x => x.inicio); if (sd.length) A.push(['blu', 'heartbeat', sd.length === 1 ? sd[0].t : `${sd.length} itens para olhar na Saúde dos dados`, 'Ver', 'data-saude']); }
   for (const c of S.contratos || []) { const q = c.pagas < c.total && quitacaoSugerida(c); if (q) A.push(['amb', 'help-circle', `O pagamento de ${brl(-q.t.valor)} em ${dshort(q.t.data)} quitou ${c.nome}?`, 'Ver', `data-quitar="${c.id}" data-qtx="${esc(q.t.id)}"`]); }
   const r = itensRevisar(mk); if (r.total) A.push(['blu', 'help-circle', `${r.total} ${r.total > 1 ? 'itens' : 'item'} para revisar${r.susp ? ` (${r.susp} parece${r.susp > 1 ? 'm' : ''} transferência)` : ''}`, 'Revisar', 'data-revisar']);
   { const Ac = [], Pe = []; // limites: um aviso só (o detalhe fica em Planejamento › Metas)
-    for (const [k, o] of Object.entries(S.orc || {})) { if (!(o > 0)) continue; const v = T.porCat[k] || 0, rt = ritmoMes(mk, v);
+    const EM = envMes(mk), LIMS = EM ? EM.L.filter(x => !x.fixo).map(x => [x.cat, x.col]) : Object.entries(S.orc || {});
+    for (const [k, o] of LIMS) { if (!(o > 0)) continue; const v = (EM ? EM.T : T).porCat[k] || 0, rt = ritmoMes(mk, v);
       if (v > o) Ac.push([k, v, o]); else if (v >= o * 0.8 || (rt && rt.dia >= 5 && rt.proj > o * 1.05)) Pe.push([k, v, o]); }
     const pl = (n, a, b) => n + ' ' + (n > 1 ? a : b);
     if (Ac.length) A.push(['red', 'target', (Ac.length === 1 ? `${Ac[0][0]} passou do limite: ${brl0(Ac[0][1])} de ${brl0(Ac[0][2])}` : `${pl(Ac.length, 'categorias passaram', 'categoria passou')} do limite`) + (Pe.length ? ` · ${pl(Pe.length, 'perto', 'perto')} do limite` : ''), 'Ver', 'data-tab="metas"']);
@@ -3325,15 +3425,17 @@ function rAgenda() {
 document.addEventListener('click', e => { const d = e.target.closest('[data-agdia]'); if (!d || V.tab !== 'contas') return; V.diaAg = d.dataset.agdia && V.diaAg !== d.dataset.agdia ? d.dataset.agdia : null; const y = window.scrollY; render(); window.scrollTo(0, y); });
 function rMetas() {
   const M = S.metas || [], T = totaisMes(V.mes), lim = Object.entries(S.orc || {}).filter(([, o]) => o > 0);
+  const ENV = cardEnvelopes(V.mes), temEnv = !!envMes(V.mes);
   $('#app').innerHTML = `${navMes(false)}
-  <div class="row between" style="margin:4px 2px 8px"><b>Guardar dinheiro</b><button class="btn sm pri" data-nmeta="guardar">${ti('plus', 15)} Nova meta</button></div>
+  ${ENV ? `<div class="row between" style="margin:4px 2px 8px"><b>Envelopes${temEnv ? ' · ' + esc(MES[+V.mes.slice(5) - 1].toLowerCase()) : ''}</b></div>${ENV}` : ''}
+  <div class="row between" style="margin:${ENV ? 16 : 4}px 2px 8px"><b>Guardar dinheiro</b><button class="btn sm pri" data-nmeta="guardar">${ti('plus', 15)} Nova meta</button></div>
   ${M.length ? M.map(m => { const g = progressoMeta(m); return `<div class="card" data-emeta="${m.id}" style="cursor:pointer"><div class="row" style="gap:11px">${icBox(m.ic || 'shield-check', '#6D5FD9', 38)}<div style="flex:1;min-width:0"><div class="row between"><b>${esc(m.nome)}</b><span class="tiny">${Math.round(g.pct)}%</span></div><div class="tiny">${esc(brl(g.tem))} de ${esc(brl(m.alvo))}${m.prazo ? ' · até ' + MESC[+m.prazo.slice(5) - 1] + '/' + m.prazo.slice(0, 4) : ''}${m.cofre && conta(m.cofre) ? ' · ' + esc(conta(m.cofre).nome) : ''}</div></div></div>
       <div class="prog"><i style="width:${Math.min(100, g.pct)}%;background:var(--vio)"></i></div><div class="tiny">${g.tem >= m.alvo ? 'Meta alcançada!' : g.porMes ? 'Guarde ' + esc(brl(g.porMes)) + ' por mês para chegar lá' : 'Use o Guardar do + para alimentar a meta'}</div>${metaRitmo(m, g)}</div>`; }).join('')
     : `<div class="card empty small">${ti('target', 30)}<br>Crie uma meta para guardar dinheiro, como uma reserva de emergência.<br>O app mostra quanto falta e quanto guardar por mês.</div>`}
-  <div class="row between" style="margin:16px 2px 8px"><b>Limite de gasto por mês</b><button class="btn sm" data-nmeta="limite">${ti('plus', 15)} Novo limite</button></div>
+  ${temEnv ? '' : `<div class="row between" style="margin:16px 2px 8px"><b>Limite de gasto por mês</b><button class="btn sm" data-nmeta="limite">${ti('plus', 15)} Novo limite</button></div>
   ${lim.length ? `<div class="card">${lim.map(([k, o]) => { const v = T.porCat[k] || 0, p = v / o * 100; return `<div class="linha" data-elim="${esc(k)}" style="cursor:pointer">${catIc('despesa', k, 34)}<div class="mid"><div class="row between"><span class="t">${esc(k)} até ${esc(brl0(o))}</span>${v > o ? '<span class="selo up">passou</span>' : `<span class="tiny">${Math.round(p)}%</span>`}</div><div class="tiny">Gasto ${esc(brl(v))} em ${esc(MES[+V.mes.slice(5) - 1].toLowerCase())}${(() => { const rt = ritmoMes(V.mes, v); return rt && v <= o ? ` · faltam ${rt.faltam} dias${rt.dia >= 5 && rt.proj > o ? ` · <span style="color:var(--amb)">no ritmo atual fecha em ${esc(brl0(rt.proj))}</span>` : ''}` : ''; })()}</div>
       <div class="prog"><i style="width:${Math.min(100, p)}%;background:${v > o ? 'var(--red)' : p > 80 ? 'var(--amb)' : 'var(--acc)'}"></i></div></div></div>`; }).join('')}</div>`
-    : `<div class="card empty small">Defina um teto para uma categoria (ex.: Mercado até R$ 2.500). A barra enche no mês e avisa no Início quando passar.</div>`}`;
+    : `<div class="card empty small">Defina um teto para uma categoria (ex.: Mercado até R$ 2.500). A barra enche no mês e avisa no Início quando passar.</div>`}`}`;
 }
 function editarMeta(m) {
   const novo = !m, b = m || { id: 'mt:' + uid(), nome: '', alvo: 0, prazo: '', cofre: '' };
@@ -6441,7 +6543,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 61;
+const VERSAO = 62;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
