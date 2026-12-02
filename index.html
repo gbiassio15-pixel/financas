@@ -969,7 +969,7 @@ function migra() {
   if (S.mig < 21) migra21();
   if (S.mig < 22) migra22();
   if (S.mig < 23) migra23();
-  { const agora = Date.now(); let k = 0; for (const t of S.tx) if (!t.del && contaMorta(t.conta)) { t.del = true; t.upd = agora; k++; } if (k) { console.log('lançamentos de conta apagada:', k); salvaLocal(); } }
+  { const agora = Date.now(); let k = 0; for (const t of S.tx) if (!t.del && contaMorta(t.conta)) { t.del = true; t.upd = agora; k++; } if (k) { console.log('lançamentos de conta apagada:', k); salvaLocal(); } try { if (baixaContratos()) salvaLocal(); } catch (e) { console.warn(e); } }
   if (S.mig < 24) { const j = (S.cats.despesa || []).find(c => c.nome === 'Juros e tarifas'); if (j && !j.subs.includes('Juros de parcelamento')) j.subs.splice(3, 0, 'Juros de parcelamento'); S.mig = 24; salvaLocal(); }
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
 }
@@ -3388,7 +3388,7 @@ async function exportarAno(ano) {
 function rLanc() {
   const contas = S.contas.filter(c => V.quem === 'all' || c.dono === V.quem);
   const rv = itensRevisar(V.mes);
-  const filtros = [/^g:/.test(V.fConta) ? ['conta', GRUPOS[V.fConta.slice(2)].nome] : V.fConta && conta(V.fConta) ? ['conta', conta(V.fConta).nome + ' ' + pnome(conta(V.fConta).dono)] : null, V.fCat ? ['cat', (V.fCat === '(sem)' ? 'Sem categoria' : V.fCat) + (V.fSub ? ' › ' + (V.fSub === '(sem)' ? 'sem subcategoria' : V.fSub) : '')] : null, V.fRec ? ['rec', V.fRec === '(sem)' ? 'Receita sem categoria' : V.fRec] : null].filter(Boolean);
+  const filtros = [/^mc:/.test(V.fConta) ? ['conta', 'Mercado Crédito ' + pnome(V.fConta.slice(3))] : /^g:/.test(V.fConta) ? ['conta', GRUPOS[V.fConta.slice(2)].nome] : V.fConta && conta(V.fConta) ? ['conta', conta(V.fConta).nome + ' ' + pnome(conta(V.fConta).dono)] : null, V.fCat ? ['cat', (V.fCat === '(sem)' ? 'Sem categoria' : V.fCat) + (V.fSub ? ' › ' + (V.fSub === '(sem)' ? 'sem subcategoria' : V.fSub) : '')] : null, V.fRec ? ['rec', V.fRec === '(sem)' ? 'Receita sem categoria' : V.fRec] : null].filter(Boolean);
   $('#app').innerHTML = marcaTopo() + `<div class="topo"><div class="ola">Lançamentos</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
   ${V.buscaAb || V.busca ? `<div style="position:relative;margin-bottom:10px"><input class="f" id="busca" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar em todos os meses" value="${esc(V.busca)}" style="padding-left:36px;border-radius:99px"><span style="position:absolute;left:12px;top:11px;color:var(--tx3)">${ti('search', 17)}</span></div>` : ''}
   ${navMes()}
@@ -3405,7 +3405,7 @@ function filtrosSheet() {
   const s = sheet(`<div class="row between"><h2 style="margin:0">Filtros</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     <label class="l">De quem</label><div class="seg">${quemOpts().map(([k, n]) => `<button class="${V.quem === k ? 'on' : ''}" data-fq="${k}">${esc(n)}</button>`).join('')}</div>
     <label class="l">Conta</label><div class="seg st" style="margin-bottom:8px">${[['', 'Todas'], ['g:conta', 'Contas'], ['g:cartao', 'Cartões'], ['g:credito', 'Crédito em app']].map(([k, n]) => `<button class="${(V.fConta || '') === k ? 'on' : ''}" data-fcon="${k}">${n}</button>`).join('')}</div>
-    ${['conta', 'cartao', 'credito'].map(g => { const X = ordemContas(contas.filter(c => grupoDe(c) === g)); return X.length ? `<div class="tiny" style="font-weight:600;margin:8px 2px 4px">${GRUPOS[g].nome}</div><div class="menu">${X.map(c => `<div class="linha" data-fcon="${c.id}" style="cursor:pointer"><span class="icl">${logoMini(c, 28)}</span><span class="mid small" style="font-weight:500">${esc(c.nome)} · ${esc(pnome(c.dono))}</span>${(V.fConta || '') === c.id ? ti('check', 18, 'style="color:var(--acc2)"') : ''}</div>`).join('')}</div>` : ''; }).join('')}
+    ${['conta', 'cartao', 'credito'].map(g => { const X = ordemContas(contas.filter(c => grupoDe(c) === g)); return X.length ? `<div class="tiny" style="font-weight:600;margin:8px 2px 4px">${GRUPOS[g].nome}</div><div class="menu">${X.map(c => `<div class="linha" data-fcon="${c.id}" style="cursor:pointer"><span class="icl">${logoMini(c, 28)}</span><span class="mid small" style="font-weight:500">${esc(c.nome)} · ${esc(pnome(c.dono))}</span>${(V.fConta || '') === c.id ? ti('check', 18, 'style="color:var(--acc2)"') : ''}</div>`).join('')}${g === 'credito' ? donosMCtodos().filter(d => V.quem === 'all' || d === V.quem).map(d => `<div class="linha" data-fcon="mc:${d}" style="cursor:pointer"><span class="icl">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, 28)}</span><span class="mid small" style="font-weight:500">Mercado Crédito · ${esc(pnome(d))}</span>${(V.fConta || '') === 'mc:' + d ? ti('check', 18, 'style="color:var(--acc2)"') : ''}</div>`).join('') : ''}</div>` : g === 'credito' && donosMCtodos().length ? `<div class="tiny" style="font-weight:600;margin:8px 2px 4px">${GRUPOS[g].nome}</div><div class="menu">${donosMCtodos().map(d => `<div class="linha" data-fcon="mc:${d}" style="cursor:pointer"><span class="icl">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, 28)}</span><span class="mid small" style="font-weight:500">Mercado Crédito · ${esc(pnome(d))}</span></div>`).join('')}</div>` : ''; }).join('')}
     <label class="l">Categoria</label><div class="row" style="gap:8px"><select class="f" id="fl-cat"><option value=""></option>${V.fCat ? `<option value="despesa|${esc(V.fCat === '(sem)' ? '' : V.fCat)}|${esc(V.fSub && V.fSub !== '(sem)' ? V.fSub : '')}" selected></option>` : V.fRec ? `<option value="receita|${esc(V.fRec === '(sem)' ? '' : V.fRec)}|" selected></option>` : ''}</select>${V.fCat || V.fRec ? `<button class="btn sm" id="fl-cat0">Todas</button>` : ''}</div>`);
   s.querySelectorAll('[data-fq]').forEach(x => x.onclick = () => { V.quem = x.dataset.fq; s.remove(); render(); filtrosSheet(); });
   s.querySelectorAll('[data-fcon]').forEach(x => x.onclick = () => { V.fConta = x.dataset.fcon; s.remove(); render(); });
@@ -3441,7 +3441,7 @@ function pintaLista() {
   const todosMeses = !!q; // com busca, procura em todos os meses
   const comp = V.fCat || V.fRec || V.fSt; // filtros do Resumo: o mês é o da fatura, como nos totais
   let L = live().filter(t => (todosMeses || (comp ? mesDe(t) : mkey(t.data)) === V.mes) && filtraQuem(t));
-  if (V.fConta) L = /^g:/.test(V.fConta) ? L.filter(t => grupoDe(conta(t.conta)) === V.fConta.slice(2)) : L.filter(t => t.conta === V.fConta);
+  if (V.fConta) L = /^mc:/.test(V.fConta) ? L.filter(t => { const Q = pagosMC().get(t.id); return Q && Q.some(q => q.c.dono === V.fConta.slice(3)); }) : /^g:/.test(V.fConta) ? L.filter(t => grupoDe(conta(t.conta)) === V.fConta.slice(2)) : L.filter(t => t.conta === V.fConta);
   if (V.fCat) L = L.filter(t => { const g = gasto(t); return g && partesGasto(t, g).some(p => (V.fCat === '(sem)' ? !p.cat : p.cat === V.fCat) && (!V.fSub || (V.fSub === '(sem)' ? !p.sub : p.sub === V.fSub))); });
   if (V.fRec) L = L.filter(t => ehReceita(t) && (t.cat || '') === (V.fRec === '(sem)' ? '' : V.fRec));
   const abertoCart = t => ehCart(conta(t.conta)) && !t.pagoEm && (t.aberto || (t.venc && t.venc >= today()));
@@ -3485,12 +3485,17 @@ function pintaLista() {
   const sc = V.fConta && !/^g:/.test(V.fConta) && conta(V.fConta) && ['conta', 'beneficio', 'invest'].includes(conta(V.fConta).tipo) ? conta(V.fConta) : null;
   const porDia = new Map(); for (const t of L) { if (!porDia.has(t.data)) porDia.set(t.data, []); porDia.get(t.data).push(t); }
   const PV = new Map(); for (const x of prevs) { if (!PV.has(x.venc)) PV.set(x.venc, []); PV.get(x.venc).push(x); }
+  // Mercado Crédito: parcelas que ainda vão vencer neste mês aparecem como "a pagar" (cada compra com o seu nome)
+  const MCV = new Map();
+  if (!todosMeses && !q && !V.fCat && !V.fRec && !V.fSt && !V.revisar && V.mes >= mkey(today()) && (!V.fConta || /^mc:/.test(V.fConta)))
+    for (const c of (S.contratos || []).filter(c => ehMC(c) && (V.quem === 'all' || c.dono === V.quem) && (!/^mc:/.test(V.fConta || '') || c.dono === V.fConta.slice(3))))
+      for (const x of c.parcelas || []) if (!x.pago && x.venc && mkey(x.venc) === V.mes) { if (!MCV.has(x.venc)) MCV.set(x.venc, []); MCV.get(x.venc).push({ c, x }); }
   const linhaPrev = x => `<div class="linha prev">${x.fixa.ic ? icBox(x.fixa.ic, x.fixa.cor || catInfo(x.fixa.tipo, x.fixa.cat).cor, 34) : catIc(x.fixa.tipo, x.fixa.cat, 34, x.fixa.sub)}<div class="mid" data-efixa="${x.fixa.id}" style="cursor:pointer"><div class="t">${esc(x.nome)}</div><div class="s"${x.venc < hoje ? ' style="color:var(--red);font-weight:600"' : ''}>previsto${x.cartao ? ' · na fatura do ' + esc(x.cartao.nome) : ''}${x.venc < hoje ? ' · venceu' : ''}</div></div><div class="v" style="color:var(--${x.tipo === 'receber' ? 'grn' : 'tx2'})">${x.tipo === 'receber' ? '+ ' : ''}${x.aprox ? '≈ ' : ''}${esc(brl(x.valor))}</div><button class="bolinha" data-pagar="${esc(x.k)}" data-mes="${V.mes}" aria-label="Marcar como ${x.tipo === 'receber' ? 'recebido' : 'pago'}">${ti('circle', 22)}</button></div>`;
-  const dias = [...new Set([...porDia.keys(), ...PV.keys()])].sort((a, b) => b.localeCompare(a));
+  const dias = [...new Set([...porDia.keys(), ...PV.keys(), ...MCV.keys()])].sort((a, b) => b.localeCompare(a));
   for (const dia of dias) {
-    const G = porDia.get(dia) || [], X = PV.get(dia) || [];
+    const G = porDia.get(dia) || [], X = PV.get(dia) || [], Y = MCV.get(dia) || [];
     const td = G.reduce((a, t) => a + ((t.tipo === 'receita' && !interno(t)) || (t.tipo === 'entdivida' && t.valor > 0) ? t.valor : gasto(t) ? valorGasto(t) : 0), 0);
-    html += `<div class="dia"><span>${dia === hoje ? 'Hoje · ' : dia === ontem ? 'Ontem · ' : ''}${dlabel(dia)}${dia.slice(0, 4) !== anoAtual ? ' ' + dia.slice(0, 4) : ''}</span><span>${sc ? (() => { const v = saldoEm(sc, dia); return v == null ? '' : `<span style="font-weight:500;opacity:.75">saldo</span> ${v < -0.004 ? '<span style="color:var(--red)">− ' + esc(brl(-v)) + '</span>' : esc(brl(v))}`; })() : Math.abs(td) > 0.004 ? (td < 0 ? '− ' : '+ ') + esc(brl(Math.abs(td))) + ' <span style="font-weight:500;opacity:.75">no dia</span>' : ''}</span></div><div class="grupo">${X.map(linhaPrev).join('')}${G.map(t => itemTx(t, susp.get(t.id))).join('')}</div>`;
+    html += `<div class="dia"><span>${dia === hoje ? 'Hoje · ' : dia === ontem ? 'Ontem · ' : ''}${dlabel(dia)}${dia.slice(0, 4) !== anoAtual ? ' ' + dia.slice(0, 4) : ''}</span><span>${sc ? (() => { const v = saldoEm(sc, dia); return v == null ? '' : `<span style="font-weight:500;opacity:.75">saldo</span> ${v < -0.004 ? '<span style="color:var(--red)">− ' + esc(brl(-v)) + '</span>' : esc(brl(v))}`; })() : Math.abs(td) > 0.004 ? (td < 0 ? '− ' : '+ ') + esc(brl(Math.abs(td))) + ' <span style="font-weight:500;opacity:.75">no dia</span>' : ''}</span></div><div class="grupo">${X.map(linhaPrev).join('')}${Y.map(({ c, x }) => linhaParcMC(c, x)).join('')}${G.map(t => { const Q = pagosMC().get(t.id); return Q && Q.length && Q.every(q => ehMC(q.c)) ? itemPagMC(t, Q) : itemTx(t, susp.get(t.id)); }).join('')}</div>`;
   }
   $('#lista-lanc').innerHTML = html;
   pintaSel();
@@ -3549,6 +3554,23 @@ function pintaRevisar() {
   else h = `<button class="btn pri full" data-revisar style="margin:4px 0 6px">${ti('player-skip-forward', 16)} Revisar um por um</button>` + h;
   $('#lista-lanc').innerHTML = h;
 }
+// Mercado Crédito em Lançamentos: cada parcela aparece com o nome da compra (igual aos itens da fatura da Shopee);
+// o débito do Mercado Pago aparece como "Pagamento Mercado Crédito" logo acima delas. Os totais não mudam (já vinham divididos).
+function linhaParcMC(c, x, pago) {
+  const cc = catContr(c), J = (jurosParcelas(c) || {})[x.n] || 0, I = (iofParcelas(c) || {})[x.n] || 0, jt = r2(J + I), pr = r2(x.valor - jt), N = (c.parcelas || []).length || c.total;
+  const mini = `<span class="mini">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, 17).replace(/width:\s*\d+px;height:\s*\d+px/, 'width:100%;height:100%')}</span>`;
+  const chip = (t, cor) => `<span style="display:inline-block;padding:1px 7px;border-radius:99px;font-size:10.5px;font-weight:600;background:${cor}1f;color:${cor};margin:3px 4px 0 0">${esc(t)}</span>`;
+  const ehProd = c.modo === 'produto' && cc.cat && cc.cat !== 'Empréstimos';
+  const chips = pago && jt > 0.004 ? `<div>${ehProd ? chip(cc.cat + ' ' + brl(pr), catInfo('despesa', cc.cat).cor) : ''}${chip('Juros e IOF ' + brl(jt), catInfo('despesa', 'Juros e tarifas').cor)}</div>` : '';
+  return `<div class="linha ${pago ? '' : 'prev'}" data-mcdet="${c.id}" style="cursor:pointer${pago ? ';padding-left:14px' : ''}"><span class="icl">${catIc('despesa', cc.cat || 'Empréstimos', 34, cc.sub)}${mini}</span><div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc((cc.cat || 'Empréstimos') + (cc.sub ? ' › ' + cc.sub : ''))} · Mercado Crédito · parcela ${x.n}/${N}${pago ? '' : ' · <span style="color:var(--amb);font-weight:600">a pagar</span>'}</div>${chips}</div><div class="v" style="color:var(--red)">− ${esc(brl(x.valor))}</div></div>`;
+}
+function itemPagMC(t, Q) {
+  const c = conta(t.conta) || {}, mini = `<span class="mini">${logoMini(c, 17).replace('class="lgc"', 'class="lgc" style="width:100%;height:100%;border:0"')}</span>`;
+  const ms = [...new Set(Q.map(q => MESC[+q.x.venc.slice(5, 7) - 1]))].join(', ');
+  return `<div class="linha" data-tx="${t.id}" style="cursor:pointer"><span class="icl">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, 36)}${mini}</span><div class="mid"><div class="t">Pagamento Mercado Crédito</div><div class="s">${esc(c.nome || '')} · ${esc(pnome(c.dono))} · paga ${Q.length} parcela${Q.length > 1 ? 's' : ''} de ${esc(ms)} · <span class="tag" style="font-size:10px;padding:0 6px">não conta de novo</span></div></div><div class="v" style="color:var(--tx3)">− ${esc(brl(-t.valor))}</div></div>`
+    + Q.map(q => linhaParcMC(q.c, q.x, true)).join('');
+}
+document.addEventListener('click', e => { const m = e.target.closest('[data-mcdet]'); if (m && V.tab === 'lanc') { const c = (S.contratos || []).find(k => k.id === m.dataset.mcdet); if (c) detalheContrato(c); } });
 function itemTx(t, susp) {
   const c = conta(t.conta) || {};
   const titulo = t.nome || t.desc;
@@ -4277,6 +4299,11 @@ function montaPrevia(res, contaId, nomeArq) {
     if (!ids.has(id) && r.venc && naLoja.length) { const ig = naLoja.find(t => !usados.has(t.id) && t.venc === r.venc && Math.abs(t.valor - r.valor) < 0.011); if (ig) { usados.add(ig.id); ids.add(id); r._igual = ig.id; } }
     const cl = P.classify(r, c, S.regras, S.pessoas);
     const cln = P.clean(r.desc); { const ap = apelidoDe(r.desc); if (ap) cln.nome = ap; }
+    // parcela 2/3, 3/3…: usa o nome e a categoria da parcela anterior da mesma compra (o print às vezes corta letras: "ueca" em vez de "Cueca")
+    { const pm = /^(\d+)\/(\d+)$/.exec(cln.parc || ''), v0 = r.venc || r.data;
+      if (pm && +pm[1] > 1 && c && (c.tipo === 'loja' || c.tipo === 'cartao')) {
+        const ant = live().filter(t => t.conta === contaId && t.parc && Math.abs(t.valor - r.valor) < 0.025).map(t => ({ t, m: /^(\d+)\/(\d+)$/.exec(t.parc) })).filter(x => x.m && x.m[2] === pm[2] && +x.m[1] < +pm[1] && mkey(x.t.venc || x.t.data) === mkey(addMeses(v0, -(+pm[1] - +x.m[1])))).sort((a, b) => +b.m[1] - +a.m[1])[0];
+        if (ant) { cln.nome = ant.t.nome || cln.nome; if (ant.t.cat && (!cl.cat || cl.auto !== 'manual')) { cl.tipo = ant.t.tipo; cl.cat = ant.t.cat; cl.sub = ant.t.sub; } } } }
     const ex = !ids.has(id) && excl.has(id);
     const ileg = !P.dataOk(r.data) || !!r.semValor;
     return { r, id, dup: ids.has(id), excluido: ex, ilegivel: ileg, sel: !ids.has(id) && !ex && !ileg, tipo: cl.tipo, cat: cl.cat, sub: cl.sub, auto: cl.auto, espelho: cl.espelho, nome: cln.nome, meio: cln.meio, parc: cln.parc };
@@ -4804,6 +4831,10 @@ function vinculaVistaMC(agora) {
 // liga pagamentos do extrato às parcelas (valor parecido, perto do vencimento, na conta do mesmo banco)
 function baixaContratos() {
   let n = 0; const agora = Date.now();
+  // parcela paga por um lançamento que foi apagado (extrato importado duas vezes, conta excluída): liga no mesmo pagamento que ficou
+  { const vivo = new Map(live().map(t => [t.id, t])), suf = id => String(id || '').replace(/^[^|]*\|/, '');
+    const porSuf = new Map(); for (const t of vivo.values()) if (t.valor < 0 && /\|/.test(t.id)) porSuf.set(suf(t.id), t);
+    for (const c of S.contratos || []) for (const x of c.parcelas || []) if (x.pago && x.pagoTx && !vivo.has(x.pagoTx)) { const t = porSuf.get(suf(x.pagoTx)); if (t) { x.pagoTx = t.id; c.upd = agora; n++; } } }
   n += vinculaVistaMC(agora);
   n += vinculaParcelasPagas(agora);
   n += baixaVariasDividas(agora);
@@ -5358,6 +5389,7 @@ function mcDados(dono) {
   const pv = L.map(c => (c.parcelas || []).find(x => !x.pago)).filter(Boolean).map(x => x.venc).sort()[0] || null;
   return { L, R, usado, jurAb, lim: lm.lim || 0, extra: lm.extra || 0, dia, em: lm.em, prox: pv };
 }
+const donosMCtodos = () => [...new Set((S.contratos || []).filter(c => ehMC(c)).map(c => c.dono))];
 const donosMCabertos = () => [...new Set(S.contratos.filter(c => ehMC(c) && restoContrato(c) > 0.009).map(c => c.dono))].filter(d => V.quem === 'all' || d === V.quem);
 function limiteMC(dono) {
   const a = (S.mcLimite || {})[dono] || {}, v = x => x ? String(x.toFixed(2)).replace('.', ',') : '';
@@ -5794,7 +5826,7 @@ function listaCredito(L) {
       <div class="row" style="gap:8px;margin-top:10px">${quad('Vencimento', D.dia ? 'todo dia ' + D.dia : '—')}${quad('Melhor dia de compra', melhor ? 'dia ' + melhor : '—')}</div>
       ${D.usado > 0.009 ? split(D.usado, D.jurAb, '#3FA34D') : ''}
       ${proxL(rows)}
-      <div class="row" style="gap:8px;margin-top:12px"><button class="btn sm" data-mcver="${d}" style="flex:1">${ti('list', 15)} ${D.L.length} ${D.L.length > 1 ? 'compras' : 'compra'}</button><button class="btn sm" data-mclim="${d}" style="flex:1">${ti('refresh', 15)} Atualizar limite</button></div></div>`; };
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn sm" data-credver="mc:${d}" style="flex:1">${ti('list', 15)} ${D.L.length} ${D.L.length > 1 ? 'compras' : 'compra'}</button><button class="btn sm" data-mclim="${d}" style="flex:1">${ti('refresh', 15)} Atualizar limite</button></div></div>`; };
   return blocos.map(([d, X, m]) => `<div class="dayh">${esc(d === 'casa' ? 'Casa' : pnome(d))}</div>` + (m ? [`<div class="card" style="padding:4px 14px"><div class="list">${linhaMC(d)}</div>${V.credAb === 'mc:' + d ? painelMC(d) : ''}</div>`] : []).concat(X.map(c => `<div class="card" style="padding:4px 14px"><div class="list">${itemConta(c).replace('data-cartaod="', 'data-credab="')}</div>${V.credAb === c.id ? painel(c) : ''}</div>`)).join('')).join('');
 }
 const corLogo = c => ({ shopee: '#E8520A', bonuscred: '#003365', riachuelo: '#333', 'mercado-pago': '#00B1EA' })[c.logo || (bancoDe(c) || [])[4]] || 'var(--acc)';
@@ -5958,7 +5990,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 57;
+const VERSAO = 58;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
@@ -6396,6 +6428,7 @@ $('#bkIn').onchange = async e => {
       S.fixas = S.fixas || []; for (const f of B.fixas) { if (!vivo('fixas', f)) continue; const a = S.fixas.find(x => x.id === f.id); if (!a) S.fixas.push(f); else if ((f.upd || 0) > (a.upd || 0)) Object.assign(a, f); }
       S.metas = S.metas || []; for (const m of B.metas || []) { if (!vivo('metas', m)) continue; const a = S.metas.find(x => x.id === m.id); if (!a) S.metas.push(m); else if ((m.upd || 0) > (a.upd || 0)) Object.assign(a, m); }
       S.contratos = S.contratos.filter(x => vivo('contratos', x)); S.fixas = S.fixas.filter(x => vivo('fixas', x));
+      try { baixaContratos(); } catch (e) { console.warn(e); }
       if (!(S.meiChaves || []).length && B.mei.length) { S.meiChaves = B.mei; P.meiChaves = B.mei; }
       { S.leitores = S.leitores || {}; for (const k in B.leitores || {}) { const r = B.leitores[k]; if (r && (r.upd || 0) > ((S.leitores[k] || {}).upd || 0)) S.leitores[k] = r; } P.leitores = S.leitores; }
       for (const r of B.regras) { const a = S.regras.find(x => x.user && P.norm(x.k) === P.norm(r.k)); if (!a) S.regras.push(r); else if ((r.upd || 0) > (a.upd || 0)) Object.assign(a, r); }
