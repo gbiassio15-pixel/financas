@@ -972,6 +972,7 @@ function migra() {
   { const agora = Date.now(); let k = 0; for (const t of S.tx) if (!t.del && contaMorta(t.conta)) { t.del = true; t.upd = agora; k++; } if (k) { console.log('lançamentos de conta apagada:', k); salvaLocal(); } try { if (baixaContratos()) salvaLocal(); } catch (e) { console.warn(e); } }
   if (S.mig < 24) { const j = (S.cats.despesa || []).find(c => c.nome === 'Juros e tarifas'); if (j && !j.subs.includes('Juros de parcelamento')) j.subs.splice(3, 0, 'Juros de parcelamento'); S.mig = 24; salvaLocal(); }
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
+  try { if (!SNAP) snapTudo(); } catch (e) { console.warn(e); }
 }
 // regras sem sentido: "usar sempre" num gasto tinha marcado também o dinheiro que ENTRAVA com o mesmo nome (ex.: Pix do marido
 // para a esposa virou "Aporte no MEI" e abatia o total gasto). Regras passam a valer só no mesmo sentido, e o que foi marcado errado volta
@@ -1298,6 +1299,7 @@ function save(conta = true) {
   _fx.tx = null; JLC = null;
   if (conta) S.mud = (S.mud || 0) + 1;
   if (conta && S.tx && S.tx.length) try { pareiaTransf(); } catch (e) { console.warn(e); }
+  try { histRegistra('local'); } catch (e) { console.warn(e); }
   salvaLocal(); agendaPush();
 }
 let _cm = null, _cmArr = null, _cmLen = -1;
@@ -1501,6 +1503,7 @@ function recebeTx(snap) {
     S.sync.tx[d.id] = Math.max(S.sync.tx[d.id] || 0, d.upd || 0);
   }
   SYNC.estado = 'ok'; SYNC.ultimo = Date.now();
+  if (n) try { histRegistra('remoto'); } catch (e) { console.warn(e); }
   salvaLocal();
   if (n) { baixaContratos(); renderSuave(); }
   agendaPush();
@@ -1528,6 +1531,7 @@ const CFG = {
   leitores: () => ({ itens: S.leitores || {} }),
   recign: () => ({ itens: S.recIgn || [], upd: S.recIgnUpd || 0 }),
   mclim: () => ({ itens: S.mcLimite || {} }),
+  saude: () => ({ itens: S.saudeOk || {}, upd: S.saudeOkUpd || 0 }),
   meta: () => ({ mei: S.meiChaves || [], meiUpd: (S.cfgUpd || {}).mei || 0, apagados: S.apagados || {} }),
 };
 function recebeCfg(snap) {
@@ -1554,6 +1558,8 @@ function recebeCfg(snap) {
   if (docs.cats && (docs.cats.upd || 0) > (S.catsUpd || 0)) { S.cats = docs.cats.cats; S.catsUpd = docs.cats.upd; }
   if (docs.pessoas && (docs.pessoas.upd || 0) > (S.pessoasUpd || 0)) { S.pessoas = docs.pessoas.pessoas; S.pessoasUpd = docs.pessoas.upd; }
   if (docs.orc) { S.orcUpd = S.orcUpd || {}; for (const k in docs.orc.orcUpd || {}) if (docs.orc.orcUpd[k] > (S.orcUpd[k] || 0)) { if (docs.orc.orc[k] > 0) S.orc[k] = docs.orc.orc[k]; else delete S.orc[k]; S.orcUpd[k] = docs.orc.orcUpd[k]; } }
+  if (docs.saude) { if ((docs.saude.upd || 0) > (S.saudeOkUpd || 0)) { S.saudeOk = {}; S.saudeOkUpd = docs.saude.upd; } S.saudeOk = S.saudeOk || {}; for (const k in docs.saude.itens || {}) if (docs.saude.itens[k] > (S.saudeOk[k] || 0) && docs.saude.itens[k] > (S.saudeOkUpd || 0)) S.saudeOk[k] = docs.saude.itens[k]; }
+  try { histRegistra('remoto'); } catch (e) { console.warn(e); }
   for (const n in docs) S.sync.cfg[n] = JSON.stringify(docs[n]);
   { const e = emailDe(SYNC.user), p = S.eu && pessoa(S.eu); if (e && p && !p.email && !S.pessoas.some(o => String(o.email || '').toLowerCase() === e)) { p.email = e; S.pessoasUpd = Date.now(); } }
   SYNC.estado = 'ok'; SYNC.ultimo = Date.now();
@@ -2332,7 +2338,7 @@ function saldosQueNaoBatem(mk) {
   return out;
 }
 // tela da diferença: o que pode ser e as três saídas (seguir o extrato, criar ajuste, está certo)
-function difSaldoSheet(cid) {
+function difSaldoSheet(cid, depois) {
   const c = conta(cid), x = c && difSaldo(c); if (!x) { toast('O saldo já bate'); return; }
   const { h, calc, dif } = x, r = c.saldoRef, ini = (c.saldosHist || []).filter(y => y.data < h.data).pop(), de = ini ? ini.data : c.desde || P.addDays(h.data, -90);
   const ate = r && r.data > h.data ? r.data : h.data, L = live().filter(t => t.conta === c.id && t.data > de && t.data <= ate), ad = Math.abs(dif);
@@ -2345,20 +2351,23 @@ function difSaldoSheet(cid) {
   if (meses.length) dicas.push(`Sem nenhum lançamento em ${meses.map(m => MES[+m.slice(5) - 1].toLowerCase()).join(', ')}. Faltou importar o extrato desse período?`);
   if (r && r.manual && r.data > h.data) dicas.push(`Você informou o saldo em ${esc(dshort(r.data))}; algum lançamento entre ${esc(dshort(h.data))} e essa data pode estar faltando.`);
   if (c.tipo === 'beneficio') dicas.push('Benefícios como Flash, VR e Caju têm várias carteiras (alimentação, refeição, mobilidade, saldo livre). Se o extrato mostra o saldo de uma só, a diferença vem daí; nesse caso use "Está certo".');
+  if (h.conf) { const ue = ultimoExtrato(c); if (ue && ue < P.addDays(h.data, -1)) dicas.unshift(`O último extrato importado é de ${esc(dshort(ue))}. O que aconteceu depois ainda não entrou no app. <a href="#" data-dsimp style="color:inherit;font-weight:600">Importar extrato</a>`); }
   if (!dicas.length) dicas.push('Não achei nada suspeito. Confira se todos os lançamentos do período foram importados.');
   const vAj = r && r.data > h.data ? dif : -dif;
   const s = sheet(`<div class="row between"><h2 style="margin:0">Saldo não bate</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     <div class="row" style="gap:10px;margin:10px 0">${logoMini(c, 34)}<div><b>${esc(c.nome)}</b><div class="tiny">${esc(pnome(c.dono))}</div></div></div>
-    <div class="card" style="margin:0;padding:12px 14px"><div class="row between small"><span>Extrato de ${esc(dshort(h.data))}</span><b>${esc(brl(h.valor))}</b></div>
+    <div class="card" style="margin:0;padding:12px 14px"><div class="row between small"><span>${h.conf ? 'No banco em' : 'Extrato de'} ${esc(dshort(h.data))}</span><b>${esc(brl(h.valor))}</b></div>
       <div class="row between small" style="margin-top:6px"><span>O app calcula</span><b>${esc(brl(calc))}</b></div>
       <div class="row between small" style="margin-top:6px;color:var(--red)"><span>Diferença</span><b>${esc(brl(ad))}</b></div></div>
     <div class="tiny" style="font-weight:600;margin:14px 0 4px">O QUE PODE SER</div>
     ${dicas.map(d => `<div class="small" style="display:flex;gap:6px;margin-bottom:6px"><span style="color:var(--amb)">${ti('info-circle', 15)}</span><span>${d}</span></div>`).join('')}
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
-      <button class="btn full" id="ds-ext" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Usar o saldo do extrato</b><span class="tiny">O saldo passa a seguir o extrato de ${esc(dshort(h.data))}</span></button>
+      <button class="btn full" id="ds-ext" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Usar o saldo do ${h.conf ? 'banco' : 'extrato'}</b><span class="tiny">O saldo passa a ser ${esc(brl(h.valor))} em ${esc(dshort(h.data))}</span></button>
       <button class="btn full" id="ds-aj" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Criar ajuste de ${esc(brl(ad))}</b><span class="tiny">Lançamento "Ajuste de saldo", que não conta como gasto nem receita</span></button>
-      <button class="btn full" id="ds-ok" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Está certo, não avisar mais</b><span class="tiny">Marca o extrato de ${esc(dshort(h.data))} como conferido</span></button></div>`);
-  const fim = (msg, undo) => { c.upd = Date.now(); save(); s.remove(); render(); toastDesfazer(msg, undo); };
+      <button class="btn full" id="ds-ok" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px"><b>Está certo, não avisar mais</b><span class="tiny">Marca o ${h.conf ? 'saldo' : 'extrato'} de ${esc(dshort(h.data))} como conferido</span></button></div>
+    ${L.length ? `<div class="tiny" style="font-weight:600;margin:16px 0 4px">DESDE ${ini ? 'A ÚLTIMA CONFERÊNCIA (' + esc(dshort(ini.data)) + ')' : 'O COMEÇO'}</div><div class="card" style="padding:0 14px;margin:0">${L.slice(-8).reverse().map(t => `<div class="linha" data-dstx="${esc(t.id)}" style="cursor:pointer">${catIc(t.tipo, t.cat, 30, t.sub)}<div class="mid"><div class="t">${esc(t.nome || t.desc)}</div><div class="s">${esc(dshort(t.data))}</div></div><b class="small" style="color:${t.valor < 0 ? 'var(--red)' : 'var(--grn)'}">${esc(brl(t.valor))}</b></div>`).join('')}</div>` : ''}`);
+  if (s.querySelector('[data-dsimp]')) s.querySelector('[data-dsimp]').onclick = e => { e.preventDefault(); s.remove(); V.tab = 'importar'; render(); };
+  const fim = (msg, undo) => { c.upd = Date.now(); HMOT = 'ajustou o saldo do ' + c.nome + ' ' + pnome(c.dono); save(); s.remove(); render(); toastDesfazer(msg, undo); if (depois) setTimeout(depois, 300); };
   const antes = JSON.stringify(c), volta = () => { const o = JSON.parse(antes); for (const k of Object.keys(c)) if (!(k in o)) delete c[k]; Object.assign(c, o, { upd: Date.now() }); };
   s.querySelectorAll('[data-dstx]').forEach(a => a.onclick = e => { e.preventDefault(); const t = S.tx.find(y => y.id === a.dataset.dstx); if (t) { s.remove(); editarTx(t); } });
   s.querySelector('#ds-ext').onclick = () => { c.saldoRef = { valor: h.valor, data: h.data }; delete c.semSaldo; h.ok = true; fim('Saldo agora segue o extrato', () => { volta(); save(); render(); }); };
@@ -2368,6 +2377,211 @@ function difSaldoSheet(cid) {
   s.querySelector('#ds-ok').onclick = () => { h.ok = true; fim('Não vou mais avisar deste extrato', () => { volta(); save(); render(); }); };
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-difsaldo]'); if (!b || e.target.closest('[data-avok]')) return; e.stopPropagation(); const bg = b.closest('.sheetbg'); if (bg) bg.remove(); difSaldoSheet(b.dataset.difsaldo); }, true);
+// ================= v59: conferência de saldo, saúde dos dados e histórico =================
+TI['arrow-back-up'] = '<path d="M9 14l-4 -4l4 -4" /> <path d="M5 10h11a4 4 0 1 1 0 8h-1" />';
+// ---- conferência: o saldo vale como conferido quando o último extrato ou a última conferência bateu (ou você informou o saldo)
+const contasConf = () => ordemContas(S.contas.filter(c => ativa(c) && !c.oculta && ['conta', 'beneficio', 'invest'].includes(c.tipo) && saldoConta(c) != null));
+function conferido(c) {
+  const x = difSaldo(c), h = (c.saldosHist || []).slice(-1)[0], r = c.saldoRef && c.saldoRef.manual ? c.saldoRef.data : '';
+  let d = !x && h ? h.data : ''; if (r > d) d = r; return { data: d || null, dif: x };
+}
+const diasSemConf = c => { const d = conferido(c).data; return d ? P.diffDias(today(), d) : 999; };
+const semConferir = () => contasConf().filter(c => (V.quem === 'all' || c.dono === V.quem) && !difSaldo(c) && diasSemConf(c) > 7);
+function registraConf(c, valor) {
+  const d = today(); c.saldosHist = (c.saldosHist || []).filter(h => h.data !== d).concat([{ data: d, valor: r2(valor), conf: true }]).sort((a, b) => a.data.localeCompare(b.data)).slice(-24); c.upd = Date.now();
+}
+function conferirSheet() {
+  const L = contasConf().filter(c => V.quem === 'all' || c.dono === V.quem);
+  const linha = c => { const sd = saldoConta(c), cf = conferido(c), hoje = cf.data === today() && !cf.dif, d = diasSemConf(c);
+    const st = hoje ? `<span class="small" style="color:var(--grn);font-weight:600;white-space:nowrap">${ti('check', 15, 'style="vertical-align:-3px"')} Bate</span>` : cf.dif ? `<b class="small" style="color:var(--amb);white-space:nowrap">${esc((cf.dif.dif > 0 ? '− ' : '+ ') + brl(Math.abs(cf.dif.dif)))}</b>` : '';
+    const acoes = hoje ? '' : cf.dif ? `<div class="row" style="gap:6px;margin-top:7px"><button class="btn sm pri" data-cfdif="${c.id}">Achar a diferença</button></div>`
+      : `<div class="row" style="gap:6px;margin-top:7px" data-cfbt="${c.id}"><button class="btn sm pri" data-cfok="${c.id}">${ti('check', 14)} Bate</button><button class="btn sm" data-cfnao="${c.id}">Está diferente</button></div>
+         <div class="row" style="gap:6px;margin-top:7px;display:none" data-cfin="${c.id}"><input class="f" inputmode="decimal" placeholder="Saldo no banco" style="flex:1;margin:0;height:36px"><button class="btn sm pri" data-cfver="${c.id}">Ver diferença</button></div>`;
+    return `<div class="linha" style="align-items:flex-start;padding:11px 0"><span class="icl">${logoMini(c, 34)}</span><div class="mid"><div class="t">${esc(c.nome)} <span class="tiny">· ${esc(pnome(c.dono))}</span></div>
+      <div class="s">No app: <b>${esc(brl(sd))}</b>${cf.dif ? ` · no banco: <b>${esc(brl(cf.dif.h.valor))}</b>` : ''}${!hoje && !cf.dif ? ` · <span style="${d > 7 ? 'color:var(--amb)' : ''}">${d >= 999 ? 'nunca conferido' : 'conferido ' + esc(dshort(cf.data))}</span>` : ''}</div>${acoes}</div>${st}</div>`; };
+  const s = sheet(`<div class="row between"><h2 style="margin:0">Conferir saldos</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="tiny" style="margin:4px 0 8px">Abra o app do banco e veja se o saldo de hoje bate. Conta conferida só volta a pedir depois de 7 dias.</p>
+    <div class="card" style="padding:0 14px;margin:0" id="cf-lista">${L.map(linha).join('') || '<div class="tiny" style="padding:14px 0">Nenhuma conta com saldo</div>'}</div>`);
+  const reabre = () => { s.remove(); conferirSheet(); };
+  s.addEventListener('click', e => {
+    const ok = e.target.closest('[data-cfok]'), nao = e.target.closest('[data-cfnao]'), ver = e.target.closest('[data-cfver]'), dif = e.target.closest('[data-cfdif]');
+    if (ok) { const c = conta(ok.dataset.cfok); registraConf(c, saldoConta(c)); HMOT = 'conferiu o saldo do ' + c.nome + ' ' + pnome(c.dono); save(); reabre(); toast('Conferido'); }
+    if (nao) { const id = nao.dataset.cfnao; s.querySelector(`[data-cfbt="${id}"]`).style.display = 'none'; const w = s.querySelector(`[data-cfin="${id}"]`); w.style.display = 'flex'; w.querySelector('input').focus(); }
+    if (ver) { const c = conta(ver.dataset.cfver), tx = s.querySelector(`[data-cfin="${c.id}"] input`).value.trim(), v = tx ? (/^-|^−/.test(tx) ? -1 : 1) * Math.abs(P.money(tx.replace(/^[-−]\s*/, ''))) : NaN;
+      if (!isFinite(v)) { toast('Digite o saldo que aparece no banco'); return; }
+      registraConf(c, v); HMOT = 'conferiu o saldo do ' + c.nome + ' ' + pnome(c.dono); save();
+      if (difSaldo(c)) { s.remove(); difSaldoSheet(c.id, conferirSheet); } else { reabre(); toast('Bate com o app'); } }
+    if (dif) { s.remove(); difSaldoSheet(dif.dataset.cfdif, conferirSheet); }
+  });
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-conferir]'); if (!b) return; e.stopPropagation(); const bg = b.closest('.sheetbg'); if (bg) bg.remove(); conferirSheet(); }, true);
+document.addEventListener('click', e => { const b = e.target.closest('[data-saude]'); if (!b) return; e.stopPropagation(); const bg = b.closest('.sheetbg'); if (bg) bg.remove(); V.tab = 'ajustes'; V.maisSec = 'saude'; render(); window.scrollTo(0, 0); }, true);
+
+// ---- saúde dos dados: o que o app consegue conferir sozinho
+const okSaude = k => { const v = (S.saudeOk || {})[k]; return v && (!/^tmp:/.test(k) || Date.now() - v < 30 * 864e5); };
+function marcaSaude(k) { S.saudeOk = S.saudeOk || {}; S.saudeOk[k] = Date.now(); save(false); }
+function repetidos() {
+  const m = new Map();
+  for (const t of live()) { if (t.dispensaDup || t.ajuste) continue; const k = t.conta + '|' + t.data + '|' + t.valor + '|' + P.norm(t.nome || t.desc || '').slice(0, 12); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }
+  return [...m.values()].filter(g => g.length > 1);
+}
+function saudeItens() {
+  const A = [], OK = [], certos = [], hoje = today(), vivos = new Set(live().map(t => t.id));
+  const al = (k, t, s, acoes, inicio) => A.push({ k, t, s, acoes, inicio }), bom = (t, s) => OK.push({ t, s });
+  const sc = semConferir();
+  if (sc.length) al('conf', `${sc.length} ${sc.length > 1 ? 'saldos' : 'saldo'} sem conferir há mais de 7 dias`, sc.slice(0, 4).map(c => c.nome + ' ' + pnome(c.dono)).join(', ') + (sc.length > 4 ? '…' : ''), [['Conferir agora', 'data-conferir', 1]]);
+  else bom('Saldos conferidos', 'Todas as contas conferidas nos últimos 7 dias');
+  const nb = saldosQueNaoBatem(mkey(hoje));
+  if (nb.length) al('dif', `${nb.length} ${nb.length > 1 ? 'saldos não batem' : 'saldo não bate'} com o banco`, nb.map(x => `${x.c.nome} ${pnome(x.c.dono)}: ${brl(Math.abs(x.dif))}`).join(' · '), [['Resolver', `data-difsaldo="${nb[0].c.id}"`, 1]]);
+  const X = extratosAtrasados();
+  if (X.length) al('ext', 'Extratos atrasados', X.map(x => `${x.c.nome} ${pnome(x.c.dono)} (${dshort(x.u)})`).join(' · '), [['Importar', 'data-tab="importar"', 1]]);
+  else bom('Extratos em dia', 'Nenhuma conta sem extrato há mais de 15 dias');
+  const R = repetidos();
+  if (R.length) al('dup', `${R.length} ${R.length > 1 ? 'possíveis repetidos' : 'possível repetido'}`, R.slice(0, 3).map(g => `${g[0].nome || g[0].desc} ${brl(g[0].valor)} (${dshort(g[0].data)}, ${g.length}×)`).join(' · '), [['Ver', 'data-sd="dupver"'], ['Estão certos', 'data-sd="dupok"']], 1);
+  else bom('Sem lançamentos repetidos', '');
+  const mortos = live().filter(t => !conta(t.conta));
+  if (mortos.length) al('morto', `${mortos.length} ${mortos.length > 1 ? 'lançamentos' : 'lançamento'} de conta apagada`, 'Somam nos totais mas a conta não existe mais', [['Apagar', 'data-sd="mortos"', 1]], 1);
+  else bom('Nenhum lançamento de conta apagada', '');
+  const soltas = []; for (const c of S.contratos || []) for (const x of c.parcelas || []) if (x.pago && x.pagoTx && !vivos.has(x.pagoTx)) soltas.push([c, x]);
+  if (soltas.length) al('solta', `${soltas.length} ${soltas.length > 1 ? 'parcelas pagas' : 'parcela paga'} sem o pagamento`, [...new Set(soltas.map(([c]) => c.nome))].join(', ') + ' · o lançamento que pagava foi apagado', [['Manter como pagas', 'data-sd="soltas"', 1]], 1);
+  else bom('Parcelas ligadas aos pagamentos', 'Mercado Crédito, Shopee, financiamentos');
+  const lim = P.addDays(hoje, -92), sem = live().filter(t => (t.tipo === 'despesa' || t.tipo === 'receita') && !t.cat && t.data >= lim);
+  if (sem.length) al('semcat', `${sem.length} ${sem.length > 1 ? 'lançamentos' : 'lançamento'} sem categoria`, 'Nos últimos 3 meses', [['Revisar', 'data-sd="semcat"', 1]]);
+  else bom('Todos os lançamentos com categoria', '');
+  for (const c of S.contratos || []) { const n = parcAtrasadas(c).length; if (!n || c.quitado) continue; const k = 'atr:' + c.id + ':' + n;
+    if (okSaude(k)) certos.push(`${c.nome} atrasado`); else al('atr', `${c.nome}: ${n} ${n > 1 ? 'parcelas atrasadas' : 'parcela atrasada'}`, 'Se já pagou, marque como paga na dívida', [['Ver', `data-sd="atrver|${c.id}"`], ['Está certo', `data-sd="ok|${k}"`]]); }
+  const temSal = (S.fixas || []).some(f => f.tipo === 'receita');
+  if (!temSal && !okSaude('tmp:sal')) al('sal', 'Salário sem previsão', 'Sem ele o “saldo previsto no fim do mês” fica incompleto', [['Cadastrar', 'data-sd="sal"', 1], ['Depois', 'data-sd="ok|tmp:sal"']], 1);
+  else if (temSal) bom('Salário com previsão', '');
+  if (SYNC.on) { if (SYNC.estado === 'erro') al('sync', 'Sincronização com erro', SYNC.erro || '', [['Ver', 'data-maissec="sync"', 1]], 1);
+    else bom('Celulares sincronizados', SYNC.ultimo ? 'Última sincronização: ' + new Date(SYNC.ultimo).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''); }
+  const nDup = new Set(live().filter(t => t.dispensaDup).map(t => t.conta + t.data + t.valor)).size;
+  if (nDup) certos.push(`${nDup} ${nDup > 1 ? 'repetidos' : 'repetido'} de verdade`);
+  if (okSaude('tmp:sal') && !temSal) certos.push('Salário: depois');
+  return { A, OK, certos };
+}
+function secSaude() {
+  const { A, OK, certos } = saudeItens();
+  const bt = ([t, at, pri]) => `<button class="btn sm ${pri ? 'pri' : ''}" ${at}>${esc(t)}</button>`;
+  const lin = (ic, t, s, acoes) => `<div class="linha" style="align-items:flex-start;padding:11px 0"><span style="flex:none;margin-top:1px">${ic}</span><div class="mid"><div class="t" style="font-weight:600">${esc(t)}</div>${s ? `<div class="s" style="white-space:normal">${esc(s)}</div>` : ''}${acoes && acoes.length ? `<div class="row wrap" style="gap:6px;margin-top:7px">${acoes.map(bt).join('')}</div>` : ''}</div></div>`;
+  const warn = ti('alert-triangle', 20, 'style="color:var(--amb)"'), ok = ti('circle-check', 20, 'style="color:var(--grn)"');
+  return `<p class="small muted" style="margin:-6px 2px 12px">${A.length ? `${A.length} ${A.length > 1 ? 'itens' : 'item'} para olhar` : 'Tudo certo'} · conferido agora</p>
+    ${A.length ? `<div class="card" style="padding:0 14px">${A.map(x => lin(warn, x.t, x.s, x.acoes)).join('')}</div>` : ''}
+    <div class="dayh">Tudo certo</div><div class="card" style="padding:0 14px">${OK.map(x => lin(ok, x.t, x.s)).join('')}
+    ${certos.length ? lin(ti('info-circle', 20, 'style="color:var(--tx3)"'), 'Marcados como “está certo”', certos.join(' · '), [['Desmarcar', 'data-sd="desmarca"']]) : ''}</div>`;
+}
+function repetidosSheet() {
+  const R = repetidos();
+  const s = sheet(`<div class="row between"><h2 style="margin:0">Possíveis repetidos</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="tiny" style="margin:4px 0 8px">Mesma conta, dia, valor e nome. Toque para abrir e apagar o que sobrou, ou marque que estão certos.</p>
+    ${R.map((g, i) => `<div class="card" style="padding:0 14px;margin:0 0 8px">${g.map(t => `<div class="linha" data-rptx="${esc(t.id)}" style="cursor:pointer">${catIc(t.tipo, t.cat, 32, t.sub)}<div class="mid"><div class="t">${esc(t.nome || t.desc)}</div><div class="s">${esc((conta(t.conta) || {}).nome || '')} · ${esc(dshort(t.data))}</div></div><b class="small">${esc(brl(t.valor))}</b></div>`).join('')}
+      <div style="padding:8px 0"><button class="btn sm" data-rpok="${i}">Estão certos</button></div></div>`).join('')}`);
+  s.addEventListener('click', e => { const a = e.target.closest('[data-rptx]'), b = e.target.closest('[data-rpok]');
+    if (a) { const t = S.tx.find(y => y.id === a.dataset.rptx); if (t) { s.remove(); editarTx(t); } }
+    if (b) { const ag = Date.now(); for (const t of R[+b.dataset.rpok]) { t.dispensaDup = true; t.upd = ag; } HMOT = 'marcou repetidos como certos'; save(); s.remove(); render(); if (repetidos().length) repetidosSheet(); } });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-sd]'); if (!b) return; const [a, k] = b.dataset.sd.split(/\|(.*)/s), ag = Date.now();
+  if (a === 'ok') { marcaSaude(k); render(); }
+  if (a === 'desmarca') { S.saudeOk = {}; S.saudeOkUpd = ag; for (const t of S.tx) if (t.dispensaDup && !t.del) { delete t.dispensaDup; t.upd = ag; } save(); render(); }
+  if (a === 'dupver') repetidosSheet();
+  if (a === 'dupok') { for (const g of repetidos()) for (const t of g) { t.dispensaDup = true; t.upd = ag; } HMOT = 'marcou repetidos como certos'; save(); render(); }
+  if (a === 'mortos') confirma('Apagar os lançamentos de contas que não existem mais?', () => { for (const t of live()) if (!conta(t.conta)) { t.del = true; t.apagadoMao = true; t.upd = ag; } HMOT = 'apagou lançamentos de conta apagada'; save(); render(); toast('Apagados'); }, 'Apagar');
+  if (a === 'soltas') { const vivos = new Set(live().map(t => t.id)); for (const c of S.contratos || []) { let m = 0; for (const x of c.parcelas || []) if (x.pago && x.pagoTx && !vivos.has(x.pagoTx)) { delete x.pagoTx; m++; } if (m) c.upd = ag; } save(); render(); }
+  if (a === 'semcat') { limpaFiltros(); V.tab = 'lanc'; V.revisar = true; render(); window.scrollTo(0, 0); }
+  if (a === 'atrver') { V.tab = 'dividas'; render(); const c = (S.contratos || []).find(x => x.id === k); if (c) detalheContrato(c); }
+  if (a === 'sal') editarFixa(null, { tipo: 'receita', nome: 'Salário', cat: 'Salário', sub: '', dono: S.eu, valor: 0, dia: 5 });
+});
+
+// ---- histórico: o que mudou, quem mudou e desfazer. Fica em cada celular (as mudanças do outro chegam pela sincronização)
+const HKEY = 'financas-hist', HIGN = new Set(['upd', 'por', 'porEm', 'restaurado']);
+let HIST = (() => { try { return JSON.parse(localStorage.getItem(HKEY) || '[]'); } catch (e) { return []; } })(), SNAP = null, HMOT = null, HIST_ALVO = null;
+const HCOL = { tx: () => S.tx, contas: () => S.contas, contratos: () => (S.contratos = S.contratos || []), fixas: () => (S.fixas = S.fixas || []) };
+const HKN = { tx: ['lançamento', 'lançamentos'], contas: ['conta', 'contas'], contratos: ['dívida', 'dívidas'], fixas: ['conta fixa', 'contas fixas'] };
+const limpaH = o => { const r = {}; for (const k of Object.keys(o).sort()) if (!HIGN.has(k) && k[0] !== '_') r[k] = o[k]; return JSON.stringify(r); };
+function snapTudo() { SNAP = {}; for (const k in HCOL) { const m = new Map(); for (const x of HCOL[k]()) if (x && x.id) m.set(x.id, [x.upd || 0, limpaH(x)]); SNAP[k] = m; } }
+function salvaHist() { const lim = Date.now() - 31 * 864e5; HIST = HIST.filter(e => e.em > lim).slice(-300); try { localStorage.setItem(HKEY, JSON.stringify(HIST)); } catch (e) { HIST = HIST.slice(-60); try { localStorage.setItem(HKEY, JSON.stringify(HIST)); } catch (e2) {} } }
+const quemH = p => p && pessoa(p) ? pnome(p) : 'Outro celular';
+function histRegistra(orig) {
+  if (!SNAP) { try { snapTudo(); } catch (e) {} return; }
+  const mot = HMOT; HMOT = null; const ag = Date.now(), por = {};
+  for (const k in HCOL) { const m = SNAP[k], vivos = new Set();
+    for (const x of HCOL[k]()) { if (!x || !x.id) continue; vivos.add(x.id); const a = m.get(x.id);
+      if (a && k === 'tx' && a[0] === (x.upd || 0)) continue;
+      const j = limpaH(x); m.set(x.id, [x.upd || 0, j]); if (a && a[1] === j) continue;
+      let ac = 'alterou', f = null;
+      if (!a) ac = 'criou';
+      else { const o = JSON.parse(a[1]), n = JSON.parse(j); if (k === 'tx' && !o.del && n.del) ac = 'apagou'; else if (k === 'tx' && o.del && !n.del) ac = 'restaurou'; else f = [...new Set([...Object.keys(o), ...Object.keys(n)])].filter(q => JSON.stringify(o[q]) !== JSON.stringify(n[q])); }
+      let p; if (orig === 'local') { p = S.eu; x.por = S.eu; x.porEm = x.upd || 0; } else p = x.por && x.porEm === (x.upd || 0) ? x.por : '?';
+      (por[p] = por[p] || []).push({ k, id: x.id, a: ac, f, antes: a ? a[1] : null }); }
+    for (const [id, a] of [...m]) if (!vivos.has(id)) { m.delete(id); const p = orig === 'local' ? S.eu : '?'; (por[p] = por[p] || []).push({ k, id, a: 'apagou', sumiu: true, antes: a[1] }); }
+  }
+  for (const p in por) { let I = por[p];
+    if (orig === 'remoto' && I.length > 200 && I.every(i => i.a === 'criou')) continue; // primeira sincronização deste celular
+    const u = HIST[HIST.length - 1];
+    if (u && !u.desfeito && u.orig === orig && u.por === p && (u.mot || null) === (mot || null) && ag - u.em < (orig === 'local' ? 60e3 : 600e3) && u.itens.length + I.length <= 400) {
+      const ja = new Set(u.itens.map(i => i.k + i.id)); u.itens.push(...I.filter(i => !ja.has(i.k + i.id))); u.em = ag; continue; }
+    const e = { id: uid(), em: ag, orig, por: p, mot: mot || null, itens: I.slice(0, 400) }; if (I.length > 400) e.parcial = I.length; HIST.push(e); }
+  if (Object.keys(por).length) salvaHist();
+}
+const objH = it => HCOL[it.k]().find(x => x.id === it.id) || (it.antes ? JSON.parse(it.antes) : null);
+const nomeH = it => { const o = objH(it); return o ? (o.nome || o.desc || '') : ''; };
+function descHist(e) {
+  const I = e.itens, cont = {}; for (const i of I) { const k = i.a + '|' + i.k; cont[k] = (cont[k] || 0) + 1; }
+  const partes = Object.entries(cont).map(([k, n]) => { const [a, kk] = k.split('|'); return `${a} ${n > 1 ? n + ' ' + HKN[kk][1] : (kk === 'tx' ? 'o lançamento' : kk === 'contas' ? 'a conta' : kk === 'contratos' ? 'a dívida' : 'a conta fixa')}`; });
+  let t = e.mot || partes.join(' e '), s = '';
+  if (I.length === 1) { const it = I[0], o = objH(it) || {}, f = it.f || [];
+    if (!e.mot && it.a === 'alterou') t = f.includes('cat') || f.includes('sub') ? 'mudou a categoria' : f.includes('valor') ? 'mudou o valor' : f.includes('nome') ? 'mudou o nome' : f.includes('pagoEm') || f.includes('pago') ? 'marcou como pago' : f.includes('saldosHist') || f.includes('saldoRef') ? 'mexeu no saldo' : t;
+    s = e.mot && (it.k === 'contas' || P.norm(e.mot).includes(P.norm(nomeH(it)))) ? '' : `“${nomeH(it)}”` + (it.a === 'alterou' && (f.includes('cat') || f.includes('sub')) && o.cat ? ': ' + o.cat + (o.sub ? ' › ' + o.sub : '') : it.a === 'alterou' && f.includes('valor') && it.antes ? ': ' + brl(JSON.parse(it.antes).valor) + ' → ' + brl(o.valor) : '');
+  } else { const nms = [...new Set(I.map(nomeH).filter(Boolean))]; s = (e.mot ? partes.join(' e ') + ' · ' : '') + nms.slice(0, 2).join(', ') + (nms.length > 2 ? '…' : ''); }
+  if (e.parcial) s += ` · e mais ${e.parcial - 400}`;
+  return { t, s };
+}
+const icHist = e => { const I = e.itens, a = I.every(i => i.a === 'criou') ? 'criou' : I.every(i => i.a === 'apagou') ? 'apagou' : 'alterou';
+  return e.mot && /extrato|backup/.test(e.mot) ? 'upload' : e.mot && /saldo/.test(e.mot) ? 'scale' : a === 'criou' ? 'plus' : a === 'apagou' ? 'trash' : (I.length === 1 && (I[0].f || []).some(f => f === 'cat' || f === 'sub')) ? 'tag' : 'pencil'; };
+const corQuem = p => { const c = pessoa(p) && corPessoa(p); return c ? `var(--${c})` : '#8D9584'; };
+function desfazHist(eid, so) {
+  const e = HIST.find(x => x.id === eid); if (!e) return; const ag = Date.now(), dt = descHist(so ? Object.assign({}, e, { itens: e.itens.filter(i => i.id === so), parcial: 0 }) : e); let n = 0;
+  for (const it of e.itens) { if (so && it.id !== so) continue;
+    const arr = HCOL[it.k](), i = arr.findIndex(x => x.id === it.id), cur = i >= 0 ? arr[i] : null;
+    if (it.antes == null) { if (!cur) continue; if (it.k === 'tx') { cur.del = true; cur.apagadoMao = true; cur.upd = ag; } else { arr.splice(i, 1); S.apagados = S.apagados || {}; (S.apagados[it.k] = S.apagados[it.k] || {})[it.id] = ag; } }
+    else { const o = JSON.parse(it.antes);
+      if (cur) { for (const q of Object.keys(cur)) if (!(q in o) && !HIGN.has(q)) delete cur[q]; Object.assign(cur, o, { upd: ag, restaurado: ag }); }
+      else { arr.push(Object.assign(o, { upd: ag, restaurado: ag })); if (S.apagados && S.apagados[it.k]) delete S.apagados[it.k][it.id]; } }
+    n++; }
+  if (!n) { toast('Nada para desfazer'); return; }
+  if (!so) e.desfeito = true; else e.itens = e.itens.filter(i => i.id !== so);
+  if (!e.itens.length) e.desfeito = true;
+  HMOT = 'desfez “' + dt.t + '”' + (dt.s && dt.s[0] === '“' ? ' em ' + dt.s.split(':')[0] : ''); salvaHist(); save(); render(); toast('Desfeito');
+}
+function secHist() {
+  const f = V.hFil || 'all', dia = ms => { const d = new Date(ms), iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return iso === today() ? 'Hoje' : iso === P.addDays(today(), -1) ? 'Ontem' : dshort(iso); };
+  const L = HIST.slice().reverse().filter(e => f === 'all' || (f === 'del' ? e.itens.some(i => i.a === 'apagou') : e.por === f));
+  const G = []; for (const e of L) { const d = dia(e.em); if (!G.length || G[G.length - 1][0] !== d) G.push([d, []]); G[G.length - 1][1].push(e); }
+  const lin = e => { const d = descHist(e), h = new Date(e.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `<div class="linha" style="align-items:flex-start;padding:10px 0">${icBox(icHist(e), corQuem(e.por), 32)}<div class="mid"><div class="t" style="white-space:normal"><b>${esc(quemH(e.por))}</b> <span style="font-weight:500">${esc(d.t)}</span></div><div class="s" style="white-space:normal">${esc(h)}${d.s ? ' · ' + esc(d.s) : ''}</div></div>
+      ${e.desfeito ? '<span class="tag">desfeito</span>' : e.parcial ? '' : `<button class="iconbtn" data-hundo="${e.id}" aria-label="Desfazer" style="width:32px;height:32px;box-shadow:none;background:var(--soft)">${ti('arrow-back-up', 16)}</button>`}</div>`; };
+  const chip = (k, n) => `<button class="chip ${f === k ? 'on' : ''}" data-hfil="${k}">${esc(n)}</button>`;
+  return `<p class="small muted" style="margin:-6px 2px 10px">Quem mudou o quê nos últimos 30 dias. As mudanças do outro celular aparecem quando chegam pela sincronização.</p>
+    <div class="row wrap" style="gap:6px;margin:0 0 10px">${chip('all', 'Todos')}${S.pessoas.map(p => chip(p.id, p.nome || 'Pessoa')).join('')}${chip('del', 'Apagados')}</div>
+    ${G.length ? G.map(([d, X]) => `<div class="dayh">${esc(d)}</div><div class="card" style="padding:0 14px">${X.map(lin).join('')}</div>`).join('') : `<div class="card empty"><div class="e">${ti('history', 40)}</div>Ainda não há mudanças registradas. A partir de agora, tudo que vocês mudarem aparece aqui.</div>`}`;
+}
+document.addEventListener('click', e => {
+  const u = e.target.closest('[data-hundo]'); if (u) { e.stopPropagation(); const x = HIST.find(y => y.id === u.dataset.hundo); if (x) confirma(`Desfazer “${descHist(x).t}”?`, () => desfazHist(x.id), 'Desfazer', false); return; }
+  const u1 = e.target.closest('[data-hundo1]'); if (u1) { e.stopPropagation(); e.preventDefault(); const hv = u1.dataset.hundo1, eid = hv.slice(0, hv.indexOf('|')), id = hv.slice(hv.indexOf('|') + 1); const bg = u1.closest('.sheetbg'); if (bg) bg.remove(); desfazHist(eid, id); return; }
+  const fl = e.target.closest('[data-hfil]'); if (fl) { V.hFil = fl.dataset.hfil; render(); }
+}, true);
+// rodapé das telas de editar: quem criou e quem mudou
+function rodapeHist(k, id) {
+  const o = HCOL[k]().find(x => x.id === id); if (!o) return '';
+  const E = HIST.filter(e => e.itens.some(i => i.k === k && i.id === id)).slice(-3).reverse(), L = [];
+  const qd = ms => { const d = new Date(ms); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+  for (const e of E) { const it = e.itens.find(i => i.k === k && i.id === id), d = descHist(Object.assign({}, e, { itens: [it], parcial: 0 }));
+    L.push(`${ti(it.a === 'criou' ? 'plus' : 'pencil', 13, 'style="vertical-align:-2px"')} ${esc(d.t[0].toUpperCase() + d.t.slice(1))} por <b>${esc(quemH(e.por))}</b> em ${esc(qd(e.em))}${e.desfeito ? '' : ` · <a href="#" data-hundo1="${e.id}|${esc(id)}" style="color:var(--acc2);font-weight:600">desfazer</a>`}`); }
+  if (!E.length && o.por) L.push(`${ti('pencil', 13, 'style="vertical-align:-2px"')} Alterado por <b>${esc(quemH(o.por))}</b>${o.upd ? ' em ' + esc(qd(o.upd)) : ''}`);
+  if (!L.length) return '';
+  return `<div class="tiny" style="margin:14px 2px 0;padding-top:10px;border-top:1px solid var(--line);line-height:1.7">${L.join('<br>')}</div>`;
+}
 // lançamentos que parecem transferência entre vocês (mesmo valor, sinal trocado, até 3 dias, contas de vocês) e ainda não foram ligados
 function suspeitasTransf(mk) {
   const L = live().filter(t => !t.par && !t.travado && !t.dispensa && (t.tipo === 'receita' || t.tipo === 'despesa') && !t.cat && CONTA_TR.includes((conta(t.conta) || {}).tipo) && (!mk || mkey(t.data) === mk));
@@ -2454,7 +2668,7 @@ function revisaoRapida(mk = V.mes) {
 // data do último extrato importado da conta (lançamentos do banco ou saldo do extrato)
 function ultimoExtrato(c) {
   let u = ''; for (const t of S.tx) if (t.conta === c.id && !t.del && !/^(m:|esp\||tr\||jr\|)/.test(t.id) && t.data > u) u = t.data;
-  const h = (c.saldosHist || []).slice(-1)[0]; if (h && h.data > u) u = h.data;
+  const h = (c.saldosHist || []).filter(h => !h.conf).slice(-1)[0]; if (h && h.data > u) u = h.data;
   return u || null;
 }
 function extratosAtrasados() {
@@ -2480,6 +2694,8 @@ function avisosInicio(mk, T) {
   for (const x of saldosQueNaoBatem(mk)) A.push(['red', 'scale', `Saldo do ${x.c.nome} (${pnome(x.c.dono)}) não bate com o extrato de ${dshort(x.h.data)}: diferença de ${brl(Math.abs(x.dif))}`, 'Resolver', `data-difsaldo="${x.c.id}"`]);
   for (const x of avisosVenc(mk)) A.push(x);
   if (mk === mkey(today())) { const X = extratosAtrasados(); if (X.length) A.push(['blu', 'file-upload', X.length === 1 ? `${X[0].c.nome} (${pnome(X[0].c.dono)}) sem extrato há ${P.diffDias(today(), X[0].u)} dias` : `${X.length} contas sem extrato há mais de 15 dias`, 'Ver', 'data-atrasados']); }
+  if (mk === mkey(today())) { const sc = semConferir(); if (sc.length) A.push(['amb', 'scale', sc.length === 1 ? `Saldo do ${sc[0].nome} (${pnome(sc[0].dono)}) sem conferir ${diasSemConf(sc[0]) >= 999 ? 'ainda' : 'há ' + diasSemConf(sc[0]) + ' dias'}` : `${sc.length} saldos sem conferir há mais de 7 dias`, 'Conferir', 'data-conferir']);
+    const sd = saudeItens().A.filter(x => x.inicio); if (sd.length) A.push(['blu', 'heartbeat', sd.length === 1 ? sd[0].t : `${sd.length} itens para olhar na Saúde dos dados`, 'Ver', 'data-saude']); }
   for (const c of S.contratos || []) { const q = c.pagas < c.total && quitacaoSugerida(c); if (q) A.push(['amb', 'help-circle', `O pagamento de ${brl(-q.t.valor)} em ${dshort(q.t.data)} quitou ${c.nome}?`, 'Ver', `data-quitar="${c.id}" data-qtx="${esc(q.t.id)}"`]); }
   const r = itensRevisar(mk); if (r.total) A.push(['blu', 'help-circle', `${r.total} ${r.total > 1 ? 'itens' : 'item'} para revisar${r.susp ? ` (${r.susp} parece${r.susp > 1 ? 'm' : ''} transferência)` : ''}`, 'Revisar', 'data-revisar']);
   { const Ac = [], Pe = []; // limites: um aviso só (o detalhe fica em Planejamento › Metas)
@@ -3855,7 +4071,8 @@ function aprendeRegra(nome, v) {
 // ---- folha (bottom sheet)
 function sheet(html, onMount) {
   const bg = document.createElement('div'); bg.className = 'sheetbg';
-  bg.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  let rod = ''; if (HIST_ALVO) { try { rod = rodapeHist(HIST_ALVO[0], HIST_ALVO[1]); } catch (e) {} HIST_ALVO = null; }
+  bg.innerHTML = `<div class="sheet"><div class="grab"></div>${html}${rod}</div>`;
   bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-fechar]')) bg.remove(); });
   document.body.appendChild(bg); if (onMount) onMount(bg); return bg;
 }
@@ -3869,6 +4086,7 @@ function opcoesContas(sel) {
 }
 const contaPadrao = () => { const p = pessoa(S.eu), pr = p && p.contaPrincipal && conta(p.contaPrincipal); if (ativa(pr)) return pr.id; const L = ordemContas(ativas()); return (L.find(c => c.dono === S.eu && c.tipo === 'conta') || L.find(c => c.tipo === 'conta') || L[0] || {}).id; };
 function editarTx(t, modo) {
+  HIST_ALVO = t && t.id ? ['tx', t.id] : null;
   if (!t && !ativas().length) { toast('Cadastre uma conta primeiro'); V.tab = 'ajustes'; V.maisSec = 'g-conta'; render(); return; }
   const novo = !t, tpl = modo && modo.copia;
   const base = t || (tpl ? Object.assign({ id: 'm:' + uid(), data: today(), desc: tpl.nome || tpl.desc, nome: tpl.nome || tpl.desc }, ...['conta', 'valor', 'tipo', 'cat', 'sub', 'obs'].map(k => tpl[k] != null ? { [k]: tpl[k] } : {}), temPartes(tpl) ? { partes: tpl.partes.map(p => Object.assign({}, p)) } : {}) : null) || { id: 'm:' + uid(), conta: contaPadrao(), data: V.mes === mkey(today()) ? today() : V.mes + '-01', valor: 0, desc: '', nome: '', tipo: 'despesa', cat: '', sub: '' };
@@ -4447,7 +4665,7 @@ function confirmaImport() {
     if (d) { c.saldosHist = (c.saldosHist || []).filter(h => h.data !== d).concat([{ data: d, valor: I.res.saldo }]).sort((a, b) => a.data.localeCompare(b.data)).slice(-24); c.upd = agora; }
     if (d && (!c.saldoRef || d >= c.saldoRef.data)) { c.saldoRef = { valor: I.res.saldo, data: d }; c.upd = agora; }
   }
-  save();
+  HMOT = 'importou o extrato do ' + c.nome + ' ' + pnome(c.dono); save();
   if (criouInv) setTimeout(() => toast('Criei a conta “' + criouInv + '” para acompanhar o investimento'), 2700);
   const meses = [...new Set(I.linhas.filter(l => l.sel && P.dataOk(l.r.data)).map(l => mkey(l.r.data)))].sort();
   toast(`${n} lançamento(s) importados em ${c.nome}`);
@@ -5482,6 +5700,7 @@ function novaDividaSheet() {
 // juros ao mês de um empréstimo: pegou PV e paga n parcelas de PMT (taxa que fecha a conta)
 function taxaMes(pv, pmt, n) { if (!(pv > 0 && pmt > 0 && n > 0) || pmt * n <= pv) return 0; let lo = 0, hi = 1; for (let k = 0; k < 80; k++) { const i = (lo + hi) / 2, v = pmt * (1 - Math.pow(1 + i, -n)) / i; if (v > pv) lo = i; else hi = i; } return (lo + hi) / 2 * 100; }
 function editarContrato(c, pre) {
+  HIST_ALVO = c && c.id ? ['contratos', c.id] : null;
   const novo = !c, doPdf = c && c.parcelas && c.parcelas.length && !c.manual;
   const b = c || Object.assign({ id: 'ct:' + uid(), nome: '', dono: (pre && pre.tipo === 'emprestimo') ? S.eu : 'casa', tipo: 'emprestimo', manual: true, chaves: [] }, pre || {});
   if (b.tipo === 'casa' || b.tipo === 'vendedor') { b.tipo = 'financ'; b.bem = b.bem || 'casa'; }
@@ -5704,13 +5923,13 @@ function rAjustes() {
 `,
     rodape: `  <p class="tiny" style="text-align:center">${SYNC.on ? 'Os dados ficam neste celular e sincronizados com o outro celular.' : 'Os dados ficam só neste celular.'} ${storageOk ? '' : 'Atenção: o navegador não está guardando: salve backups com frequência.'}</p>`,
   };
-  const TIT = { sync: 'Família', 'g-conta': 'Contas', 'g-cartao': 'Cartões de crédito', 'g-credito': 'Crédito em app e loja', arquivadas: 'Arquivadas', sync: 'Família', contas: 'Contas e cartões', cats: 'Categorias e ícones', regras: 'Regras automáticas', transf: 'Transferências', backup: 'Backup em arquivo', pessoas: 'Pessoas', tema: 'Tema' };
+  const TIT = { sync: 'Família', 'g-conta': 'Contas', 'g-cartao': 'Cartões de crédito', 'g-credito': 'Crédito em app e loja', arquivadas: 'Arquivadas', sync: 'Família', contas: 'Contas e cartões', cats: 'Categorias e ícones', regras: 'Regras automáticas', transf: 'Transferências', backup: 'Backup em arquivo', pessoas: 'Pessoas', tema: 'Tema', saude: 'Saúde dos dados', hist: 'Histórico' };
   const sec = V.maisSec;
   let h;
   if (!sec) h = menuMais(lastB);
   else h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" data-maissec="" aria-label="Voltar">${ti('chevron-left')}</button><h1>${esc(TIT[sec] || 'Mais')}</h1></div>` + ({
     'g-conta': () => secGrupo('conta'), 'g-cartao': () => secGrupo('cartao'), 'g-credito': () => secGrupo('credito'), arquivadas: () => secGrupo('arquivadas'),
-    sync: () => secFamilia(), contas: () => SEC.contas, cats: () => SEC.cats, regras: () => SEC.regras, transf: () => cardTransfAjustes(), backup: () => SEC.backup, pessoas: () => SEC.pessoas, tema: () => SEC.tema,
+    saude: secSaude, hist: secHist, sync: () => secFamilia(), contas: () => SEC.contas, cats: () => SEC.cats, regras: () => SEC.regras, transf: () => cardTransfAjustes(), backup: () => SEC.backup, pessoas: () => SEC.pessoas, tema: () => SEC.tema,
   }[sec] || (() => ''))() + (sec === 'backup' ? SEC.perigo : '');
   $('#app').innerHTML = h;
   if (FB_CFG && window.firebase && V.maisSec === 'sync') { ligaCardSync(); ligaFamilia(); }
@@ -5783,7 +6002,7 @@ function secGrupo(g) {
   if (!arq && L.length && !V.ordenar) {
     const vis = L.filter(c => V.quem === 'all' || c.dono === V.quem);
     if (g === 'conta') { const sd = vis.filter(c => !c.foraTotal && c.tipo !== 'invest').reduce((a, c) => a + (saldoConta(c) || 0), 0), gu = S.contas.filter(c => ativa(c) && c.tipo === 'invest' && (V.quem === 'all' || c.dono === V.quem)).reduce((a, c) => a + (saldoConta(c) || 0), 0);
-      topo = `<div class="hero" style="padding:14px 16px;margin-bottom:12px"><div class="row between"><div><div class="lbl">Saldo nas contas</div><b style="font-size:20px">${esc(brl(sd))}</b></div>${gu > 0.004 ? `<div style="text-align:right"><div class="lbl">Guardado</div><b style="font-size:20px">${esc(brl(gu))}</b></div>` : ''}</div></div>`; const X = extratosAtrasados(); if (X.length) topo += `<div class="card avisos" style="margin-bottom:12px"><div class="avl" data-atrasados><span class="avi" style="background:var(--ambbg);color:var(--amb)">${ti('file-upload', 17)}</span><span class="tx">${X.length === 1 ? `${esc(X[0].c.nome)} (${esc(pnome(X[0].c.dono))}) sem extrato há ${P.diffDias(today(), X[0].u)} dias` : `${X.length} contas sem extrato há mais de 15 dias`}</span><b class="ac">Ver</b></div></div>`; }
+      topo = `<div class="hero" style="padding:14px 16px;margin-bottom:12px"><div class="row between"><div><div class="lbl">Saldo nas contas</div><b style="font-size:20px">${esc(brl(sd))}</b></div>${gu > 0.004 ? `<div style="text-align:right"><div class="lbl">Guardado</div><b style="font-size:20px">${esc(brl(gu))}</b></div>` : ''}</div></div>`; { const n = semConferir().length; topo += `<button class="btn full" data-conferir style="margin:0 0 12px">${ti('scale', 16)} Conferir saldos${n ? ` <span class="tag amb" style="margin-left:4px">${n} para conferir</span>` : ''}</button>`; } const X = extratosAtrasados(); if (X.length) topo += `<div class="card avisos" style="margin-bottom:12px"><div class="avl" data-atrasados><span class="avi" style="background:var(--ambbg);color:var(--amb)">${ti('file-upload', 17)}</span><span class="tx">${X.length === 1 ? `${esc(X[0].c.nome)} (${esc(pnome(X[0].c.dono))}) sem extrato há ${P.diffDias(today(), X[0].u)} dias` : `${X.length} contas sem extrato há mais de 15 dias`}</span><b class="ac">Ver</b></div></div>`; }
     else { const B = vis.map(blocoCartao), M = g === 'credito' ? donosMCabertos().map(mcDados) : [], tot = B.reduce((a, b) => a + b.tot, 0) + M.reduce((a, D) => a + D.usado, 0), px = B.map(b => b.prox && b.prox.venc).concat(M.map(D => D.prox)).filter(Boolean).sort()[0];
       topo = `<div class="hero" style="padding:14px 16px;margin-bottom:12px"><div class="row between"><div><div class="lbl">A pagar${g === 'cartao' ? ' nos cartões' : ''}</div><b style="font-size:20px">${esc(brl(tot))}</b></div>${px ? `<div style="text-align:right"><div class="lbl">Próximo vencimento</div><b style="font-size:20px">${esc(dshort(px))}</b></div>` : ''}</div></div>`; }
   }
@@ -5974,6 +6193,9 @@ function menuMais(lastB) {
   return marcaTopo() + `<div class="topo"><div class="ola">Mais</div></div>
   <div class="menu" style="padding:12px 13px" data-maissec="sync"><div class="row" style="gap:12px;cursor:pointer"><div class="row" style="gap:0">${S.pessoas.slice(0, 3).map((p, i) => `<div style="${i ? 'margin-left:-10px' : ''}">${av(p, `var(--${corPessoa(p.id) || 'p1'}bg)`, `var(--${corPessoa(p.id) || 'p1'})`)}</div>`).join('')}</div>
     <div style="flex:1"><div style="font-weight:600">${esc((SYNC.fam && SYNC.fam.nome) || 'Família')}</div><div class="tiny" style="color:${cor}">${SYNC.on ? (SYNC.estado === 'erro' ? 'Erro na sincronização' : quando != null ? 'Sincronizado há ' + (quando < 1 ? 'menos de 1 min' : quando + ' min') : 'Sincronizando…') + ' · convidar e acessos' : 'Dados só neste celular · toque para entrar'}</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3)"')}</div></div>
+  ${(() => { const nA = saudeItens().A.length; return `<div class="grupo-t">Conferência</div><div class="menu">
+    ${it('saude', 'heartbeat', nA ? '#C98A00' : '#3F8A14', 'Saúde dos dados', nA ? nA + (nA > 1 ? ' itens' : ' item') + ' para olhar' : 'Tudo certo', nA ? `<span class="tag amb" style="margin-right:6px">${nA}</span>` : '')}
+    ${it('hist', 'history', '#6D5FD9', 'Histórico', 'Quem mudou o quê e desfazer')}</div>`; })()}
   <div class="grupo-t">Contas e cartões</div><div class="menu">
     ${it('g-conta', 'building-bank', GRUPOS.conta.cor, 'Contas', resumoGrupo('conta'))}
     ${it('g-cartao', 'credit-card', GRUPOS.cartao.cor, 'Cartões de crédito', resumoGrupo('cartao'))}
@@ -5990,7 +6212,7 @@ function menuMais(lastB) {
     ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${VERSAO}</p>`;
 }
-const VERSAO = 58;
+const VERSAO = 59;
 // ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
@@ -6042,7 +6264,9 @@ function itemConta(c, dentro) {
   }
   const s = ['conta', 'invest', 'beneficio'].includes(c.tipo) ? saldoConta(c) : null, ue = ['conta', 'beneficio'].includes(c.tipo) ? ultimoExtrato(c) : null, velho = ue && P.diffDias(today(), ue) > 15;
   const sub2 = c.tipo === 'beneficio' ? pnome(c.dono) : c.tipo === 'conta' ? '' : sub;
-  return `<div class="it" data-editconta="${c.id}">${logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc(sub2)}${ue ? `${sub2 ? ' · ' : ''}<span style="${velho ? 'color:var(--amb);font-weight:600' : ''}">último extrato ${esc(dshort(ue))}</span>` : ''}</div></div>${s != null ? `<div class="val small ${s < 0 ? 'neg' : ''}">${esc(brl(s))}</div>` : `<span style="color:var(--tx3)">${ic('right', 'width="18" height="18"')}</span>`}</div>`;
+  const cf = s != null && !c.oculta ? conferido(c) : null, dc = cf && cf.data ? P.diffDias(today(), cf.data) : 999;
+  const conf = !cf ? '' : cf.dif ? '<span style="color:var(--red);font-weight:600">não bate</span>' : dc <= 7 ? `conferido ${esc(dshort(cf.data))}` : `<span style="color:var(--amb);font-weight:600">${dc >= 999 ? 'sem conferir' : 'sem conferir há ' + dc + ' dias'}</span>`;
+  return `<div class="it" data-editconta="${c.id}">${logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${[esc(sub2), conf, ue && velho ? `<span style="color:var(--amb);font-weight:600">último extrato ${esc(dshort(ue))}</span>` : ''].filter(Boolean).join(' · ')}</div></div>${s != null ? `<div class="val small ${s < 0 ? 'neg' : ''}">${esc(brl(s))}</div>` : `<span style="color:var(--tx3)">${ic('right', 'width="18" height="18"')}</span>`}</div>`;
 }
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-souu]'); if (s) { S.eu = s.dataset.souu; save(false); render(); }
@@ -6120,6 +6344,7 @@ function detalheContaSheet(c) {
   };
 }
 function editarConta(c, grupo, pre = {}) {
+  HIST_ALVO = c && c.id ? ['contas', c.id] : null;
   const novo = !c; grupo = c ? grupoDe(c) : grupo || 'conta';
   const b = c || { id: uid(), nome: '', dono: pre.dono || (V.quem !== 'all' && pessoa(V.quem) ? V.quem : S.eu), tipo: grupo === 'cartao' ? 'cartao' : grupo === 'credito' ? 'loja' : 'conta', banco: '', chaves: [] };
   const saldoAtual = novo ? null : saldoConta(b);
@@ -6414,7 +6639,7 @@ $('#bkIn').onchange = async e => {
         if (B.cats.despesa.length) S.cats = B.cats;
         S.regras = base.regras.concat(B.regras);
         S.mig = 1; migra(); P.meiChaves = S.meiChaves || [];
-        save(false); render(); toast('Backup aberto');
+        HMOT = 'abriu um backup'; save(false); render(); toast('Backup aberto');
       }, 'Substituir');
     } else {
       // juntar: o mais recente vence; nada é apagado sem marca de exclusão
@@ -6438,7 +6663,7 @@ $('#bkIn').onchange = async e => {
       for (const k in B.orcUpd) if (B.orcUpd[k] > (S.orcUpd[k] || 0)) { if (B.orc[k] > 0) S.orc[k] = B.orc[k]; else delete S.orc[k]; S.orcUpd[k] = B.orcUpd[k]; }
       for (const k in B.orc) if (!B.orcUpd[k] && !S.orc[k]) S.orc[k] = B.orc[k];
       if ((S.mig || 0) >= 21) normalizaCats21();
-      save(); render();
+      HMOT = 'juntou um backup'; save(); render();
       sheet(`<div style="text-align:center"><div style="color:var(--acc2);display:flex;justify-content:center">${ti('circle-check', 44)}</div><h2>Backup juntado</h2><p class="muted">${novos} lançamento(s) novo(s) de ${esc(donoNome(B.de) || 'outro celular')}${atual ? ` e ${atual} atualizado(s)` : ''}.</p><button class="btn pri full" data-fechar>Ok</button></div>`);
     }
   } catch (err) { toast(err.message || 'Não consegui abrir o backup'); }
