@@ -2,7 +2,7 @@
 // O app em si: abre na hora com a cópia guardada e busca a versão nova por trás (a próxima abertura já vem atualizada;
 // quando um sw.js novo é instalado, a tela mostra "Nova versão pronta").
 // Bibliotecas e fontes: usa a cópia guardada e atualiza em segundo plano.
-const CACHE = 'financas-v63';
+const CACHE = 'financas-v64';
 const LOGOS = ['nubank', 'sicredi', 'inter', 'mercado-pago', 'mercado-credito', 'caju', 'flash', 'bonuscred', 'shopee', 'riachuelo'].map(n => './logo-' + n + '.png');
 const APP = ['./', './index.html', './manifest.webmanifest', './gema-192.png', './gema-512.png', './gema-180.png', ...LOGOS];
 const EXTERNOS = /^https:\/\/(cdnjs\.cloudflare\.com\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|api\.fontshare\.com\/|cdn\.fontshare\.com\/|www\.gstatic\.com\/firebasejs\/|cdn\.jsdelivr\.net\/npm\/@?tesseract)/;

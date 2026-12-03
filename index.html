@@ -6214,6 +6214,7 @@ function editarContrato(c, pre) {
     Object.assign(b, { tipo, nome, dono: q('#ct-dono').value, banco: q('#ct-banco').value.trim() || undefined, chaves: q('#ct-ch').value.split(',').map(x => x.trim()).filter(Boolean), upd: Date.now() });
     if (tipo !== 'financ') delete b.bem; else b.bem = b.bem || 'casa';
     if (!doPdf) {
+      if (mcOn() && modo !== 'extra' && !(int('#ct-dia') >= 1) && !q('#ct-pd').value) { toast('Informe o dia do vencimento do Mercado Crédito'); q('#ct-dia').focus(); return; }
       const L = monta(); if (!L) { toast('Preencha quantidade, valor e 1º vencimento das parcelas'); return; }
       const ev = num('#ct-ev');
       b.entrada = ev ? { valor: ev, data: q('#ct-ed').value || '', pago: q('#ct-ep').checked, pagoEm: q('#ct-ep').checked ? (b.entrada && b.entrada.pagoEm) || q('#ct-ed').value || undefined : undefined } : undefined;
@@ -6236,7 +6237,10 @@ function editarContrato(c, pre) {
     } else if (b.mc) { delete b.mc; delete b.modo; delete b.produto; delete b.vista; PAGOS_MC = null; }
     { const bv = q('#ct-bemv'); if (bv && fin()) { const t = bv.value.trim(), v = Math.abs(P.money(t)); if (t && v > 0) { if (v !== b.bemValor) { b.bemHist = (b.bemHist || []).filter(h => h.data !== today()).concat([{ data: today(), valor: v }]); b.bemValor = v; } } else if (!t) { delete b.bemValor; delete b.bemHist; } } }
     if (novo) S.contratos.push(b);
-    baixaContratos(); save(); s.remove(); render(); toast('Dívida salva');
+    baixaContratos(); save(); s.remove();
+    // compra nova do Mercado Crédito: leva para Mais › Crédito em app e loja, com o cartão dela aberto
+    const mcNovo = novo && b.mc; if (mcNovo) { V.tab = 'ajustes'; V.maisSec = 'g-credito'; V.credAb = 'mc:' + b.dono; }
+    render(); toast(mcNovo ? 'Salvo em Crédito em app e loja › Mercado Crédito' : 'Dívida salva'); if (mcNovo) window.scrollTo(0, 0);
   };
 }
 
@@ -6712,6 +6716,7 @@ function editarConta(c, grupo, pre = {}) {
     <div class="tiny" style="margin-top:4px">A logo vem da conta. Guardar e Resgatar mexem nas duas.</div></div>
   <div id="cc-libw"><label class="l">${grupo === 'credito' ? 'Loja ou app' : grupo === 'conta' ? 'Banco ou benefício' : 'Banco'}</label>
   <div class="logolib" id="cc-lib">${libOrd.map(l => `<button type="button" data-logo="${l}" class="${l === logoAtual ? 'on' : ''}"><img src="logo-${l}.png?v=55" alt=""><span>${esc(LOGO_NOME[l])}</span></button>`).join('')}
+    ${novo && grupo === 'credito' ? `<button type="button" id="cc-mcnovo"><img src="logo-mercado-credito.png?v=55" alt=""><span>Mercado Crédito</span></button>` : ''}
     <button type="button" id="cc-ico" class="${b.icone ? 'on' : ''}"><span class="up" id="cc-ico-prev">${b.icone ? `<img src="${esc(b.icone)}" alt="">` : ti('photo-plus', 20)}</span><span>Outra foto</span></button></div>
   <div class="tiny" id="cc-preset" style="margin-top:6px"></div></div>
   <input type="file" accept="image/*" id="cc-ico-in" class="hide">
@@ -6747,6 +6752,8 @@ function editarConta(c, grupo, pre = {}) {
   let icone = b.icone, logo = logoAtual, nomePreset = '';
   const prevIco = () => { s.querySelectorAll('[data-logo]').forEach(x => x.classList.toggle('on', !icone && x.dataset.logo === logo)); s.querySelector('#cc-ico').classList.toggle('on', !!icone); s.querySelector('#cc-ico-prev').innerHTML = icone ? `<img src="${esc(icone)}" alt="">` : ti('photo-plus', 20); };
   s.querySelector('#cc-ico').onclick = () => s.querySelector('#cc-ico-in').click();
+  // Mercado Crédito não é uma loja com fatura: abre o cadastro de compra/empréstimo já com Mercado Pago e a pessoa escolhida
+  if (s.querySelector('#cc-mcnovo')) s.querySelector('#cc-mcnovo').onclick = () => { const dono = s.querySelector('#cc-dono').value || b.dono; s.remove(); editarContrato(null, { tipo: 'emprestimo', banco: 'Mercado Pago', mc: true, modo: 'produto', dono }); };
   // escolher a logo da biblioteca preenche o que o app já sabe dessa instituição
   s.querySelectorAll('[data-logo]').forEach(x => x.onclick = () => {
     logo = x.dataset.logo; icone = undefined; prevIco();
