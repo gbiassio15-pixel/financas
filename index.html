@@ -5951,17 +5951,18 @@ function resumoMC(L, dono) {
 // Mercado Crédito de uma pessoa: o limite total desconta as parcelas com juros (por isso pode passar do limite)
 function mcDados(dono) {
   const L = S.contratos.filter(c => ehMC(c) && c.dono === dono && restoContrato(c) > 0.009), R = resumoMC(L, dono), lm = (S.mcLimite || {})[dono] || {};
-  const usado = r2(L.reduce((a, c) => a + restoContrato(c), 0)), jurAb = r2(Object.values(R.jm).reduce((a, v) => a + v, 0)), dia = lm.dia || diaLinhaDe({ dono }) || null;
+  const usado = r2(L.filter(c => c.modo !== 'extra').reduce((a, c) => a + restoContrato(c), 0)), usadoExtra = r2(L.filter(c => c.modo === 'extra').reduce((a, c) => a + (+c.liberado || restoContrato(c)), 0)), jurAb = r2(Object.values(R.jm).reduce((a, v) => a + v, 0)), dia = lm.dia || diaLinhaDe({ dono }) || null;
   const pv = L.map(c => (c.parcelas || []).find(x => !x.pago)).filter(Boolean).map(x => x.venc).sort()[0] || null;
-  return { L, R, usado, jurAb, lim: lm.lim || 0, extra: lm.extra || 0, dia, em: lm.em, prox: pv };
+  return { L, R, usado, jurAb, lim: lm.lim || 0, extra: lm.extra || 0, usadoExtra, dia, em: lm.em, prox: pv };
 }
 const donosMCtodos = () => [...new Set((S.contratos || []).filter(c => ehMC(c)).map(c => c.dono))];
 const donosMCabertos = () => [...new Set(S.contratos.filter(c => ehMC(c) && restoContrato(c) > 0.009).map(c => c.dono))].filter(d => V.quem === 'all' || d === V.quem);
 function limiteMC(dono) {
   const a = (S.mcLimite || {})[dono] || {}, v = x => x ? String(x.toFixed(2)).replace('.', ',') : '';
   const s = sheet(`<div class="row between"><h2 style="margin:0">Limite do Mercado Crédito</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x')}</button></div>
-    <p class="small muted" style="margin-top:6px">Anote o limite total da linha${dono !== 'casa' ? ' de ' + esc(pnome(dono)) : ''} (ex.: R$ 1.100). O app desconta as parcelas que faltam, com juros, para mostrar o que está livre.</p>
-    <div class="grid2"><div><label class="l">Limite total</label><input class="f" id="ml-l" inputmode="decimal" value="${v(a.lim)}" placeholder="R$ 0,00"></div><div><label class="l">Dinheiro Extra</label><input class="f" id="ml-e" inputmode="decimal" value="${v(a.extra)}" placeholder="não tem"></div></div>
+    <p class="small muted" style="margin-top:6px">Anote o limite total da linha (sem o Dinheiro Extra)${dono !== 'casa' ? ' de ' + esc(pnome(dono)) : ''} (ex.: R$ 1.100). O app desconta as parcelas que faltam, com juros, para mostrar o que está livre.</p>
+    <div class="grid2"><div><label class="l">Limite total</label><input class="f" id="ml-l" inputmode="decimal" value="${v(a.lim)}" placeholder="R$ 0,00"></div><div><label class="l">Limite do Dinheiro Extra</label><input class="f" id="ml-e" inputmode="decimal" value="${v(a.extra)}" placeholder="não tem"></div></div>
+    <div class="tiny" style="margin-top:4px">O Dinheiro Extra tem limite próprio: ele não desconta do limite total. Cada Dinheiro Extra cadastrado desconta só deste limite.</div>
     <label class="l">Dia do vencimento da linha</label><input class="f" id="ml-d" inputmode="numeric" value="${a.dia || diaLinhaDe({ dono }) || ''}" placeholder="ex.: 6">
     <div class="tiny" style="margin-top:4px">Se mudar no app do Mercado Pago (“Alterar data”), mude aqui: vale para as próximas compras.</div>
     <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ml-ok">Salvar</button></div>`);
@@ -6388,14 +6389,14 @@ function listaCredito(L) {
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn sm" data-credver="${c.id}" style="flex:1">${ti('list', 15)} Compras</button><button class="btn sm" data-credlim="${c.id}" style="flex:1">${ti('refresh', 15)} Atualizar limite</button><button class="iconbtn" data-cartaod="${c.id}" aria-label="Detalhes" style="box-shadow:none">${ti('dots', 18)}</button></div></div>`;
   };
   const linhaMC = d => { const D = mcDados(d), pc = D.lim ? Math.min(100, D.usado / D.lim * 100) : 0, R = D.R;
-    const s2 = [R.prox ? 'parcelas de ' + esc(MESC[+R.prox.m.slice(5) - 1]) + (D.prox ? ' · vence ' + esc(dshort(D.prox)) : '') : '', D.lim ? (D.usado > D.lim ? `<span style="color:var(--red)">passou ${esc(brl0(D.usado - D.lim))}</span> do limite de ${esc(brl0(D.lim))}` : 'livre ' + esc(brl0(D.lim - D.usado)) + ' de ' + esc(brl0(D.lim))) : '<span style="color:var(--amb)">anotar o limite</span>', D.extra ? 'extra ' + esc(brl0(D.extra)) : ''].filter(Boolean).join(' · ');
+    const s2 = [R.prox ? 'parcelas de ' + esc(MESC[+R.prox.m.slice(5) - 1]) + (D.prox ? ' · vence ' + esc(dshort(D.prox)) : '') : '', D.lim ? (D.usado > D.lim ? `<span style="color:var(--red)">passou ${esc(brl0(D.usado - D.lim))}</span> do limite de ${esc(brl0(D.lim))}` : 'livre ' + esc(brl0(D.lim - D.usado)) + ' de ' + esc(brl0(D.lim))) : '<span style="color:var(--amb)">anotar o limite</span>', D.extra ? 'extra livre ' + esc(brl0(Math.max(0, D.extra - D.usadoExtra))) : ''].filter(Boolean).join(' · ');
     return `<div class="it" data-credab="mc:${d}" style="flex-wrap:wrap">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' })}<div class="mid"><div class="t">Mercado Crédito</div><div class="s" style="white-space:normal">${s2}</div></div><div style="text-align:right"><div class="val small">${esc(brl(R.prox ? R.prox.v : 0))}</div><div class="tiny">a pagar</div></div>
       ${D.lim ? `<div class="limbar ${pc >= 95 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="flex-basis:100%;margin:8px 0 0 52px;height:5px"><i style="width:${pc.toFixed(1)}%"></i></div>` : ''}</div>`; };
   const painelMC = d => { const D = mcDados(d), R = D.R, melhor = D.dia ? (D.dia - 10 + 30) % 30 + 1 : null;
     const rows = R.ms.slice(0, 3).map(m => [D.dia ? dshort(m + '-' + String(Math.min(D.dia, 28)).padStart(2, '0')) : MES[+m.slice(5) - 1], r2(R.pm[m]), r2(R.jm[m] || 0)]);
     return `<div style="background:var(--bg);border-radius:14px;padding:12px;margin:2px 0 10px">
       ${D.lim ? `<div class="row between small" style="gap:8px;flex-wrap:wrap"><span class="muted">Usado ${esc(brl(D.usado))} (com juros)</span><span>${D.usado > D.lim ? `<b style="color:var(--red)">Passou ${esc(brl(D.usado - D.lim))}</b>` : `<b style="color:var(--grn)">Livre ${esc(brl(D.lim - D.usado))}</b>`} <span class="muted">de ${esc(brl(D.lim))}</span></span></div>${barra(D.usado, D.lim)}${D.em ? `<div class="tiny" style="margin-top:4px">limite anotado em ${esc(dshort(D.em))}</div>` : ''}` : `<div class="small" style="color:var(--amb)">Anote o limite total da linha (o do app do Mercado Pago).</div>`}
-      ${D.extra ? `<div class="row between small" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--ambbg)"><span>${ti('bolt', 14, 'style="vertical-align:-2px;color:var(--amb)"')} Limite extra (Dinheiro Extra)</span><b>${esc(brl(D.extra))}</b></div>` : ''}
+      ${D.extra ? `<div class="row between small" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--ambbg)"><span>${ti('bolt', 14, 'style="vertical-align:-2px;color:var(--amb)"')} Dinheiro Extra${D.usadoExtra > 0.009 ? ' · usado ' + esc(brl(D.usadoExtra)) : ''}</span><b>${D.usadoExtra > D.extra ? `<span style="color:var(--red)">passou ${esc(brl(D.usadoExtra - D.extra))}</span>` : 'livre ' + esc(brl(D.extra - D.usadoExtra))} <span class="muted" style="font-weight:500">de ${esc(brl(D.extra))}</span></b></div>` : ''}
       <div class="row" style="gap:8px;margin-top:10px">${quad('Vencimento', D.dia ? 'todo dia ' + D.dia : '—')}${quad('Melhor dia de compra', melhor ? 'dia ' + melhor : '—')}</div>
       ${D.usado > 0.009 ? split(D.usado, D.jurAb, '#3FA34D') : ''}
       ${proxL(rows)}
