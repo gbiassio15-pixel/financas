@@ -1,6 +1,13 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '67.3';
+const VERSAO = '67.4';
 const NOVIDADES = {
+  '67.4': [
+    'Mercado Crédito, BônusCred e Shopee ficam na mesma tela: as compras do Mercado Crédito aparecem dentro do cartão dele, sem sair para Dívidas ou Lançamentos.',
+    'Lançar no Mercado Crédito pergunta "Compra, Dinheiro na conta ou Dinheiro Extra", igual aos outros apps.',
+    'A Riachuelo passa a ser cartão de crédito e sai de Crédito em app.',
+    'Novo "Pagar fatura" no cartão: lança a saída da conta, baixa as compras do mês e separa juros e multa quando pagou a mais.',
+    'Lê o novo extrato do cliente do BônusCred (parcelas pagas e em aberto).'
+  ],
   '67.3': [
     'Crédito em app: ao escolher Shopee, BônusCred ou outro app, você diz se foi Compra ou Dinheiro na conta.',
     'Dinheiro na conta: informe o valor recebido, a parcela e quantas; o juros (e IOF) é calculado sozinho e só ele conta como gasto.',

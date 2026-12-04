@@ -599,6 +599,14 @@ P.parsePDF = function (lines, refYear) {
       const venc = P.date(m[3]);
       rows.push({ data: P.addDays(venc, -30), venc, valor: -Math.abs(P.money(m[5])), desc: m[2].trim(), fitid: 'bc:' + m[1], obs: m[4].trim(), aberto: true });
     }
+    // "Extrato do cliente" da central: DOCUMENTO+FORNECEDOR, vencimento com ano de 2 dígitos e valor; * = parcela já paga, # = recebida aguardando liberação, ! = ligada a boleto
+    if (!rows.length) for (const t of all) {
+      const m = t.match(/^\s*(\d{3,}-\d+)\s*(\D.*?)\s+(\d{2}\/\d{2}\/\d{2})\s+([\d.]+,\d{2})\s*([*#!]?)\s*$/);
+      if (!m) continue;
+      const venc = P.date(m[3].slice(0, 6) + '20' + m[3].slice(6)), r = { data: P.addDays(venc, -30), venc, valor: -Math.abs(P.money(m[4])), desc: m[2].trim(), fitid: 'bc:' + m[1] };
+      if (m[5] === '*' || m[5] === '#') r.pagoEm = venc; else r.aberto = true;
+      rows.push(r);
+    }
     return { formato: 'PDF', banco: 'BônusCred', tipo: 'loja', prazo: 30, rows };
   }
 
@@ -1031,6 +1039,7 @@ function migra() {
   { const agora = Date.now(); let k = 0; for (const t of S.tx) if (!t.del && contaMorta(t.conta)) { t.del = true; t.upd = agora; k++; } if (k) { console.log('lançamentos de conta apagada:', k); salvaLocal(); } try { if (baixaContratos()) salvaLocal(); } catch (e) { console.warn(e); } }
   if (S.mig < 24) { const j = (S.cats.despesa || []).find(c => c.nome === 'Juros e tarifas'); if (j && !j.subs.includes('Juros de parcelamento')) j.subs.splice(3, 0, 'Juros de parcelamento'); S.mig = 24; salvaLocal(); }
   if (S.mig < 25) migra25();
+  if (S.mig < 26) migra26();
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
   try { if (!SNAP) snapTudo(); } catch (e) { console.warn(e); }
 }
@@ -1114,6 +1123,8 @@ function garanteSubs() {
   for (const t of S.tx) { if (t.del || t.tipo !== 'despesa' || !t.cat || !t.sub) continue; const c = (S.cats.despesa || []).find(x => x.nome === t.cat); if (c && !(c.subs || []).includes(t.sub)) { (c.subs = c.subs || []).push(t.sub); n++; } }
   if (n) S.catsUpd = ag;
 }
+// Riachuelo é cartão de crédito (fatura mensal), não crédito em app
+function migra26() { const ag = Date.now(); for (const c of S.contas || []) if (c.tipo === 'loja' && /RIACHUELO|MIDWAY/.test(P.norm((c.nome || '') + ' ' + (c.banco || '') + ' ' + (c.logo || '')))) { c.tipo = 'cartao'; c.upd = ag; } S.mig = 26; salvaLocal(); }
 function migra25() { normalizaCats67(true); garanteSubs(); S.mig = 25; salvaLocal(); }
 // também roda depois de juntar backup antigo: tudo que vier com nome velho passa para o novo
 function normalizaCats21() {
@@ -3523,6 +3534,13 @@ function lojaTipoSheet(c) {
     if (x.dataset.lt === 'compra') editarTx(null, { sinal: -1, conta: c.id });
     else editarContrato(null, { tipo: 'emprestimo', banco: c.nome, appConta: c.id, dono: c.dono && c.dono !== 'casa' ? c.dono : S.eu, nome: 'Dinheiro ' + c.nome }); });
 }
+// Mercado Crédito: o mesmo "o que foi?" dos outros apps
+function mcTipoSheet(dono) {
+  const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Mercado Crédito</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 10px">O que você fez no app?</p>
+    <div class="menu">${[['produto', 'shopping-bag', '#E0762F', 'Compra', 'Produto no Mercado Livre, parcelado'], ['dinheiro', 'cash', '#11935A', 'Dinheiro na conta', 'Empréstimo do app: valor recebido, parcelas e juros'], ['extra', 'bolt', '#F08C00', 'Dinheiro Extra', 'Limite à parte, paga em até 28 dias']].map(([m, ic, cor, t, d]) => `<div class="linha" data-mct="${m}" style="cursor:pointer">${icBox(ic, cor, 40)}<div class="mid"><div class="t">${t}</div><div class="s">${d}</div></div>${ti('chevron-right', 16)}</div>`).join('')}</div>`);
+  s.querySelectorAll('[data-mct]').forEach(x => x.onclick = () => { s.remove(); editarContrato(null, { tipo: 'emprestimo', banco: 'Mercado Pago', mc: true, modo: x.dataset.mct, dono }); });
+}
 // crédito em app: escolhe o app e depois o tipo
 function credAppSheet() {
   const L = ordemContas(ativas().filter(c => c.tipo === 'loja' && !c.oculta));
@@ -3532,7 +3550,7 @@ function credAppSheet() {
     ${L.map(c => `<div class="linha" data-ca="${c.id}" style="cursor:pointer">${logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc(pnome(c.dono))} · ${cobraDe(c) === 'prazo' ? 'vence em ' + (c.prazo || 30) + ' dias' : 'fatura'}</div></div>${ti('chevron-right', 16)}</div>`).join('')}</div>
     <button class="btn full" data-ca="novo" style="margin-top:10px">${ti('plus', 16)} Outro app ou loja</button>`);
   s.querySelectorAll('[data-ca]').forEach(x => x.onclick = () => { const k = x.dataset.ca; s.remove();
-    if (k === 'mc') editarContrato(null, { tipo: 'emprestimo', banco: 'Mercado Pago', mc: true, modo: 'produto', dono: S.eu });
+    if (k === 'mc') mcTipoSheet(S.eu);
     else if (k === 'novo') editarConta(null, 'credito');
     else lojaTipoSheet(conta(k)); });
 }
@@ -6314,7 +6332,7 @@ function editarContrato(c, pre) {
   const normais = P0 ? P0.filter(x => !x.final) : [], finais = P0 ? P0.filter(x => x.final) : [];
   const ini = { qtd: P0 ? (b.valorTotal ? normais.length : P0.length) : (b.total || ''), valor: P0 ? (normais.find(x => !x.reaj) || normais[0] || P0[0]).valor : (b.parcela || ''), venc: P0 ? P0[0].venc : (b.total ? base : ''), pagas: P0 ? P0.filter(x => x.pago).length : (b.pagas || 0) };
   const n2 = v => v === '' || v == null ? '' : String(v).replace('.', ',');
-  const s = sheet(`<div class="row between" style="margin-bottom:6px">${novo ? `<button class="iconbtn" id="ct-volta" aria-label="Voltar" style="box-shadow:none;background:var(--soft)">${ti('chevron-left', 18)}</button>` : ''}<h2 style="margin:0;flex:1${novo ? ';margin-left:10px' : ''}">${novo ? TIT[b.tipo] || 'Nova dívida' : 'Editar dívida'}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x')}</button></div>
+  const s = sheet(`<div class="row between" style="margin-bottom:6px">${novo ? `<button class="iconbtn" id="ct-volta" aria-label="Voltar" style="box-shadow:none;background:var(--soft)">${ti('chevron-left', 18)}</button>` : ''}<h2 style="margin:0;flex:1${novo ? ';margin-left:10px' : ''}">${b.mc ? (novo ? 'Mercado Crédito' : 'Editar compra') : novo ? TIT[b.tipo] || 'Nova dívida' : 'Editar dívida'}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x')}</button></div>
   ${novo ? `<input type="hidden" id="ct-tipo" value="${b.tipo}">` : `<label class="l">Tipo</label><select class="f" id="ct-tipo">${['emprestimo', 'financ', 'fgts', 'pessoa', 'outro'].map(k => `<option value="${k}" ${k === b.tipo ? 'selected' : ''}>${TIPOS_CONTRATO[k]}</option>`).join('')}</select>`}
   <div id="ct-bemw" ${fin() ? '' : 'style="display:none"'}><label class="l">O que é</label><div class="row wrap" style="gap:8px">${Object.entries(BENS).map(([k, n]) => `<button type="button" class="chip${(b.bem || 'casa') === k ? ' on' : ''}" data-bem="${k}">${k !== 'outro' ? ti(({ casa: 'home', carro: 'car', moto: 'motorbike' })[k], 16) + ' ' : ''}${n}</button>`).join('')}</div>
     <label class="l">Quanto vale hoje (opcional)</label><input class="f" id="ct-bemv" inputmode="decimal" value="${b.bemValor ? String(b.bemValor.toFixed(2)).replace('.', ',') : ''}" placeholder="ex.: 180.000,00"><div class="tiny" style="margin-top:4px">Entra no patrimônio do lado do que vocês têm. Atualize quando quiser; o app guarda o histórico.</div></div>
@@ -6654,7 +6672,8 @@ function listaCredito(L) {
       <div class="row" style="gap:8px;margin-top:10px">${quad('Vencimento', D.dia ? 'todo dia ' + D.dia : '—')}${quad('Melhor dia de compra', melhor ? 'dia ' + melhor : '—')}</div>
       ${D.usado > 0.009 ? split(D.usado, D.jurAb, '#3FA34D') : ''}
       ${proxL(rows)}
-      <div class="row" style="gap:8px;margin-top:12px"><button class="btn sm" data-credver="mc:${d}" style="flex:1">${ti('list', 15)} ${D.L.length} ${D.L.length > 1 ? 'compras' : 'compra'}</button><button class="btn sm" data-mclim="${d}" style="flex:1">${ti('refresh', 15)} Atualizar limite</button></div></div>`; };
+      ${D.L.length ? `<div class="grupo-t" style="margin-top:12px">${D.L.length} ${D.L.length > 1 ? 'compras e empréstimos' : 'compra ou empréstimo'}</div><div class="menu">${D.L.slice().sort((a, b) => ((a.parcelas || []).find(x => !x.pago) || {}).venc > ((b.parcelas || []).find(x => !x.pago) || {}).venc ? 1 : -1).map(c => { const p = (c.parcelas || []).find(x => !x.pago), n = (c.parcelas || []).length, ok = (c.parcelas || []).filter(x => x.pago).length, atr = p && p.venc < today(); return `<div class="linha" data-mcc="${c.id}" style="cursor:pointer;padding:8px 0"><div class="mid"><div class="t small">${esc(c.nome)}</div><div class="s tiny" style="${atr ? 'color:var(--red)' : ''}">${esc(MODOS_MC[c.modo] || 'Crédito')} · ${n > 1 ? ok + '/' + n + ' pagas' : '1 pagamento'}${p ? ' · ' + (atr ? 'venceu ' : 'vence ') + esc(dshort(p.venc)) : ''}</div></div><b class="small">${esc(brl(restoContrato(c)))}</b></div>`; }).join('')}</div>` : ''}
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn sm" data-mcnovo="${d}" style="flex:1">${ti('plus', 15)} Lançar</button><button class="btn sm" data-mclim="${d}" style="flex:1">${ti('refresh', 15)} Atualizar limite</button></div></div>`; };
   return blocos.map(([d, X, m]) => `<div class="dayh">${esc(d === 'casa' ? 'Casa' : pnome(d))}</div>` + (m ? [`<div class="card" style="padding:4px 14px"><div class="list">${linhaMC(d)}</div>${V.credAb === 'mc:' + d ? painelMC(d) : ''}</div>`] : []).concat(X.map(c => `<div class="card" style="padding:4px 14px"><div class="list">${itemConta(c).replace('data-cartaod="', 'data-credab="')}</div>${V.credAb === c.id ? painel(c) : ''}</div>`)).join('')).join('');
 }
 const corLogo = c => ({ shopee: '#E8520A', bonuscred: '#003365', riachuelo: '#333', 'mercado-pago': '#00B1EA' })[c.logo || (bancoDe(c) || [])[4]] || 'var(--acc)';
@@ -6676,6 +6695,8 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-credab]'); if (a && V.tab === 'ajustes') { V.credAb = V.credAb === a.dataset.credab ? null : a.dataset.credab; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
   const l = e.target.closest('[data-credlim]'); if (l) { limiteLoja(conta(l.dataset.credlim)); return; }
   const m = e.target.closest('[data-mclim]'); if (m && V.tab === 'ajustes') { limiteMC(m.dataset.mclim); return; }
+  const mn = e.target.closest('[data-mcnovo]'); if (mn) { e.stopPropagation(); mcTipoSheet(mn.dataset.mcnovo); return; }
+  const mcc = e.target.closest('[data-mcc]'); if (mcc) { e.stopPropagation(); const c = S.contratos.find(x => x.id === mcc.dataset.mcc); if (c) detalheContrato(c); return; }
   const v = e.target.closest('[data-credver]'); if (v) { limpaFiltros(); V.fConta = v.dataset.credver; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
   const mv = e.target.closest('[data-mcver]'); if (mv) { const g = gruposDivAbertos(); const o = {}; for (const k of ['emp', 'fin', 'quit', 'out']) o[k] = g[k]; o['mc:' + mv.dataset.mcver] = true; try { localStorage.setItem('gema-div-grupos', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('gema-div-grupos') || '{}'), o))); } catch (e) { } V.tab = 'dividas'; render(); window.scrollTo(0, 0); }
 });
@@ -6893,6 +6914,35 @@ function iconeDeImagem(f) { return new Promise((ok, err) => { const img = new Im
 // detalhe de uma conta (cartão colorido, cofrinhos, dados para reconhecer Pix, aparência)
 const CORES_BANCO = ['#820AD1', '#3E8E2F', '#009EE3', '#FF7A00', '#1F4E9C', '#E3262E', '#EE4D2D', '#F2416B', '#E6007E', '#2B2B2B', '#0E9AA7', '#607D8B'];
 // detalhe de cartão / crédito em loja: limite, fatura ou parcelas da vez, melhor dia e próximos meses
+// pagar a fatura à mão: o pagamento sai da conta, as compras do mês ficam pagas e o que passou do valor da fatura vira juros e multa
+function pagarFaturaSheet(c, mk0) {
+  const hoje = today(), abertas = m => live().filter(t => t.conta === c.id && naFatura(t) && mesDe(t) === m && !t.pagoEm && !t.juros && t.valor < 0 && (t.aberto || (t.venc && t.venc >= hoje) || (t.venc && t.venc < hoje)));
+  const meses = [...new Set(live().filter(t => t.conta === c.id && naFatura(t) && !t.pagoEm && !t.juros && t.valor < 0 && t.venc).map(mesDe))].sort().filter(m => abertas(m).length);
+  if (!meses.length) { toast('Nada em aberto neste cartão'); return; }
+  let mk = mk0 && meses.includes(mk0) ? mk0 : (meses.find(m => m >= mkey(hoje)) || meses[0]);
+  const contas = ativas().filter(x => x.tipo === 'conta'), pad = (c.pagaPor && contas.find(x => x.id === c.pagaPor)) || contas.find(x => x.dono === c.dono) || contas[0];
+  const tot = m => r2(abertas(m).reduce((a, t) => a - t.valor, 0)), venc = m => abertas(m).reduce((v, t) => !v || (t.venc && t.venc < v) ? t.venc : v, '');
+  const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Pagar fatura · ${esc(c.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <label class="l">Fatura</label><select class="f" id="pf-mes">${meses.map(m => `<option value="${m}" ${m === mk ? 'selected' : ''}>${esc(MES[+m.slice(5) - 1])}${m.slice(0, 4) !== hoje.slice(0, 4) ? ' ' + m.slice(0, 4) : ''} · ${esc(brl(tot(m)))}</option>`).join('')}</select>
+    <div class="grid2"><div><label class="l">Valor pago (R$)</label><input class="f" id="pf-v" inputmode="decimal"></div><div><label class="l">Data</label><input class="f" id="pf-d" type="date" value="${hoje}"></div></div>
+    <label class="l">Pago com</label><select class="f" id="pf-c"><option value="">Não lançar a saída da conta</option>${contas.map(x => `<option value="${x.id}" ${pad && x.id === pad.id ? 'selected' : ''}>${esc(x.nome)} · ${esc(pnome(x.dono))}</option>`).join('')}</select>
+    <div class="card" id="pf-res" style="margin:10px 0 0;padding:10px 12px"></div>
+    <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="pf-ok">Confirmar</button></div>`);
+  const q = x => s.querySelector(x), val = () => Math.abs(P.money(q('#pf-v').value)) || 0;
+  const calc = () => { const T = tot(q('#pf-mes').value), V = val(), dif = r2(V - T), atraso = q('#pf-d').value > venc(q('#pf-mes').value);
+    q('#pf-res').innerHTML = `<div class="row between small"><span>Compras da fatura</span><b>${esc(brl(T))}</b></div><div class="row between small"><span>Pago</span><b>${esc(brl(V))}</b></div>` +
+      (dif > 0.009 ? `<div class="row between small" style="color:var(--red)"><span>${atraso ? 'Juros e multa por atraso' : 'Juros e multa'}</span><b>${esc(brl(dif))}</b></div><div class="tiny">Vira gasto em ${esc(cn('div'))} › Juros.</div>` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial</span><b>faltam ${esc(brl(-dif))}</b></div><div class="tiny">As compras mais antigas ficam pagas; o resto continua em aberto.</div>` : '<div class="tiny">Pagamento exato.</div>'); };
+  const poe = () => { q('#pf-v').value = tot(q('#pf-mes').value).toFixed(2).replace('.', ','); calc(); };
+  poe(); q('#pf-mes').onchange = poe; q('#pf-v').oninput = calc; q('#pf-d').oninput = calc;
+  q('#pf-ok').onclick = () => { const m = q('#pf-mes').value, V = val(), D = q('#pf-d').value || hoje; if (!(V > 0)) { toast('Informe o valor pago'); return; }
+    const ag = Date.now(), L = abertas(m).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = tot(m), dif = r2(V - T), cid = q('#pf-c').value, pid = 'm:' + uid();
+    let resta = V; const baixa = [];
+    for (const t of L) { if (resta + 0.005 < -t.valor && dif < -0.009) break; resta -= -t.valor; baixa.push(t); }
+    for (const t of baixa) { t.pagoEm = D; t.pagoPor = pid; delete t.aberto; t.upd = ag; }
+    if (cid) S.tx.push({ id: pid, conta: cid, data: D, desc: 'Fatura ' + c.nome, nome: 'Pagamento ' + c.nome, valor: -V, tipo: 'pagdivida', cat: '', sub: '', cartao: c.id, cartaoFixo: c.id, manual: true, travado: true, criado: ag, upd: ag });
+    if (dif > 0.009) { const atraso = D > venc(m); S.tx.push({ id: c.id + '|juros|' + pid, conta: c.id, data: D, pagoEm: D, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + ' – fatura de ' + MES[+m.slice(5) - 1].toLowerCase(), valor: -dif, tipo: 'despesa', cat: cn('div'), sub: atraso ? 'Juros por atraso' : 'Juros e multas', juros: pid, manual: true, criado: ag, upd: ag }); }
+    save(); s.remove(); render(); toast(dif > 0.009 ? 'Fatura paga, com ' + brl(dif) + ' de juros e multa' : dif < -0.009 ? 'Pagamento parcial lançado' : 'Fatura paga'); };
+}
 function detalheCartaoSheet(c) {
   if (!c) return;
   const k = cobraDe(c), A = abertoCartao(c), hoje = today(), hm = mkey(hoje);
@@ -6913,9 +6963,11 @@ function detalheCartaoSheet(c) {
     ${k !== 'fatura' && A.parcelas.length === 0 && k === 'parcelas' ? `<div class="card empty small" style="margin-top:10px">Nenhuma parcela em aberto.</div>` : ''}
     ${meses.length ? `<div class="grupo-t">${k === 'fatura' ? 'Próximas faturas' : 'A pagar por mês'}</div><div class="menu">${meses.map(([m, v]) => `<div class="linha"><span class="mid small">${esc(nomeMes(m))}</span><b class="small">${esc(brl(v))}</b></div>`).join('')}</div>
       <div class="tiny" style="margin:6px 2px 0">Inclui as parcelas futuras de compras parceladas.</div>` : `<div class="card empty small" style="margin-top:10px">Nada a pagar neste cartão.</div>`}
-    <div class="grid2" style="margin-top:14px"><button class="btn" id="dk-lanc">${ti('list-details', 16)} Lançamentos</button><button class="btn" id="dk-ed2">${ti('settings', 16)} Configurar</button></div>`);
+    ${A.total > 0.004 ? `<button class="btn pri full" id="dk-pagar" style="margin-top:14px">${ti('credit-card-pay', 16)} Pagar fatura</button>` : ''}
+    <div class="grid2" style="margin-top:10px"><button class="btn" id="dk-lanc">${ti('list-details', 16)} Lançamentos</button><button class="btn" id="dk-ed2">${ti('settings', 16)} Configurar</button></div>`);
   const ed = () => { s.remove(); editarConta(c); };
   s.querySelector('#dk-edit').onclick = ed; s.querySelector('#dk-ed2').onclick = ed; if (s.querySelector('#dk-lim')) s.querySelector('#dk-lim').onclick = ed;
+  if (s.querySelector('#dk-pagar')) s.querySelector('#dk-pagar').onclick = () => { s.remove(); pagarFaturaSheet(c, prox && prox[0]); };
   s.querySelector('#dk-lanc').onclick = () => { s.remove(); limpaFiltros(); V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); };
 }
 document.addEventListener('click', e => { const x = e.target.closest('[data-cartaod]'); if (!x) return; e.stopPropagation(); detalheCartaoSheet(conta(x.dataset.cartaod)); }, true);
