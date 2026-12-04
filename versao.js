@@ -1,6 +1,19 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '67.1';
+const VERSAO = '67.3';
 const NOVIDADES = {
+  '67.3': [
+    'Crédito em app: ao escolher Shopee, BônusCred ou outro app, você diz se foi Compra ou Dinheiro na conta.',
+    'Dinheiro na conta: informe o valor recebido, a parcela e quantas; o juros (e IOF) é calculado sozinho e só ele conta como gasto.',
+    'Pode dizer em qual conta o dinheiro caiu: entra como dívida, não como receita.',
+    'Shopee: compras e dinheiro emprestado usam o mesmo limite. BônusCred: limite do empréstimo separado (campo novo na conta).'
+  ],
+  '67.2': [
+    'Categorias novas: 16 grupos (Moradia, Contas e serviços, Alimentação, Saúde, Veículos, Dívidas, Reservas, MEI…) com subcategorias e ícone próprios.',
+    'Agora dá para renomear a categoria (não só a subcategoria): lançamentos, regras, contas fixas e limites acompanham o novo nome.',
+    'Biblioteca com 300 ícones, todos pesquisáveis por nome.',
+    'Mercado Crédito deixou de aparecer como "Empréstimo" nos lançamentos e nos contratos.',
+    'Financiamento da casa fica em Moradia; carro e moto, em Dívidas. Juros, IOF e multas ficam dentro de Dívidas.'
+  ],
   '67.1': [
     'Tela Adicionar em blocos: Lançar, Crédito (Compra no cartão, Crédito em app, Paguei dívida ou fatura) e Planejar.',
     'Gasto novo com Mais opções: pago ou a pagar, vão me devolver, repetir todo mês e pagou parcela de dívida, já na criação.',
