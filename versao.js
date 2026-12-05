@@ -1,6 +1,17 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '67.4';
+const VERSAO = '67.5';
 const NOVIDADES = {
+  '67.5': [
+    'Fatura paga vira um bloco em Lançamentos: o pagamento, a conta de onde saiu, o desconto ou os juros e, embaixo, as compras da fatura como no extrato.',
+    'Fatura paga com pouca diferença (até R$ 5 ou 3%) vira desconto sozinha; pagar a mais vira juros e multa. O aviso aparece para você corrigir.',
+    'Novo "Faturas e pagamentos" no cartão e no crédito em app: cada mês com paga/atrasada/parcial, quanto pagou, juros e multa e o total para conferir com o banco.',
+    'Ligar pagamentos: o app sugere o pagamento certo pelo valor e pela data e liga com um toque; também dá para ligar a partir do pagamento.',
+    '"Bate com o banco?" na conta: compara o saldo do banco com o do app em qualquer dia e cria um ajuste, sem apagar nada.',
+    'O saldo da conta agora tem data (por exemplo, 31/12 do ano passado) e o botão +/Voltar/X no menu Adicionar.',
+    'Toque no nome do mês para escolher o mês numa grade. Início mostra o saldo do início do mês.',
+    'Importação: extrato de outra pessoa não cai mais na conta errada; empréstimo do Mercado Pago (aprovação, parcela e reembolso) lido certo.',
+    'Subcategorias repetidas viram uma só (Juros e multas, Tarifas e seguros, Cabelo, Cursos e capacitação, Cosméticos e perfumes…); lançamentos antigos acompanham.'
+  ],
   '67.4': [
     'Mercado Crédito, BônusCred e Shopee ficam na mesma tela: as compras do Mercado Crédito aparecem dentro do cartão dele, sem sair para Dívidas ou Lançamentos.',
     'Lançar no Mercado Crédito pergunta "Compra, Dinheiro na conta ou Dinheiro Extra", igual aos outros apps.',
