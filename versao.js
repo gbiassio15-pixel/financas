@@ -1,6 +1,15 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.2';
+const VERSAO = '68.3';
 const NOVIDADES = {
+  '68.3': [
+    'Nova conta ou cartão começa pelo banco: você escolhe o banco, marca o que tem lá (conta, guardado, cartão, crédito) e o app abre um cadastro por vez, já com a logo e o nome.',
+    'Para onde foi, Início e totais do mês: a compra de cartão conta no mês em que o dinheiro saiu (data do pagamento ligado). Um pagamento que cobre Nov, Dez e Jan aparece inteiro em janeiro, com o juros. Faturas ainda sem pagamento ligado continuam no mês da fatura.',
+    'Faturas: um pagamento pode cobrir várias faturas de uma vez (ex.: Nov, Dez e Jan do BônusCred). O que sobra vira juros e multa, o que falta vira desconto, e você vê o resultado antes de ligar.',
+    'Pagamentos já marcados como de um cartão aparecem em "Pagamentos para ligar" mesmo sem combinar com uma fatura; é só tocar em "Escolher faturas".',
+    'Juros de um pagamento que cobre vários meses aparece só uma vez (no último mês).',
+    'Lançamentos: resumo Efetivado e Previsto por conta, e a lista simples (sem ícones) com um toque.',
+    'O tipo "Investimento" agora se chama "Guardado".',
+  ],
   '68.2': [
     'Faturas: botão "Calcular juros" em cada mês com pagamento ligado (Shopee, BônusCred, cartões). Mostra o que saiu do banco, as compras ligadas e o total do banco, e só lança juros ou desconto quando você toca.',
     'Pagar fatura: quando o pagamento tem a mais que as compras do app, o padrão é juros e multa; se for compra que falta lançar, é só trocar a opção.',

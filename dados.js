@@ -711,7 +711,7 @@ function logoBanco(c, size = 40) {
   const img = c && c.icone ? c.icone : c && c.logo ? 'logo-' + c.logo + '.png?v=55' : b && b[4] ? 'logo-' + b[4] + '.png?v=55' : '';
   return `<div class="ic bk" style="width:${size}px;height:${size}px;background:${bg};color:${fg};font-size:${Math.round(size * 0.34)}px;border-radius:${Math.round(size * .32)}px">${esc(sig)}${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`;
 }
-const TIPOS_CONTA = { conta: 'Conta', cartao: 'Cartão de crédito', loja: 'Crédito em loja', beneficio: 'Benefício', invest: 'Investimento / cofrinho' };
+const TIPOS_CONTA = { conta: 'Conta', cartao: 'Cartão de crédito', loja: 'Crédito em loja', beneficio: 'Benefício', invest: 'Guardado' };
 const pessoa = id => S.pessoas.find(p => p.id === id);
 const pnome = id => id === 'casa' ? 'Casa' : ((pessoa(id) || {}).nome || '').split(' ')[0] || 'Pessoa ' + (S.pessoas.findIndex(p => p.id === id) + 1 || '');
 const quemOpts = () => [['all', 'Família'], ...S.pessoas.map(p => [p.id, pnome(p.id)])];

@@ -257,10 +257,12 @@ function economiaSheet(mk) {
       <div class="row between" style="border-top:1px solid var(--line);padding:10px 0"><b>Saldo de economia</b><b style="color:${E.tot - E.jur >= 0 ? 'var(--grn)' : 'var(--red)'}">${E.tot - E.jur < 0 ? '− ' : ''}${esc(brl(Math.abs(E.tot - E.jur)))}</b></div></div>`);
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-eco]')) economiaSheet(V.mes); });
+// v68.3: gasto de cartão conta no mês em que o dinheiro saiu (data do pagamento ligado); sem pagamento ligado fica no mês da fatura
+const mesGasto = t => (t.pagoEm && t.pagoPor && ehCart(conta(t.conta)) && t.valor < 0 ? t.pagoEm : (ehCart(conta(t.conta)) && t.venc ? t.venc : t.data)).slice(0, 7);
 function totaisMes(mk) {
   let ent = 0, desp = 0, entDiv = 0, pagDiv = 0; const porCat = {}, porSub = {}, porRec = {};
   for (const t of live()) {
-    if (!filtraQuem(t) || mesDe(t) !== mk) continue;
+    if (!filtraQuem(t) || mesGasto(t) !== mk) continue;
     if (t.tipo === 'receita') { if (interno(t) || ehEconomia(t)) continue; ent += t.valor; const k = t.cat || ''; porRec[k] = (porRec[k] || 0) + t.valor; continue; }
     if (t.tipo === 'transf' && t.valor > 0 && transfFora(t)) { ent += t.valor; porRec['Transferências recebidas'] = (porRec['Transferências recebidas'] || 0) + t.valor; continue; }
     if (t.tipo === 'entdivida') { if (t.valor <= 0) continue; entDiv += t.valor; ent += t.valor; porRec['Empréstimos recebidos'] = (porRec['Empréstimos recebidos'] || 0) + t.valor; continue; }

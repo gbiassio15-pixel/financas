@@ -1189,7 +1189,7 @@ function rResumo() {
     <div class="big">${totCx == null ? '—' : (totCx < 0 ? '− ' : '') + brlC(Math.abs(totCx))}</div>
     ${(() => { const A = L.filter(x => x.m && x.m.ini != null && !x.c.foraTotal && x.c.tipo !== 'invest'); return A.length ? `<div class="sep"><span>No início de ${esc(MES[+mk.slice(5) - 1].toLowerCase())}</span><b style="white-space:nowrap">${(() => { const v = A.reduce((a, x) => a + x.m.ini, 0); return (v < 0 ? '− ' : '') + esc(brl(Math.abs(v))); })()}</b></div>` : ''; })()}
     ${pv && pv.contas != null && !passado ? `<div class="sep"><span>Saldo previsto no fim do mês</span><b style="white-space:nowrap">${pv.contas < 0 ? '− ' : ''}${esc(brl(Math.abs(pv.contas)))}</b></div>` : ''}
-    ${(() => { const gu = S.contas.filter(c => ativa(c) && c.tipo === 'invest' && (V.quem === 'all' || c.dono === V.quem)).reduce((a, c) => a + (saldoConta(c) || 0), 0); return gu > 0.004 ? `<div class="sep"><span>Guardado nos cofrinhos</span><b>${esc(brl(gu))}</b></div>` : ''; })()}</div>
+    ${(() => { const gu = S.contas.filter(c => ativa(c) && c.tipo === 'invest' && (V.quem === 'all' || c.dono === V.quem)).reduce((a, c) => a + (saldoConta(c) || 0), 0); return gu > 0.004 ? `<div class="sep"><span>Guardado</span><b>${esc(brl(gu))}</b></div>` : ''; })()}</div>
   ${cardsContas(L)}
   ${recomecoBanner()}
   ${primeirosPassos()}
@@ -1912,17 +1912,33 @@ async function exportarAno(ano) {
 }
 
 // ================= LANÇAMENTOS =================
+// v68.3: resumo da conta no mês (aparece em Lançamentos ao filtrar uma conta): o que já aconteceu e o que está previsto
+function resumoContaMes() {
+  const c = conta(V.fConta); if (!c || !['conta', 'beneficio', 'invest'].includes(c.tipo)) return '';
+  const mk = V.mes, hoje = today(), hm = mkey(hoje), L = live().filter(t => t.conta === c.id && mkey(t.data) === mk && t.data <= hoje);
+  const ent = r2(L.filter(t => t.valor > 0).reduce((a, t) => a + t.valor, 0)), sai = r2(L.filter(t => t.valor < 0).reduce((a, t) => a - t.valor, 0));
+  const fim = mk === hm ? hoje : P.addDays(addMonth(mk, 1) + '-01', -1), sf = mk <= hm ? saldoEm(c, fim) : null;
+  const cards = S.contas.filter(x => x.tipo === 'cartao' && !x.arquivada && x.pagaPor === c.id);
+  const fat = mk < hm ? [] : cards.flatMap(x => resumoFaturas(x).filter(f => f.st !== 'paga' && f.venc && mkey(f.venc) === mk).map(f => ({ n: x.nome, v: f.falta > 0.009 ? f.falta : f.total, d: f.venc })));
+  const prev = r2(fat.reduce((a, f) => a + f.v, 0)), sp = mk >= hm && saldoConta(c) != null ? r2((mk === hm ? saldoConta(c) : saldoEm(c, hoje) || saldoConta(c)) - prev) : null;
+  const lin = (k, v, cor) => `<div class="row between small"${cor ? ` style="color:${cor}"` : ''}><span>${k}</span><b>${esc(brl(v))}</b></div>`;
+  return `<div class="card" style="margin:0 0 10px;padding:10px 12px"><div class="grid2"><div><div class="tiny" style="font-weight:600">Efetivado${mk === hm ? ' até hoje' : ''}</div>${lin('Entrou', ent, 'var(--grn)')}${lin('Saiu', sai, 'var(--red)')}${sf != null ? lin('Saldo em ' + dshort(fim), sf) : ''}</div>
+    <div><div class="tiny" style="font-weight:600">Previsto</div>${mk < hm ? '<div class="tiny">Mês já fechado</div>' : fat.length ? fat.map(f => lin('Fatura ' + esc(f.n) + ' · ' + esc(dshort(f.d)), -f.v, 'var(--red)')).join('') + (sp != null ? lin('Saldo depois', sp) : '') : '<div class="tiny">Nenhuma fatura de cartão sai desta conta neste mês</div>'}</div></div>
+    ${mk >= hm ? '<div class="tiny" style="margin-top:6px">Contas fixas e dívidas ainda não têm conta definida: aparecem em Falta pagar no Início.</div>' : ''}</div>`;
+}
 function rLanc() {
   const contas = S.contas.filter(c => V.quem === 'all' || c.dono === V.quem);
   const rv = itensRevisar(V.mes);
+  if (V.simples === undefined) { try { V.simples = !!localStorage.getItem('gema-simples'); } catch (x) { V.simples = false; } }
   const filtros = [/^mc:/.test(V.fConta) ? ['conta', 'Mercado Crédito ' + pnome(V.fConta.slice(3))] : /^g:/.test(V.fConta) ? ['conta', GRUPOS[V.fConta.slice(2)].nome] : V.fConta && conta(V.fConta) ? ['conta', conta(V.fConta).nome + ' ' + pnome(conta(V.fConta).dono)] : null, V.fCat ? ['cat', (V.fCat === '(sem)' ? 'Sem categoria' : V.fCat) + (V.fSub ? ' › ' + (V.fSub === '(sem)' ? 'sem subcategoria' : V.fSub) : '')] : null, V.fRec ? ['rec', V.fRec === '(sem)' ? 'Receita sem categoria' : V.fRec] : null].filter(Boolean);
-  $('#app').innerHTML = marcaTopo() + `<div class="topo"><div class="ola">Lançamentos</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
+  $('#app').innerHTML = marcaTopo() + `<div class="topo"><div class="ola">Lançamentos</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-simples aria-label="Lista simples" style="box-shadow:none;background:${V.simples ? 'var(--soft)' : 'none'}">${ti('list-details', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
   ${V.buscaAb || V.busca ? `<div style="position:relative;margin-bottom:10px"><input class="f" id="busca" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar em todos os meses" value="${esc(V.busca)}" style="padding-left:36px;border-radius:99px"><span style="position:absolute;left:12px;top:11px;color:var(--tx3)">${ti('search', 17)}</span></div>` : ''}
   ${navMes()}
+  ${resumoContaMes()}
   <div class="chips" style="margin-bottom:10px">${[['', 'Todos'], ['ent', 'Entradas'], ['sai', 'Saídas']].concat(['apagar', 'pagos', 'areceber', 'recebidos'].includes(V.fSt) ? [[V.fSt, { apagar: 'A pagar', pagos: 'Pagos', areceber: 'A receber', recebidos: 'Recebidos' }[V.fSt]]] : []).map(([k, n]) => `<button class="chip ${!V.revisar && (V.fSt || '') === k ? 'on' : ''}" data-fst="${k}">${n}</button>`).join('')}
     <button class="chip ${V.revisar ? 'on' : ''}" data-fx="rev" style="${V.revisar ? '' : rv.total ? 'background:var(--ambbg);color:var(--amb);border-color:transparent' : ''}">A revisar${rv.total ? ' ' + rv.total : ''}</button></div>
   ${filtros.length ? `<div class="chips" style="margin:-4px -16px 10px">${filtros.map(([k, n]) => `<button class="chip on" data-fx="${k}">${esc(n)} ${ti('x', 13, 'style="vertical-align:-2px"')}</button>`).join('')}</div>` : ''}
-  <div id="lista-lanc"></div><div id="selbar"></div>`;
+  <div id="lista-lanc" class="${V.simples ? 'simples' : ''}"></div><div id="selbar"></div>`;
   pintaLista();
   let tmr = null;
   const b = $('#busca'); if (b) { if (V.buscaAb && !V.busca) b.focus(); b.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => { V.busca = b.value; pintaLista(); }, 180); }; }
@@ -2064,6 +2080,7 @@ function acaoSel(tipo) {
     s.remove(); fim(n + ' atualizado(s)' + (pul ? ` · ${pul} transferência(s) ligada(s) ficaram como estavam` : ''), snap); };
 }
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-simples]')) { V.simples = !V.simples; try { localStorage.setItem('gema-simples', V.simples ? '1' : ''); } catch (x) {} render(); return; }
   if (e.target.closest('[data-selab]')) { V.sel = V.sel ? null : new Set(); render(); return; }
   if (e.target.closest('[data-selx]')) { V.sel = null; render(); return; }
   if (e.target.closest('[data-selall]')) { const ids = [...document.querySelectorAll('#lista-lanc [data-tx]')].map(el => el.dataset.tx); const todos = ids.every(id => V.sel.has(id)); ids.forEach(id => todos ? V.sel.delete(id) : V.sel.add(id)); pintaSel(); return; }

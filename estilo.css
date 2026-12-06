@@ -294,3 +294,9 @@ h1{font-weight:600}h2{font-weight:600;font-size:16px}.topo .ola{font-weight:600;
   .hb .hv { font-size: 10px; color: var(--tx3); white-space: nowrap; margin-bottom: 2px; }
   .hb .hm { font-size: 10px; color: var(--tx3); margin-top: 4px; }
   .linha.prev { opacity: .78; border: 1.5px dashed var(--line); border-radius: 12px; margin: 4px 0; padding-left: 8px; padding-right: 8px; }
+
+/* lista simples (Lançamentos): uma linha por lançamento, sem ícones */
+#lista-lanc.simples .icl{display:none}
+#lista-lanc.simples .linha{padding:6px 0;gap:8px}
+#lista-lanc.simples .linha .s{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lista-lanc.simples .linha.prev{padding-left:0}

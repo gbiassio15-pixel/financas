@@ -1680,7 +1680,7 @@ function rAjustes() {
   if ($('#bk-salvar')) $('#bk-salvar').onclick = salvarBackup;
   if ($('#bk-abrir')) $('#bk-abrir').onclick = () => { V.bkModo = 'abrir'; $('#bkIn').click(); };
   if ($('#bk-juntar')) $('#bk-juntar').onclick = () => { V.bkModo = 'juntar'; $('#bkIn').click(); };
-  if ($('#nova-conta')) $('#nova-conta').onclick = () => editarConta(null);
+  if ($('#nova-conta')) $('#nova-conta').onclick = () => novoPorBancoSheet();
   if ($('#nova-cat')) $('#nova-cat').onclick = () => editarCat(-1, V.catAba || 'despesa');
   document.querySelectorAll('[data-cataba]').forEach(x => x.onclick = () => { V.catAba = x.dataset.cataba; V.ordenarCat = false; render(); });
   if ($('#cat-ord')) $('#cat-ord').onclick = () => { V.ordenarCat = !V.ordenarCat; render(); };
@@ -1821,7 +1821,7 @@ document.addEventListener('click', e => {
   const mv = e.target.closest('[data-mcver]'); if (mv) { const g = gruposDivAbertos(); const o = {}; for (const k of ['emp', 'fin', 'quit', 'out']) o[k] = g[k]; o['mc:' + mv.dataset.mcver] = true; try { localStorage.setItem('gema-div-grupos', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('gema-div-grupos') || '{}'), o))); } catch (e) { } V.tab = 'dividas'; render(); window.scrollTo(0, 0); }
 });
 function ligaGrupo(g) {
-  if ($('#g-add')) $('#g-add').onclick = () => editarConta(null, g);
+  if ($('#g-add')) $('#g-add').onclick = () => (g === 'conta' || g === 'cartao') ? novoPorBancoSheet() : editarConta(null, g);
   if ($('#g-lanc')) $('#g-lanc').onclick = () => g === 'cartao' ? compraCartao() : g === 'credito' ? credAppSheet() : editarTx(null, { sinal: -1 });
   if ($('#g-ord')) $('#g-ord').onclick = () => { V.ordenar = !V.ordenar; render(); };
   document.querySelectorAll('[data-ord]').forEach(x => x.onclick = () => {
@@ -2082,7 +2082,9 @@ function resumoFaturas(c) {
     const pgs = ids.map(id => S.tx.find(x => x.id === id && !x.del)).filter(Boolean).sort((a, b) => a.data.localeCompare(b.data));
     const pv = {}; for (const x of pgs) pv[x.id] = x.fatAloc && x.fatAloc.al ? (x.fatAloc.al[mk] || 0) : r2(I.filter(t => t.pagoPor === x.id).reduce((a, t) => a - t.valor, 0) + live().filter(t => t.conta === c.id && t.juros === x.id && mesDe(t) === mk).reduce((a, t) => a - t.valor, 0));
     const pagoBanco = r2(Object.values(pv).reduce((a, v) => a + v, 0));
-    const jur = r2(live().filter(t => t.conta === c.id && t.juros && ids.includes(t.pagoPor || t.juros)).reduce((a, t) => a - t.valor, 0));
+    // v68.3: pagamento que cobre várias faturas: o juros aparece só na última (não repete em cada mês)
+    const ultMk = id => { const q = live().filter(t => t.conta === c.id && t.pagoPor === id && t.valor < 0 && !t.juros).map(mesDe), al = (S.tx.find(x => x.id === id) || {}).fatAloc; if (al && al.al) q.push(...Object.keys(al.al)); return q.sort().pop(); };
+    const jur = r2(live().filter(t => t.conta === c.id && t.juros && ids.includes(t.pagoPor || t.juros) && (ultMk(t.pagoPor || t.juros) || mk) === mk).reduce((a, t) => a - t.valor, 0));
     const desc = r2(live().filter(t => t.conta === c.id && t.valor > 0 && !ehCredPag(t) && ids.includes(t.pagoPor)).reduce((a, t) => a + t.valor, 0));
     const semLanc = I.filter(t => t.quitada && !t.pagoPor).length;
     const st = pagas.length === I.length ? 'paga' : pagas.length || pagoBanco > 0.009 ? 'parcial' : venc && venc < hoje ? 'atrasada' : 'aberta';
@@ -2098,20 +2100,22 @@ function sugestoesLigar(c) {
     const V = -pg.valor; let best = null;
     for (const f of Fs) { const dif = Math.abs(V - f.total), tol = tolDesc(f.total), dd = Math.abs((new Date(pg.data) - new Date(f.venc || pg.data)) / 864e5);
       if (dd > 45) continue; if (dif <= 0.009 || dif <= tol || (V > f.total && V - f.total <= Math.max(f.total * 0.25, 20))) { const score = dif + dd * 0.1; if (!best || score < best.score) best = { f, score }; } }
+    if (!best && pg.cartao === c.id && Fs.length) { out.push({ pg, f: null }); continue; }
     if (best && (pg.cartao === c.id || !pg.cartao && (!pg.desc || /fatura|cart|shopee|nubank|riachuelo|midway|shpp|bonus|b[oô]nus/i.test(pg.desc + ' ' + (pg.nome || ''))))) out.push({ pg, f: best.f });
   }
   return out;
 }
 function ligaPagamento(pg, c, mk) {
-  const I = itensFatura(c, mk).filter(t => !t.pagoEm).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = r2(I.reduce((a, t) => a - t.valor, 0)), V = -pg.valor, dif = r2(V - T), ag = Date.now();
+  const mks = Array.isArray(mk) ? mk : [mk]; // v68.3: um pagamento pode cobrir várias faturas (ex.: Nov, Dez e Jan)
+  const I = mks.flatMap(m => itensFatura(c, m)).filter(t => !t.pagoEm).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = r2(I.reduce((a, t) => a - t.valor, 0)), V = -pg.valor, dif = r2(V - T), ag = Date.now();
   const desc = dif < -0.009 && -dif <= tolDesc(T) ? -dif : 0; let resta = V; const baixa = [];
   for (const t of I) { if (!desc && resta + 0.005 < -t.valor && dif < -0.009) break; resta -= -t.valor; baixa.push(t); }
   for (const t of baixa) { t.pagoEm = pg.data; t.pagoPor = pg.id; delete t.aberto; t.upd = ag; }
   pg.cartao = c.id; pg.cartaoFixo = c.id; pg.travado = true; pg.upd = ag;
   const venc = I.reduce((v, t) => !v || (t.venc && t.venc < v) ? t.venc : v, '');
   if (desc > 0.009) S.tx.push({ id: c.id + '|desc|' + pg.id, conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: 'Desconto por pagar adiantado – ' + c.nome, nome: 'Desconto por pagar adiantado', valor: r2(desc), tipo: 'neutro', cat: 'Descontos e cashback', sub: '', criado: ag, upd: ag });
-  const bk = (c.confere || {})[mk], faltaC = 0;
-  if (dif > 0.009 && !faltaC) { const atraso = pg.data > venc; S.tx.push({ id: c.id + '|juros|' + pg.id, conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + ' – fatura de ' + MES[+mk.slice(5) - 1].toLowerCase(), valor: -dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pg.id, criado: ag, upd: ag }); }
+  const faltaC = 0;
+  if (dif > 0.009 && !faltaC) { const atraso = pg.data > venc; S.tx.push({ id: c.id + '|juros|' + pg.id, conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + ' – fatura de ' + MES[+mks.slice().sort().pop().slice(5) - 1].toLowerCase(), valor: -dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pg.id, criado: ag, upd: ag }); }
   save(); return { desc, juros: dif > 0.009 && !faltaC ? dif : 0, falta: faltaC, parcial: dif < -0.009 && !desc ? -dif : 0 };
 }
 // v68.2: "Calcular juros" de um pagamento ligado: compara o que saiu do banco com as compras ligadas a ele e com o total que o banco mostra
@@ -2145,6 +2149,26 @@ function jurosSheet(c, mk) {
   sh.querySelectorAll('[data-ju-d]').forEach(b => b.onclick = () => { const x = L[+b.dataset.juD]; novo(x, 'd'); volta(); toast('Desconto lançado: ' + brl(-x.dif)); });
   sh.querySelectorAll('[data-ju-x]').forEach(b => b.onclick = () => { const t = S.tx.find(x => x.id === b.dataset.juX); if (t) { t.del = true; t.upd = Date.now(); } volta(); toast('Juros apagados'); });
 }
+
+// v68.3: ligar um pagamento a várias faturas de uma vez; o que sobra vira juros e multa, o que falta (dentro da tolerância) vira desconto
+function ligarVariasSheet(pg, c, mk0) {
+  const nomeMes = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== today().slice(0, 4) ? ' ' + m.slice(0, 4) : '');
+  const F = resumoFaturas(c).filter(f => f.st !== 'paga').sort((a, b) => a.mk.localeCompare(b.mk)), V = r2(-pg.valor);
+  if (!F.length) { toast('Nenhuma fatura em aberto neste cartão'); faturasAntigasSheet(c); return; }
+  const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Ligar pagamento · ${esc(c.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <div class="small"><b>${esc(brl(V))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div>
+    <p class="tiny">Marque todas as faturas que este pagamento cobre. Se sobrar, vira juros e multa; se faltar um pouco, vira desconto. Você confirma antes.</p>
+    <div class="menu" style="margin-top:6px">${F.map(f => `<label class="linha" style="cursor:pointer"><input type="checkbox" class="chk" data-lvm="${f.mk}" data-lvt="${f.total - f.pagoCompras}" ${f.mk === mk0 ? 'checked' : ''}><span class="mid small">${esc(nomeMes(f.mk))}</span><b class="small">${esc(brl(r2(f.total - f.pagoCompras)))}</b></label>`).join('')}</div>
+    <div class="card" id="lv-res" style="margin:10px 0 0;padding:10px 12px"></div>
+    <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="lv-ok">Ligar</button></div>`);
+  const sel = () => [...s.querySelectorAll('[data-lvm]')].filter(x => x.checked), tot = () => r2(sel().reduce((a, x) => a + (+x.dataset.lvt), 0));
+  const calc = () => { const T = tot(), dif = r2(V - T), n = sel().length;
+    s.querySelector('#lv-res').innerHTML = `<div class="row between small"><span>Faturas marcadas (${n})</span><b>${esc(brl(T))}</b></div><div class="row between small"><span>Pagamento</span><b>${esc(brl(V))}</b></div>` +
+      (!n ? '<div class="tiny">Marque ao menos uma fatura.</div>' : dif > 0.009 ? `<div class="row between small" style="color:var(--red)"><span>Sobra: vira juros e multa</span><b>${esc(brl(dif))}</b></div>` : dif < -0.009 && -dif <= tolDesc(T) ? `<div class="row between small" style="color:var(--grn)"><span>Falta: vira desconto</span><b>${esc(brl(-dif))}</b></div>` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial, faltam</span><b>${esc(brl(-dif))}</b></div>` : '<div class="tiny" style="color:var(--grn)">Valor exato.</div>'); };
+  s.addEventListener('change', calc); calc();
+  s.querySelector('#lv-ok').onclick = () => { const m = sel().map(x => x.dataset.lvm); if (!m.length) { toast('Marque ao menos uma fatura'); return; }
+    const r = ligaPagamento(pg, c, m); s.remove(); render(); toast(avisoLigacao(r)); faturasAntigasSheet(c); };
+}
 function desligaPagamento(pg) {
   const ag = Date.now();
   for (const t of S.tx) if (!t.del && t.pagoPor === pg.id) { if (t.juros || t.valor > 0) { t.del = true; t.upd = ag; } else { delete t.pagoEm; delete t.pagoPor; t.aberto = true; t.upd = ag; } }
@@ -2169,12 +2193,13 @@ function faturasAntigasSheet(c) {
       <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${f.pgs.length ? `<button class="btn sm" data-fjur="${f.mk}">${ti('adjustments-horizontal', 15)} Calcular juros</button>` : ''}<button class="btn sm" data-fver="${f.mk}">${ti('list-details', 15)} Ver compras</button>${f.pgs.length ? `<button class="btn sm" data-fdes="${f.pgs[0].id}">Desligar pagamento</button>` : ''}</div></div>`; };
   const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Faturas · ${esc(c.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     <div class="grid2"><div class="mini2"><div class="k">Juros e multa no ano</div><div class="v">${esc(brl(jurAno))}</div></div><div class="mini2"><div class="k">Juros e multa total</div><div class="v">${esc(brl(totJur))}</div></div></div>
-    ${sug.length ? `<div class="grupo-t">Pagamentos para ligar</div>${sug.map(({ pg, f }, i) => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small"><b>${esc(brl(-pg.valor))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div><div class="tiny">Parece a fatura de ${esc(nomeMes(f.mk))} (${esc(brl(f.total))})</div><button class="btn sm pri" data-flig="${i}" style="margin-top:6px">Ligar</button></div>`).join('')}` : ''}
+    ${sug.length ? `<div class="grupo-t">Pagamentos para ligar</div>${sug.map(({ pg, f }, i) => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small"><b>${esc(brl(-pg.valor))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div>${f ? `<div class="tiny">Parece a fatura de ${esc(nomeMes(f.mk))} (${esc(brl(f.total))})</div>` : '<div class="tiny">Escolha a(s) fatura(s) que este pagamento cobre.</div>'}<div class="row" style="gap:8px;margin-top:6px">${f ? `<button class="btn sm pri" data-flig="${i}">Ligar</button>` : ''}<button class="btn sm ${f ? '' : 'pri'}" data-fmult="${i}">${f ? 'Várias faturas' : 'Escolher faturas'}</button></div></div>`).join('')}` : ''}
     <button class="btn sm full" id="f-refaz" style="margin-top:10px">${ti('refresh', 15)} Refazer a situação (paga ou em aberto)</button>
     <div class="grupo-t">Faturas</div>${F.length ? F.map(linha).join('') : '<div class="card empty small">Sem faturas neste cartão.</div>'}
     <button class="btn full" data-fechar style="margin-top:10px">Fechar</button>`);
   s.querySelectorAll('[data-conf]').forEach(i => i.onchange = () => { const v = i.value.trim() ? Math.abs(P.money(i.value)) : null; c.confere = Object.assign({}, c.confere || {}); if (v == null) delete c.confere[i.dataset.conf]; else c.confere[i.dataset.conf] = v; c.upd = Date.now(); save(); s.remove(); faturasAntigasSheet(c); });
   s.querySelectorAll('[data-flig]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.flig]; const r = ligaPagamento(pg, c, f.mk); s.remove(); render(); toast(avisoLigacao(r)); faturasAntigasSheet(c); });
+  s.querySelectorAll('[data-fmult]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.fmult]; s.remove(); ligarVariasSheet(pg, c, f && f.mk); });
   s.querySelectorAll('[data-fjur]').forEach(b => b.onclick = () => { s.remove(); jurosSheet(c, b.dataset.fjur); });
   s.querySelectorAll('[data-fdes]').forEach(b => b.onclick = () => { const pg = S.tx.find(x => x.id === b.dataset.fdes); if (pg) desligaPagamento(pg); s.remove(); render(); toast('Pagamento desligado da fatura'); faturasAntigasSheet(c); });
   s.querySelectorAll('[data-flanc]').forEach(b => b.onclick = () => { s.remove(); pagarFaturaSheet(c, b.dataset.flanc); });
@@ -2319,12 +2344,39 @@ function detalheContaSheet(c) {
     q.querySelector('#dp-ok').onclick = () => { c.agencia = q.querySelector('#dp-a').value.replace(/\D/g, ''); c.numero = q.querySelector('#dp-c').value.trim(); c.dadosAuto = false; c.upd = Date.now(); pareiaTransf(); save(); q.remove(); render(); reabre(); toast('Salvo'); };
   };
 }
+// v68.3: cadastro começando pelo banco: escolhe o banco, marca o que tem lá (conta, guardado, cartão, crédito) e o app abre um cadastro por vez, já com a logo e o nome
+function novoPorBancoSheet(aoFim) {
+  const bancos = LOGOS.filter(l => CATALOGO[l]);
+  const sh = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Novo cadastro pelo banco</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <label class="l">Qual banco ou loja?</label>
+    <div class="logolib" id="nb-lib">${bancos.map(l => `<button type="button" data-nb="${l}"><img src="logo-${l}.png?v=55" alt=""><span>${esc(LOGO_NOME[l])}</span></button>`).join('')}<button type="button" data-nb="outro"><span class="up">${ti('building-bank', 20)}</span><span>Outro</span></button></div>
+    <div id="nb-opc"></div><div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="nb-ok" disabled>Continuar</button></div>`);
+  let banco = null;
+  const opcoes = b => { const k = CATALOGO[b] || {}, o = [];
+    if (b === 'outro' || k.conta) o.push(['conta', 'conta', 'Conta corrente' + (k.conta && k.conta.tipo === 'beneficio' ? ' (benefício)' : ''), true]);
+    if (b === 'outro' || (k.conta && k.conta.tipo !== 'beneficio')) o.push(['guardado', 'conta', 'Guardado (poupança, investimento, cofrinho)', false]);
+    if (b === 'outro' || k.cartao) o.push(['cartao', 'cartao', 'Cartão de crédito', false]);
+    if (b === 'outro' || k.credito) o.push(['credito', 'credito', 'Crédito em app ou loja', !!k.credito && !k.conta]);
+    return o; };
+  sh.querySelectorAll('[data-nb]').forEach(btn => btn.onclick = () => { banco = btn.dataset.nb;
+    sh.querySelectorAll('[data-nb]').forEach(x => x.classList.toggle('on', x === btn));
+    sh.querySelector('#nb-opc').innerHTML = `<label class="l">O que você tem aí?</label><div class="menu">${opcoes(banco).map(([k, , n, on]) => `<label class="linha" style="cursor:pointer"><input type="checkbox" class="chk" data-nbo="${k}" ${on ? 'checked' : ''}><span class="mid small">${esc(n)}</span></label>`).join('')}</div>`;
+    sh.querySelector('#nb-ok').disabled = false; });
+  sh.querySelector('#nb-ok').onclick = () => {
+    const passos = opcoes(banco).filter(([k]) => { const x = sh.querySelector(`[data-nbo="${k}"]`); return x && x.checked; });
+    if (!passos.length) { toast('Marque o que você tem nesse banco'); return; }
+    sh.remove(); const logo = banco === 'outro' ? null : banco;
+    const vai = i => { if (i >= passos.length) { if (aoFim) aoFim(); else render(); return; }
+      const [k, grupo] = passos[i], pre = { aoSalvar: () => vai(i + 1) }; if (logo) pre.logo = logo; if (k === 'guardado') pre.tipo = 'invest';
+      editarConta(null, grupo, pre); if (k === 'guardado' && logo) { const n = document.querySelector('#cc-nome'); if (n && (!n.value.trim() || n.value.trim() === LOGO_NOME[logo])) n.value = 'Guardado ' + (LOGO_NOME[logo] || ''); } };
+    vai(0); };
+}
 function editarConta(c, grupo, pre = {}) {
   HIST_ALVO = c && c.id ? ['contas', c.id] : null;
   const novo = !c; grupo = c ? grupoDe(c) : grupo || 'conta';
   const b = c || { id: uid(), nome: '', dono: pre.dono || (V.quem !== 'all' && pessoa(V.quem) ? V.quem : S.eu), tipo: grupo === 'cartao' ? 'cartao' : grupo === 'credito' ? 'loja' : 'conta', banco: '', chaves: [] };
   const saldoAtual = novo ? null : saldoConta(b);
-  const TPS = grupo === 'conta' ? [['conta', 'Conta corrente'], ['beneficio', 'Benefício'], ['invest', 'Poupança e investimento']] : [[b.tipo, TIPOS_CONTA[b.tipo]]];
+  const TPS = grupo === 'conta' ? [['conta', 'Conta corrente'], ['beneficio', 'Benefício'], ['invest', 'Guardado (poupança, investimento, cofrinho)']] : [[b.tipo, TIPOS_CONTA[b.tipo]]];
   const logoAtual = b.icone ? '' : b.logo || (bancoDe(b) || [])[4] || '';
   // só as marcas do grupo (bancos em contas e cartões; lojas e apps em crédito); a logo atual sempre aparece
   let libOrd = LOGOS.filter(l => (CATALOGO[l] && CATALOGO[l][grupo]) || l === logoAtual); if (!libOrd.length) libOrd = LOGOS.slice();
@@ -2333,7 +2385,7 @@ function editarConta(c, grupo, pre = {}) {
   const pp = S.pessoas.find(x => x.id === b.dono);
   const s = sheet(`<div class="row between"><h2 style="margin:0">${novo ? 'Novo ' + (grupo === 'conta' ? 'cadastro de conta' : GRUPOS[grupo].um) : esc(b.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ic('x')}</button></div>
   ${!novo && b.arquivada ? `<div class="banner amb" style="margin:10px 0 0">${ti('archive', 18)} <span>Arquivada: não aparece nas telas. O histórico continua guardado.</span></div>` : ''}
-  ${TPS.length > 1 ? `<label class="l">Tipo</label><div class="seg" id="cc-tps">${[['conta', 'Conta corrente'], ['beneficio', 'Benefício'], ['invest', 'Poupança e invest.'], ['cotas', 'Guardado']].map(([k, n]) => `<button type="button" data-tp="${k}" class="${(k === 'cotas' ? b.tipo === 'invest' && ehCotas : k === 'invest' ? b.tipo === 'invest' && !ehCotas : b.tipo === k) ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
+  ${TPS.length > 1 ? `<label class="l">Tipo</label><div class="seg" id="cc-tps">${[['conta', 'Conta corrente'], ['beneficio', 'Benefício'], ['invest', 'Guardado']].map(([k, n]) => `<button type="button" data-tp="${k}" class="${(k === 'invest' ? b.tipo === 'invest' : b.tipo === k) ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
   <div id="cc-inv"><label class="l">Fica dentro de qual conta</label><select class="f" id="cc-daconta"><option value="">Nenhuma</option>${S.contas.filter(x => x.tipo === 'conta').map(x => `<option value="${x.id}" ${x.id === b.daConta ? 'selected' : ''}>${esc(x.nome)} · ${esc(pnome(x.dono))}</option>`).join('')}</select>
     <div class="tiny" style="margin-top:4px">A logo vem da conta. Guardar e Resgatar mexem nas duas.</div></div>
   <div id="cc-libw"><label class="l">${grupo === 'credito' ? 'Loja ou app' : grupo === 'conta' ? 'Banco ou benefício' : 'Banco'}</label>
