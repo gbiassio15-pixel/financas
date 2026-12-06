@@ -1,6 +1,14 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '67.5';
+const VERSAO = '67.6';
 const NOVIDADES = {
+  '67.6': [
+    'Fatura paga ou em aberto: ao importar (ou lançar), você diz se a fatura está em aberto, já foi paga ou em parte. O vencimento nunca vira data de pagamento.',
+    'O app liga cada pagamento do banco à fatura certa (Nubank e BônusCred); pagamento adiantado, parcial e "paga mas sem o pagamento no app" aparecem em Faturas. Botão "Reabrir" refaz a situação.',
+    'Nova tela do cartão: limite, em aberto, disponível, mês a mês, e abas Extrato (com parcela [1/3] e Ordenar), Conciliar e Faturas por ano.',
+    'Sicredi (PDF): não entram mais os lançamentos futuros; o saldo é lido; o "+" sai do nome. Extrato zerado cria a conta com saldo zero.',
+    'Pix sem nome (Sicredi) liga com a outra conta de vocês; o app não inventa mais a saída de R$ 392 no Mercado Pago. Em Todos, cada transferência aparece numa linha só.',
+    'Pagamentos de Shopee e Riachuelo não contam em dobro quando as compras estão importadas. Mercado e recarga de celular da BônusCred ganham categoria.',
+  ],
   '67.5': [
     'Fatura paga vira um bloco em Lançamentos: o pagamento, a conta de onde saiu, o desconto ou os juros e, embaixo, as compras da fatura como no extrato.',
     'Fatura paga com pouca diferença (até R$ 5 ou 3%) vira desconto sozinha; pagar a mais vira juros e multa. O aviso aparece para você corrigir.',
