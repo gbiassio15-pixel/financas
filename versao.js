@@ -1,6 +1,13 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.1';
+const VERSAO = '68.2';
 const NOVIDADES = {
+  '68.2': [
+    'Faturas: botão "Calcular juros" em cada mês com pagamento ligado (Shopee, BônusCred, cartões). Mostra o que saiu do banco, as compras ligadas e o total do banco, e só lança juros ou desconto quando você toca.',
+    'Pagar fatura: quando o pagamento tem a mais que as compras do app, o padrão é juros e multa; se for compra que falta lançar, é só trocar a opção.',
+    'Ligação automática do pagamento (BônusCred, Shopee): a diferença a mais sempre vira "Juros e multa" e o app avisa; se não for juros, corrija em Faturas › Calcular juros.',
+    'O desconto que veio da importação (Shopee) é reaproveitado em vez de lançado de novo.',
+    'O total do banco já inclui os juros e o desconto na comparação com as compras do app.',
+  ],
   '68.1': [
     'Importação: Pix com o nome de vocês e um CNPJ (ex.: o MEI da Maria) vira pergunta "É o MEI?"; se sim, conta como aporte no MEI.',
     'Importação: quando o extrato não traz o saldo, há um campo para informar o saldo do banco no fim do extrato.',

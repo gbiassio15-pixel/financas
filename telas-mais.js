@@ -335,8 +335,8 @@ function confirmaImport() {
   HMOT = 'importou o extrato do ' + c.nome + ' ' + pnome(c.dono); save();
   if (criouInv) setTimeout(() => toast('Criei a conta “' + criouInv + '” para acompanhar o investimento'), 2700);
   const meses = [...new Set(I.linhas.filter(l => l.sel && P.dataOk(l.r.data)).map(l => mkey(l.r.data)))].sort();
-  { const F = ehCart(c) ? resumoFaturas(c) : [], lig = F.filter(f => f.pgs.length).length, sem = F.filter(f => f.semLanc).length;
-    toast(`${n} lançamento(s) importados em ${c.nome}` + (lig ? ` · ${lig} fatura(s) ligadas ao pagamento do banco` : '') + (sem ? ` · ${sem} paga(s) sem o pagamento no app (veja em Faturas)` : '')); }
+  { const F = ehCart(c) ? resumoFaturas(c) : [], lig = F.filter(f => f.pgs.length).length, sem = F.filter(f => f.semLanc).length, ju = ehCart(c) ? r2(live().filter(t => t.conta === c.id && t.juros).reduce((a, t) => a - t.valor, 0)) : 0;
+    toast(`${n} lançamento(s) importados em ${c.nome}` + (lig ? ` · ${lig} fatura(s) ligadas ao pagamento do banco` : '') + (sem ? ` · ${sem} paga(s) sem o pagamento no app (veja em Faturas)` : '') + (ju > 0.009 ? ` · ${brl(ju)} de juros e multa calculados pelo app (confira em Faturas)` : '')); }
   V.imp = null;
   if (V.fila && V.fila.length) return proximoDaFila();
   if (meses.length) V.mes = meses[meses.length - 1];
@@ -547,13 +547,15 @@ function conciliaFaturas() {
       const todas = abertas.length === baixa.length;
       const soPrint = !!doPrint.length;
       const pagas = doPrint.concat(baixa), atrasou = pagas.filter(t => (t.pagoEm || D) > t.venc);
-      const ok = soPrint || todas;
-      pg.fatura = { compras: Math.round(soma * 100) / 100, dif: ok ? dif : 0, falta: ok ? 0 : abertas.filter(t => !baixa.includes(t)).reduce((a, t) => a - t.valor, 0), nAtraso: atrasou.length, atrasadas: atrasou.map(t => t.id) };
-      // juros sozinho só quando a diferença é pequena perto das compras (até 25%); mais que isso fica para conferir
-      const venceu = atrasou.length > 0 && dif <= Math.max(20, soma * 0.25);
+      // o que sobrou em aberto ainda não venceu na data do pagamento: o que passou das compras vencidas é juros, não pagamento parcial
+      const restoVencido = abertas.filter(t => !baixa.includes(t) && t.venc <= D);
+      const ok = soPrint || todas || restoVencido.length === 0;
+      pg.fatura = { compras: Math.round(soma * 100) / 100, dif: ok ? dif : 0, falta: ok ? 0 : restoVencido.reduce((a, t) => a - t.valor, 0), nAtraso: atrasou.length, atrasadas: atrasou.map(t => t.id) };
+      // v68.2: a diferença a mais no pagamento sempre vira juros e multa (o app avisa; dá para corrigir em Faturas › Calcular juros)
+      const venceu = true;
       if (ok && dif > 0.01 && pagas.length) {
         const fat = 'fatura de ' + MES[+D.slice(5, 7) - 1].toLowerCase();
-        const nj = venceu ? { desc: 'Juros por atraso – ' + fat + ' (' + c.nome + ')', nome: 'Juros por atraso – ' + fat, cat: cn('div'), sub: 'Juros e multas' } : { desc: 'Diferença no pagamento ' + c.nome, nome: 'Pagou a mais que as compras', cat: '', sub: '' };
+        const nj = venceu ? { desc: (atrasou.length ? 'Juros por atraso – ' : 'Juros e multa – ') + fat + ' (' + c.nome + ')', nome: (atrasou.length ? 'Juros por atraso – ' : 'Juros e multa – ') + fat, cat: cn('div'), sub: 'Juros e multas' } : { desc: 'Diferença no pagamento ' + c.nome, nome: 'Pagou a mais que as compras', cat: '', sub: '' };
         pg.fatura.juros = venceu;
         if (ex && ex.del && ex.apagadoMao) { pg.fatura.dif = 0; delete pg.fatura.juros; }
         if (!ex) { S.tx.push(Object.assign({ id: jid, conta: c.id, data: D, pagoEm: D, valor: -dif, tipo: 'despesa', juros: pg.id, criado: agora, upd: agora }, nj)); mudou = true; }
@@ -2048,21 +2050,24 @@ function pagarFaturaSheet(c, mk0) {
     <div class="card" id="pf-res" style="margin:10px 0 0;padding:10px 12px"></div>
     <div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="pf-ok">Confirmar</button></div>`);
   const q = x => s.querySelector(x), val = () => Math.abs(P.money(q('#pf-v').value)) || 0;
-  const calc = () => { const T = tot(q('#pf-mes').value), V = val(), dif = r2(V - T), atraso = q('#pf-d').value > venc(q('#pf-mes').value);
+  let difTipo = ''; // '', 'juros' ou 'falta': o que fazer com o que o pagamento tem a mais que as compras do app
+  const banco = m => (c.confere || {})[m], tipoDif = () => difTipo || 'juros';
+  const calc = () => { const T = tot(q('#pf-mes').value), V = val(), dif = r2(V - T), atraso = q('#pf-d').value > venc(q('#pf-mes').value), dt = tipoDif(q('#pf-mes').value, V, T), bk = banco(q('#pf-mes').value);
     q('#pf-res').innerHTML = `<div class="row between small"><span>Compras da fatura</span><b>${esc(brl(T))}</b></div><div class="row between small"><span>Pago</span><b>${esc(brl(V))}</b></div>` +
-      (dif < -0.009 && -dif <= tolDesc(T) ? `<div class="row between small" style="color:var(--grn)"><span>Desconto</span><b>${esc(brl(-dif))}</b></div><div class="tiny">Fatura inteira paga. A diferença vira desconto e não conta como entrada.</div>` : dif > 0.009 ? `<div class="row between small" style="color:var(--red)"><span>${atraso ? 'Juros e multa por atraso' : 'Juros e multa'}</span><b>${esc(brl(dif))}</b></div><div class="tiny">Vira gasto em ${esc(cn('div'))} › Juros.</div>` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial</span><b>faltam ${esc(brl(-dif))}</b></div><div class="tiny">As compras mais antigas ficam pagas; o resto continua em aberto.</div>` : '<div class="tiny">Pagamento exato.</div>'); };
-  const poe = () => { q('#pf-v').value = tot(q('#pf-mes').value).toFixed(2).replace('.', ','); calc(); };
+      (dif < -0.009 && -dif <= tolDesc(T) ? `<div class="row between small" style="color:var(--grn)"><span>Desconto</span><b>${esc(brl(-dif))}</b></div><div class="tiny">Fatura inteira paga. A diferença vira desconto e não conta como entrada.</div>` : dif > 0.009 ? `<div class="seg" style="margin:4px 0 8px"><button type="button" data-pf-dt="juros" class="${dt === 'juros' ? 'on' : ''}">É juros e multa</button><button type="button" data-pf-dt="falta" class="${dt === 'falta' ? 'on' : ''}">Falta lançar compra</button></div>${dt === 'juros' ? `<div class="row between small" style="color:var(--red)"><span>${atraso ? 'Juros e multa por atraso' : 'Juros e multa'}</span><b>${esc(brl(dif))}</b></div><div class="tiny">Vira gasto em ${esc(cn('div'))} › Juros.${bk != null && Math.abs(bk - V) < 0.01 ? ' O total do banco (' + esc(brl(bk)) + ') bate com o valor pago.' : ''}</div>` : `<div class="row between small" style="color:var(--amb)"><span>Compras que faltam no app</span><b>${esc(brl(dif))}</b></div><div class="tiny">Nada é lançado como juros. Importe a fatura ou lance a compra depois; o pagamento fica registrado inteiro.</div>`}` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial</span><b>faltam ${esc(brl(-dif))}</b></div><div class="tiny">As compras mais antigas ficam pagas; o resto continua em aberto.</div>` : '<div class="tiny">Pagamento exato.</div>'); };
+  s.addEventListener('click', e => { const b = e.target.closest('[data-pf-dt]'); if (b) { difTipo = b.dataset.pfDt; calc(); } });
+  const poe = () => { difTipo = ''; q('#pf-v').value = tot(q('#pf-mes').value).toFixed(2).replace('.', ','); calc(); };
   poe(); q('#pf-mes').onchange = poe; q('#pf-v').oninput = calc; q('#pf-d').oninput = calc;
   q('#pf-ok').onclick = () => { const m = q('#pf-mes').value, V = val(), D = q('#pf-d').value || hoje; if (!(V > 0)) { toast('Informe o valor pago'); return; }
-    const ag = Date.now(), L = abertas(m).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = tot(m), dif = r2(V - T), cid = q('#pf-c').value, pid = 'm:' + uid();
+    const ag = Date.now(), L = abertas(m).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = tot(m), dif0 = r2(V - T), faltaC = dif0 > 0.009 && tipoDif(m, V, T) === 'falta', dif = faltaC ? 0 : dif0, cid = q('#pf-c').value, pid = 'm:' + uid();
     let resta = V; const baixa = [];
     const desc = dif < -0.009 && -dif <= tolDesc(T) ? -dif : 0;
     for (const t of L) { if (!desc && resta + 0.005 < -t.valor && dif < -0.009) break; resta -= -t.valor; baixa.push(t); }
     for (const t of baixa) { t.pagoEm = D; t.pagoPor = pid; delete t.aberto; t.upd = ag; }
     if (cid) S.tx.push({ id: pid, conta: cid, data: D, desc: 'Fatura ' + c.nome, nome: 'Pagamento ' + c.nome, valor: -V, tipo: 'pagdivida', cat: '', sub: '', cartao: c.id, cartaoFixo: c.id, manual: true, travado: true, criado: ag, upd: ag });
-    if (desc > 0.009) S.tx.push({ id: c.id + '|desc|' + pid, conta: c.id, data: D, pagoEm: D, pagoPor: pid, desc: 'Desconto por pagar adiantado – ' + c.nome, nome: 'Desconto por pagar adiantado', valor: r2(desc), tipo: 'neutro', cat: 'Descontos e cashback', sub: '', manual: true, criado: ag, upd: ag });
+    if (desc > 0.009) { const ja = live().find(x => x.conta === c.id && x.tipo === 'neutro' && x.valor > 0 && /DESCONTO/.test(P.norm(x.desc || '')) && !x.pagoPor && Math.abs(x.valor - desc) < 0.01); if (ja) { ja.pagoPor = pid; ja.pagoEm = D; ja.upd = ag; } else S.tx.push({ id: c.id + '|desc|' + pid, conta: c.id, data: D, pagoEm: D, pagoPor: pid, desc: 'Desconto por pagar adiantado – ' + c.nome, nome: 'Desconto por pagar adiantado', valor: r2(desc), tipo: 'neutro', cat: 'Descontos e cashback', sub: '', manual: true, criado: ag, upd: ag }); }
     if (dif > 0.009) { const atraso = D > venc(m); S.tx.push({ id: c.id + '|juros|' + pid, conta: c.id, data: D, pagoEm: D, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + ' – fatura de ' + MES[+m.slice(5) - 1].toLowerCase(), valor: -dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pid, pagoPor: pid, manual: true, criado: ag, upd: ag }); }
-    save(); s.remove(); render(); toast(dif > 0.009 ? 'Fatura paga, com ' + brl(dif) + ' de juros e multa' : desc > 0.009 ? 'Fatura paga, com ' + brl(desc) + ' de desconto' : dif < -0.009 ? 'Pagamento parcial lançado' : 'Fatura paga'); };
+    save(); s.remove(); render(); toast(faltaC ? 'Fatura paga. Faltam ' + brl(dif0) + ' em compras no app: lance ou importe' : dif > 0.009 ? 'Fatura paga, com ' + brl(dif) + ' de juros e multa' : desc > 0.009 ? 'Fatura paga, com ' + brl(desc) + ' de desconto' : dif < -0.009 ? 'Pagamento parcial lançado' : 'Fatura paga'); };
 }
 
 // ===== faturas anteriores e ligar pagamentos (cartões e crédito em app, mesmo painel nos dois lugares) =====
@@ -2105,21 +2110,53 @@ function ligaPagamento(pg, c, mk) {
   pg.cartao = c.id; pg.cartaoFixo = c.id; pg.travado = true; pg.upd = ag;
   const venc = I.reduce((v, t) => !v || (t.venc && t.venc < v) ? t.venc : v, '');
   if (desc > 0.009) S.tx.push({ id: c.id + '|desc|' + pg.id, conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: 'Desconto por pagar adiantado – ' + c.nome, nome: 'Desconto por pagar adiantado', valor: r2(desc), tipo: 'neutro', cat: 'Descontos e cashback', sub: '', criado: ag, upd: ag });
-  if (dif > 0.009) { const atraso = pg.data > venc; S.tx.push({ id: c.id + '|juros|' + pg.id, conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + ' – fatura de ' + MES[+mk.slice(5) - 1].toLowerCase(), valor: -dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pg.id, criado: ag, upd: ag }); }
-  save(); return { desc, juros: dif > 0.009 ? dif : 0, parcial: dif < -0.009 && !desc ? -dif : 0 };
+  const bk = (c.confere || {})[mk], faltaC = 0;
+  if (dif > 0.009 && !faltaC) { const atraso = pg.data > venc; S.tx.push({ id: c.id + '|juros|' + pg.id, conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + ' – fatura de ' + MES[+mk.slice(5) - 1].toLowerCase(), valor: -dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pg.id, criado: ag, upd: ag }); }
+  save(); return { desc, juros: dif > 0.009 && !faltaC ? dif : 0, falta: faltaC, parcial: dif < -0.009 && !desc ? -dif : 0 };
+}
+// v68.2: "Calcular juros" de um pagamento ligado: compara o que saiu do banco com as compras ligadas a ele e com o total que o banco mostra
+function jurosSheet(c, mk) {
+  const f = resumoFaturas(c).find(x => x.mk === mk); if (!f || !f.pgs.length) { toast('Ligue um pagamento a esta fatura primeiro'); return; }
+  const nmMes = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== today().slice(0, 4) ? ' ' + m.slice(0, 4) : '');
+  const calc = pg => {
+    const V = r2(Math.abs(pg.valor)), itens = live().filter(t => t.conta === c.id && t.pagoPor === pg.id && t.valor < 0 && !t.juros), aloc = pg.fatAloc && pg.fatAloc.al ? r2(Object.values(pg.fatAloc.al).reduce((a, v) => a + v, 0)) : null;
+    const JL = live().filter(t => t.conta === c.id && t.juros === pg.id || t.conta === c.id && t.juros && t.pagoPor === pg.id), DL = live().filter(t => t.conta === c.id && t.valor > 0 && t.pagoPor === pg.id && !ehCredPag(t));
+    const comp = aloc != null ? aloc : r2(itens.reduce((a, t) => a - t.valor, 0)), jur = r2(JL.reduce((a, t) => a - t.valor, 0)), des = r2(DL.reduce((a, t) => a + t.valor, 0));
+    const outra = pg.fatAloc && pg.fatAloc.sobra ? r2(pg.fatAloc.sobra) : 0;
+    const meses = [...new Set(itens.map(mesDe))].sort();
+    return { pg, V, comp, jur, des, outra, dif: r2(V - comp - jur + des - outra), JL, meses };
+  };
+  const L = f.pgs.map(calc), conf = c.confere || {};
+  const lin = (k, v, cor) => `<div class="row between small" ${cor ? `style="color:${cor}"` : ''}><span>${k}</span><b>${esc(brl(v))}</b></div>`;
+  const bloco = (x, i) => { const atraso = !!(f.venc && x.pg.data > f.venc), bancoTot = x.meses.length && x.meses.every(m => conf[m] != null) ? r2(x.meses.reduce((a, m) => a + conf[m], 0)) : null, faltaC = bancoTot != null ? r2(bancoTot - x.comp + x.des - x.jur) : null;
+    return `<div class="card" style="margin:8px 0;padding:10px 12px"><div class="small"><b>Pagamento de ${esc(brl(x.V))}</b> em ${esc(dshort(x.pg.data))} · ${esc((conta(x.pg.conta) || {}).nome || '')}</div>
+      ${lin('Compras ligadas' + (x.meses.length ? ' (' + x.meses.map(nmMes).join(', ') + ')' : ''), x.comp)}${x.outra > 0.004 ? lin('Parte de outra fatura', x.outra) : ''}${x.des > 0.004 ? lin('Desconto lançado', x.des, 'var(--grn)') : ''}${x.jur > 0.004 ? lin('Juros lançados', x.jur, 'var(--red)') : ''}${bancoTot != null ? lin('Total no app do banco (mesmos meses)', bancoTot) : ''}
+      ${faltaC != null && faltaC > 0.009 ? `<div class="banner amb" style="margin:8px 0 0">O total do banco tem ${esc(brl(faltaC))} a mais que as compras do app mais os juros lançados.</div>` : ''}
+      ${x.dif > 0.009 ? `<div class="row between small" style="margin-top:6px"><span>Diferença a mais no pagamento</span><b>${esc(brl(x.dif))}</b></div><button class="btn pri full" data-ju-j="${i}" style="margin-top:8px">Lançar ${esc(brl(x.dif))} como juros e multa${atraso ? ' por atraso' : ''}</button>` : x.dif < -0.009 ? `<div class="row between small" style="margin-top:6px"><span>Diferença a menos no pagamento</span><b>${esc(brl(-x.dif))}</b></div><button class="btn full" data-ju-d="${i}" style="margin-top:8px">Lançar ${esc(brl(-x.dif))} como desconto</button>` : '<div class="small" style="color:var(--grn);margin-top:6px">Pagamento e compras batem: sem juros nem desconto.</div>'}
+      ${x.JL.length ? x.JL.map(t => `<div class="row between small" style="margin-top:6px"><span>${esc(t.nome || t.desc)}</span><button class="chip" data-ju-x="${esc(t.id)}">Apagar juros</button></div>`).join('') : ''}</div>`; };
+  const sh = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Juros · ${esc(c.nome)} · ${esc(nmMes(mk))}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    ${L.map(bloco).join('')}<div class="tiny">O juros é a parte do pagamento que não corresponde a nenhuma compra. Nada é lançado sem você tocar.</div>
+    <button class="btn full" data-fechar style="margin-top:12px">Fechar</button>`);
+  const volta = () => { sh.remove(); save(); render(); faturasAntigasSheet(c); };
+  const novo = (x, tipo) => { const ag = Date.now(), pg = x.pg, atraso = !!(f.venc && pg.data > f.venc), nm = x.meses.length ? ' – fatura de ' + x.meses.map(m => nmMes(m).toLowerCase()).join(' e ') : '';
+    S.tx.push(tipo === 'j' ? { id: c.id + '|juros|' + pg.id + '|' + uid(), conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + nm, valor: -x.dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pg.id, manual: true, criado: ag, upd: ag }
+      : { id: c.id + '|desc|' + pg.id + '|' + uid(), conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: 'Desconto por pagar adiantado – ' + c.nome, nome: 'Desconto por pagar adiantado', valor: -x.dif, tipo: 'neutro', cat: 'Descontos e cashback', sub: '', manual: true, criado: ag, upd: ag }); };
+  sh.querySelectorAll('[data-ju-j]').forEach(b => b.onclick = () => { const x = L[+b.dataset.juJ]; novo(x, 'j'); volta(); toast('Juros lançados: ' + brl(x.dif)); });
+  sh.querySelectorAll('[data-ju-d]').forEach(b => b.onclick = () => { const x = L[+b.dataset.juD]; novo(x, 'd'); volta(); toast('Desconto lançado: ' + brl(-x.dif)); });
+  sh.querySelectorAll('[data-ju-x]').forEach(b => b.onclick = () => { const t = S.tx.find(x => x.id === b.dataset.juX); if (t) { t.del = true; t.upd = Date.now(); } volta(); toast('Juros apagados'); });
 }
 function desligaPagamento(pg) {
   const ag = Date.now();
   for (const t of S.tx) if (!t.del && t.pagoPor === pg.id) { if (t.juros || t.valor > 0) { t.del = true; t.upd = ag; } else { delete t.pagoEm; delete t.pagoPor; t.aberto = true; t.upd = ag; } }
   save();
 }
-function avisoLigacao(r) { return r.desc > 0.009 ? 'Ligado. Diferença de ' + brl(r.desc) + ' virou desconto. Se não foi, toque no pagamento para corrigir.' : r.juros > 0.009 ? 'Ligado. Diferença de ' + brl(r.juros) + ' virou juros e multa. Se não foi, toque no pagamento para corrigir.' : r.parcial > 0.009 ? 'Ligado como pagamento parcial: faltam ' + brl(r.parcial) + '.' : 'Pagamento ligado à fatura.'; }
+function avisoLigacao(r) { return r.falta > 0.009 ? 'Ligado. O total do banco bate com o pagamento: faltam ' + brl(r.falta) + ' em compras no app (não foi lançado como juros).' : r.desc > 0.009 ? 'Ligado. Diferença de ' + brl(r.desc) + ' virou desconto. Se não foi, toque no pagamento para corrigir.' : r.juros > 0.009 ? 'Ligado. Diferença de ' + brl(r.juros) + ' virou juros e multa. Se não foi, toque no pagamento para corrigir.' : r.parcial > 0.009 ? 'Ligado como pagamento parcial: faltam ' + brl(r.parcial) + '.' : 'Pagamento ligado à fatura.'; }
 function faturasAntigasSheet(c) {
   const hoje = today(), F = resumoFaturas(c), sug = sugestoesLigar(c), nomeMes = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== hoje.slice(0, 4) ? ' ' + m.slice(0, 4) : '');
   const cor = { paga: 'var(--grn)', parcial: 'var(--amb)', atrasada: 'var(--red)', aberta: 'var(--tx3)' }, rot = { paga: 'Paga', parcial: 'Parcial', atrasada: 'Atrasada', aberta: 'Em aberto' };
   const totJur = r2(F.reduce((a, f) => a + f.jur, 0)), ano = hoje.slice(0, 4), jurAno = r2(F.filter(f => f.mk.startsWith(ano)).reduce((a, f) => a + f.jur, 0));
   const conf = c.confere || {};
-  const linha = f => { const cv = conf[f.mk], dc = cv != null ? r2(f.total - cv) : null;
+  const linha = f => { const cv = conf[f.mk], dc = cv != null ? r2(f.total - f.desc + f.jur - cv) : null;
     return `<div class="card" style="margin:8px 0;padding:10px 12px" data-fmes="${f.mk}"><div class="row between"><b>${esc(nomeMes(f.mk))}</b><span class="small" style="font-weight:700;color:${cor[f.st]}">${rot[f.st]}</span></div>
       <div class="row between small" style="margin-top:4px"><span>Fatura</span><b>${esc(brl(f.total))}</b></div>
       ${f.pgs.map(p => { const v = f.pv[p.id] || 0, cp = conta(p.conta) || {}, tot = Math.abs(p.valor); return `<div class="row between small"><span>Pago em ${esc(dshort(p.data))} · ${esc(ehCart(cp) ? 'crédito na fatura' : cp.nome || '')}${f.venc && p.data < f.venc && f.pgs.length > 1 && p !== f.pgs[f.pgs.length - 1] ? ' (adiantado)' : ''}${tot - v > 0.009 ? ' · parte de ' + esc(brl(tot)) : ''}</span><b>${esc(brl(v))}</b></div>${p.fatura && p.fatura.compras > 0 && !p.fatura.juros && Math.abs(tot - p.fatura.compras) > 0.009 && live().filter(t => t.pagoPor === p.id).map(mesDe).sort().pop() === f.mk ? `<div class="tiny" style="color:var(--amb)">Do pagamento de ${esc(brl(tot))}, ${esc(brl(p.fatura.compras))} bate com compras; ${esc(brl(r2(tot - p.fatura.compras)))} sem compra correspondente (juros, tarifa ou compra que faltou importar?).</div>` : ''}`; }).join('')}
@@ -2129,7 +2166,7 @@ function faturasAntigasSheet(c) {
       ${f.jur > 0.004 ? `<div class="row between small" style="color:var(--red)"><span>Juros e multa${f.atrasoPago ? ' (atraso)' : ''}</span><b>${esc(brl(f.jur))}</b></div>` : ''}
       <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="tiny" style="flex:1">Total no app do banco</span><input class="f" data-conf="${f.mk}" inputmode="decimal" placeholder="R$" value="${cv != null ? String(cv).replace('.', ',') : ''}" style="width:110px;padding:6px 8px;margin:0"></div>
       ${dc != null ? (Math.abs(dc) < 0.01 ? `<div class="tiny" style="color:var(--grn)">Bate com o banco.</div>` : `<div class="tiny" style="color:var(--red)">Diferença de ${esc(brl(Math.abs(dc)))}: ${dc > 0 ? 'o app tem a mais (compra repetida?)' : 'falta lançar compra'}.</div>`) : ''}
-      <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" data-fver="${f.mk}">${ti('list-details', 15)} Ver compras</button>${f.pgs.length ? `<button class="btn sm" data-fdes="${f.pgs[0].id}">Desligar pagamento</button>` : ''}</div></div>`; };
+      <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${f.pgs.length ? `<button class="btn sm" data-fjur="${f.mk}">${ti('adjustments-horizontal', 15)} Calcular juros</button>` : ''}<button class="btn sm" data-fver="${f.mk}">${ti('list-details', 15)} Ver compras</button>${f.pgs.length ? `<button class="btn sm" data-fdes="${f.pgs[0].id}">Desligar pagamento</button>` : ''}</div></div>`; };
   const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Faturas · ${esc(c.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     <div class="grid2"><div class="mini2"><div class="k">Juros e multa no ano</div><div class="v">${esc(brl(jurAno))}</div></div><div class="mini2"><div class="k">Juros e multa total</div><div class="v">${esc(brl(totJur))}</div></div></div>
     ${sug.length ? `<div class="grupo-t">Pagamentos para ligar</div>${sug.map(({ pg, f }, i) => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small"><b>${esc(brl(-pg.valor))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div><div class="tiny">Parece a fatura de ${esc(nomeMes(f.mk))} (${esc(brl(f.total))})</div><button class="btn sm pri" data-flig="${i}" style="margin-top:6px">Ligar</button></div>`).join('')}` : ''}
@@ -2138,6 +2175,7 @@ function faturasAntigasSheet(c) {
     <button class="btn full" data-fechar style="margin-top:10px">Fechar</button>`);
   s.querySelectorAll('[data-conf]').forEach(i => i.onchange = () => { const v = i.value.trim() ? Math.abs(P.money(i.value)) : null; c.confere = Object.assign({}, c.confere || {}); if (v == null) delete c.confere[i.dataset.conf]; else c.confere[i.dataset.conf] = v; c.upd = Date.now(); save(); s.remove(); faturasAntigasSheet(c); });
   s.querySelectorAll('[data-flig]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.flig]; const r = ligaPagamento(pg, c, f.mk); s.remove(); render(); toast(avisoLigacao(r)); faturasAntigasSheet(c); });
+  s.querySelectorAll('[data-fjur]').forEach(b => b.onclick = () => { s.remove(); jurosSheet(c, b.dataset.fjur); });
   s.querySelectorAll('[data-fdes]').forEach(b => b.onclick = () => { const pg = S.tx.find(x => x.id === b.dataset.fdes); if (pg) desligaPagamento(pg); s.remove(); render(); toast('Pagamento desligado da fatura'); faturasAntigasSheet(c); });
   s.querySelectorAll('[data-flanc]').forEach(b => b.onclick = () => { s.remove(); pagarFaturaSheet(c, b.dataset.flanc); });
   s.querySelector('#f-refaz').onclick = () => { s.remove(); refazSituacaoSheet(c); };
