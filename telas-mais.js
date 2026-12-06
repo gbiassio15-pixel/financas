@@ -105,6 +105,26 @@ function adivinhaConta(res, nomeArq) {
   if (dono) return '';
   const ap = (S.leitores || {})[sigLeitor(res)]; return ap && conta(ap.conta) ? ap.conta : '';
 }
+// v68.1: Pix com o nome de vocês e um CNPJ (ex.: MEI da Maria): pergunta se é o MEI, em vez de deixar sem dono
+function sugestaoMei(res) {
+  const ja = (S.meiChaves || []).map(k => P.norm(k).replace(/\D/g, '')).filter(k => k.length >= 6), no = V.meiNao || (V.meiNao = new Set());
+  const out = new Map();
+  for (const r of res.rows) {
+    const m = String(r.desc || '').match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/); if (!m || no.has(m[0])) continue;
+    const dig = m[0].replace(/\D/g, ''); if (ja.some(k => dig.includes(k))) continue;
+    const N = P.norm(r.desc), dono = S.pessoas.find(q => [q.nome, ...(q.aliases || [])].some(x => { const A = P.norm(x || ''); return A.length > 3 && N.includes(A); }));
+    if (!dono) continue;
+    const o = out.get(m[0]) || { cnpj: m[0], dono: dono.id, n: 0, v: 0 }; o.n++; o.v += Math.abs(r.valor); out.set(m[0], o);
+  }
+  return [...out.values()];
+}
+document.addEventListener('click', e => {
+  const sim = e.target.closest('[data-meisim]'), nao = e.target.closest('[data-meinao]'); if (!sim && !nao) return;
+  const I = V.imp; if (!I) return;
+  if (nao) { (V.meiNao = V.meiNao || new Set()).add(nao.dataset.meinao); return rImportar(); }
+  const k = sim.dataset.meisim; S.meiChaves = [...(S.meiChaves || []), k]; P.meiChaves = S.meiChaves; S.cfgUpd = Object.assign(S.cfgUpd || {}, { mei: Date.now() });
+  const sit = I.sit; V.imp = montaPrevia(I.res, I.contaId, I.nomeArq); if (sit) V.imp.sit = sit; save(false); rImportar(); toast('MEI registrado: esses Pix passam a contar como aporte no MEI');
+}, true);
 function montaPrevia(res, contaId, nomeArq) {
   const c = conta(contaId);
   // lido pelo leitor geral: entrada/saída que vocês já corrigiram antes vale de novo
@@ -212,6 +232,8 @@ function rImportar() {
     ${I.res.prazo ? `<div class="banner acc" style="margin:10px 0 0">Data da compra = vencimento − ${I.res.prazo} dias.</div>` : ''}
     ${I.res.aviso ? `<div class="banner ${I.res.confira ? 'amb' : 'acc'}" style="margin:10px 0 0">${esc(I.res.aviso)}</div>` : ''}
     ${I.vazio ? `<div class="banner acc" style="margin:10px 0 0">Extrato sem movimento no período. Importar registra a conta${I.res.saldo != null ? ' e o saldo de ' + esc(brl(I.res.saldo)) + (I.res.saldoData ? ' em ' + esc(dshort(I.res.saldoData)) : '') : ''}.</div>` : ''}
+    ${c && ['conta', 'invest', 'beneficio'].includes(c.tipo) && (I.res.saldo == null || isNaN(I.res.saldo)) && !c.saldoRef ? `<div class="card" style="margin:10px 0 0"><label class="l" style="margin-top:0">Saldo do banco no fim do extrato (opcional)</label><input class="f" id="imp-saldo" inputmode="decimal" placeholder="ex.: 1.234,56" value="${esc(I.saldoIni || '')}"><div class="tiny" style="margin-top:4px">Sem o saldo, o app não sabe quanto você tem na conta. Você pode informar depois em Mais.</div></div>` : ''}
+    ${sugestaoMei(I.res).map(m => `<div class="banner amb" style="margin:10px 0 0;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">${esc(pnome(m.dono))} aparece com o CNPJ ${esc(m.cnpj)} em ${m.n} Pix (${esc(brl(m.v))}). É o MEI? Se sim, conta como aporte no MEI.</span><button class="btn sm" data-meinao="${esc(m.cnpj)}">Não</button><button class="btn sm pri" data-meisim="${esc(m.cnpj)}">É o MEI</button></div>`).join('')}
     ${I.res.formato === 'Imagem' && !I.res.aviso && !I.res.generico && !I.res.cofrinho ? `<div class="banner amb" style="margin:10px 0 0">Lido de imagem: confira nomes e valores antes de importar.</div>` : ''}
     ${exL.length ? `<div class="banner amb" style="margin:10px 0 0;align-items:center">${ti('trash', 18)} <span style="flex:1">${exL.length} lançamento(s) deste arquivo foram excluídos por vocês. Ficam de fora, a não ser que queira de volta.</span><button class="btn sm" id="imp-volta">${exL.every(l => l.sel) ? 'Deixar de fora' : 'Trazer de volta'}</button></div>` : ''}
     ${c && ehCart(c) ? `<div class="grupo-t" style="margin-top:14px">Esta fatura já foi paga?</div><div class="seg" id="imp-sit">${[['aberto', 'Em aberto'], ['tudo', 'Já paguei tudo'], ['parte', 'Parte paga']].map(([k, n]) => `<button data-isit="${k}" class="${I.sit === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -303,10 +325,12 @@ function confirmaImport() {
   if (I.res.acctKey && !(c.chaves || []).includes(I.res.acctKey)) { S.contas.forEach(x => x.chaves = (x.chaves || []).filter(k => k !== I.res.acctKey)); (c.chaves = c.chaves || []).push(I.res.acctKey); }
   baixaContratos();
   // saldo informado no extrato (OFX, CSV ou PDF)
+  { const q = document.querySelector('#imp-saldo'), v = q ? parseFloat(String(q.value).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) : NaN;
+    if (!isNaN(v) && (I.res.saldo == null || isNaN(I.res.saldo))) { I.res.saldo = v; I.res.saldoData = I.linhas.filter(l => l.sel || l.dup).reduce((m, l) => l.r.data > m ? l.r.data : m, '') || today(); I.saldoManual = true; } }
   if (I.res.saldo != null && !isNaN(I.res.saldo) && (c.tipo === 'conta' || c.tipo === 'invest' || c.tipo === 'beneficio')) {
     const d = I.res.saldoData || I.linhas.reduce((m, l) => l.r.data > m ? l.r.data : m, '');
     if (d) { c.saldosHist = (c.saldosHist || []).filter(h => h.data !== d).concat([{ data: d, valor: I.res.saldo }]).sort((a, b) => a.data.localeCompare(b.data)).slice(-24); c.upd = agora; }
-    if (d && (!c.saldoRef || d >= c.saldoRef.data)) { c.saldoRef = { valor: I.res.saldo, data: d }; c.upd = agora; }
+    if (d && (!c.saldoRef || d >= c.saldoRef.data)) { c.saldoRef = Object.assign({ valor: I.res.saldo, data: d }, I.saldoManual ? { manual: true } : {}); c.upd = agora; }
   }
   HMOT = 'importou o extrato do ' + c.nome + ' ' + pnome(c.dono); save();
   if (criouInv) setTimeout(() => toast('Criei a conta “' + criouInv + '” para acompanhar o investimento'), 2700);
@@ -1723,7 +1747,10 @@ function secGrupo(g) {
     else { const B = vis.map(blocoCartao), M = g === 'credito' ? donosMCabertos().map(mcDados) : [], tot = B.reduce((a, b) => a + b.tot, 0) + M.reduce((a, D) => a + D.usado, 0), px = B.map(b => b.prox && b.prox.venc).concat(M.map(D => D.prox)).filter(Boolean).sort()[0];
       topo = `<div class="hero" style="padding:14px 16px;margin-bottom:12px"><div class="row between"><div><div class="lbl">A pagar${g === 'cartao' ? ' nos cartões' : ''}</div><b style="font-size:20px">${esc(brl(tot))}</b></div>${px ? `<div style="text-align:right"><div class="lbl">Próximo vencimento</div><b style="font-size:20px">${esc(dshort(px))}</b></div>` : ''}</div></div>`; }
   }
-  const blocosL = g === 'conta' ? [...donos.map(d => [pnome(d), L.filter(c => c.dono === d && c.tipo !== 'beneficio')]), ['Benefícios', L.filter(c => c.tipo === 'beneficio')]].filter(([, X]) => X.length) : donos.map(d => [pnome(d), L.filter(c => c.dono === d)]);
+  // contas do mesmo banco ficam juntas (a ordem manual continua valendo entre bancos)
+  const agrupaBanco = X => { if (V.ordenar) return X; const ch = c => { const b = bancoDe(c); return b ? b[1] : P.norm(c.banco || c.nome || ''); }, ordem = []; X.forEach(c => { const k = ch(c); if (!ordem.includes(k)) ordem.push(k); }); return X.slice().sort((a, b) => ordem.indexOf(ch(a)) - ordem.indexOf(ch(b))); };
+  const blocosL0 = g === 'conta' ? [...donos.map(d => [pnome(d), L.filter(c => c.dono === d && c.tipo !== 'beneficio')]), ['Benefícios', L.filter(c => c.tipo === 'beneficio')]].filter(([, X]) => X.length) : donos.map(d => [pnome(d), L.filter(c => c.dono === d)]);
+  const blocosL = blocosL0.map(([n, X]) => [n, agrupaBanco(X)]);
   return `${arq ? '<p class="small muted" style="margin:-6px 2px 10px">Não aparecem nas telas nem nas somas. Os lançamentos continuam no histórico. Toque para voltar.</p>' : `<div class="row" style="gap:8px;margin:-4px 0 12px"><button class="btn pri" id="g-add" style="flex:1">${ti('plus', 16)} Adicionar ${esc(GRUPOS[g].um)}</button>${L.length ? `<button class="btn" id="g-lanc">${ti('plus', 16)} Lançar</button>` : ''}${L.length > 1 ? `<button class="btn" id="g-ord">${ti(V.ordenar ? 'check' : 'arrows-sort', 16)} ${V.ordenar ? 'Pronto' : 'Ordenar'}</button>` : ''}</div>`}
   ${topo}
   ${g === 'credito' && !arq && !V.ordenar ? listaCredito(L) : L.length ? blocosL.map(([nm, X]) => `<div class="dayh">${esc(nm)}</div><div class="card" style="padding:4px 14px"><div class="list">${X.map(linha).join('')}</div></div>`).join('')

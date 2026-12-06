@@ -1,6 +1,11 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.0';
+const VERSAO = '68.1';
 const NOVIDADES = {
+  '68.1': [
+    'Importação: Pix com o nome de vocês e um CNPJ (ex.: o MEI da Maria) vira pergunta "É o MEI?"; se sim, conta como aporte no MEI.',
+    'Importação: quando o extrato não traz o saldo, há um campo para informar o saldo do banco no fim do extrato.',
+    'Mais › Contas: contas do mesmo banco ficam juntas.',
+  ],
   '68.0': [
     'O app foi dividido em partes (leitores, ícones, dados, contas, telas e telas-mais) para ficar mais leve de baixar e de manter. Nada mudou no funcionamento.',
     'Se algum arquivo ficar de uma versão diferente, o app avisa em vez de abrir com erro.',
