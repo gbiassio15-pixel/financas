@@ -1,6 +1,10 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '67.6';
+const VERSAO = '68.0';
 const NOVIDADES = {
+  '68.0': [
+    'O app foi dividido em partes (leitores, ícones, dados, contas, telas e telas-mais) para ficar mais leve de baixar e de manter. Nada mudou no funcionamento.',
+    'Se algum arquivo ficar de uma versão diferente, o app avisa em vez de abrir com erro.',
+  ],
   '67.6': [
     'Fatura paga ou em aberto: ao importar (ou lançar), você diz se a fatura está em aberto, já foi paga ou em parte. O vencimento nunca vira data de pagamento.',
     'O app liga cada pagamento do banco à fatura certa (Nubank e BônusCred); pagamento adiantado, parcial e "paga mas sem o pagamento no app" aparecem em Faturas. Botão "Reabrir" refaz a situação.',

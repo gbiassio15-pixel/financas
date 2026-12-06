@@ -5,7 +5,7 @@
 importScripts('./versao.js'); // VERSAO vem de um lugar só
 const CACHE = 'financas-v' + VERSAO;
 const LOGOS = ['nubank', 'sicredi', 'inter', 'mercado-pago', 'mercado-credito', 'caju', 'flash', 'bonuscred', 'shopee', 'riachuelo'].map(n => './logo-' + n + '.png');
-const APP = ['./', './index.html', './versao.js', './manifest.webmanifest', './gema-192.png', './gema-512.png', './gema-180.png', ...LOGOS];
+const APP = ['./', './index.html', './versao.js', './estilo.css', './leitores.js', './icones.js', './dados.js', './contas.js', './telas.js', './telas-mais.js', './manifest.webmanifest', './gema-192.png', './gema-512.png', './gema-180.png', ...LOGOS];
 const EXTERNOS = /^https:\/\/(cdnjs\.cloudflare\.com\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|api\.fontshare\.com\/|cdn\.fontshare\.com\/|www\.gstatic\.com\/firebasejs\/|cdn\.jsdelivr\.net\/npm\/@?tesseract)/;
 
 self.addEventListener('install', e => {
