@@ -2,6 +2,8 @@
 const VERSAO = '68.3';
 const NOVIDADES = {
   '68.3': [
+    'Importar em 2 passos: "Conferir" mostra só transferências, pagamentos de fatura e itens duplicados ou suspeitos; "Categorias" mostra uma linha por loja sem categoria; "Todas" mostra a lista inteira como antes. O botão Importar grava tudo o que está marcado, em qualquer aba.',
+    'Corrigido: "Lançar o pagamento" não cria mais um segundo pagamento quando o extrato já tem um que combina. O app leva para ligar o que já existe, e avisa se você tentar lançar um repetido.',
     'Nova conta ou cartão começa pelo banco: você escolhe o banco, marca o que tem lá (conta, guardado, cartão, crédito) e o app abre um cadastro por vez, já com a logo e o nome.',
     'Para onde foi, Início e totais do mês: a compra de cartão conta no mês em que o dinheiro saiu (data do pagamento ligado). Um pagamento que cobre Nov, Dez e Jan aparece inteiro em janeiro, com o juros. Faturas ainda sem pagamento ligado continuam no mês da fatura.',
     'Faturas: um pagamento pode cobrir várias faturas de uma vez (ex.: Nov, Dez e Jan do BônusCred). O que sobra vira juros e multa, o que falta vira desconto, e você vê o resultado antes de ligar.',
