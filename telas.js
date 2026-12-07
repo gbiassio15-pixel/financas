@@ -1231,7 +1231,7 @@ function rResumo() {
 document.addEventListener('click', e => {
   const pg = e.target.closest('[data-pagar]'); if (pg) { e.stopPropagation(); marcaPago(pg.dataset.pagar, pg.dataset.mes); return; }
   const tc = e.target.closest('[data-todascat]'); if (tc) { V.todasCat = !V.todasCat; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
-  const cd = e.target.closest('[data-contad]'); if (cd) { detalheContaSheet(conta(cd.dataset.contad)); return; }
+  const cd = e.target.closest('[data-contad]'); if (cd) { abreContaPg(cd.dataset.contad); return; }
 }, true);
 
 function detalheConta(c, m) {

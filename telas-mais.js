@@ -1684,6 +1684,8 @@ function rAjustes() {
   const sec = V.maisSec;
   let h;
   if (!sec) h = menuMais(lastB);
+  else if (/^conta:/.test(sec)) { const c = conta(sec.slice(6)), volta = V.voltaConta && V.voltaConta !== sec ? V.voltaConta : 'g-conta';
+    h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" ${/^(g-|conta:)/.test(volta) ? `data-maissec="${volta}"` : `data-tab="${volta}"`} aria-label="Voltar">${ti('chevron-left')}</button><h1 style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c ? c.nome : 'Conta')}</h1>${c ? `<button class="iconbtn" data-editconta="${c.id}" aria-label="Editar conta" style="background:var(--acc);color:#1B2412">${ti('pencil', 18)}</button>` : ''}</div>` + telaConta(c); }
   else h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" data-menu aria-label="Voltar ao menu">${ti('chevron-left')}</button><h1>${esc(TIT[sec] || 'Mais')}</h1></div>` + ({
     'g-conta': () => secGrupo('conta'), 'g-cartao': () => secGrupo('cartao'), 'g-credito': () => secGrupo('credito'), arquivadas: () => secGrupo('arquivadas'),
     saude: secSaude, hist: secHist, sync: () => secFamilia(), contas: () => SEC.contas, cats: () => SEC.cats, regras: () => SEC.regras, transf: () => cardTransfAjustes(), backup: () => SEC.backup, pessoas: () => SEC.pessoas, tema: () => SEC.tema,
@@ -1750,6 +1752,7 @@ function resumoGrupo(g) {
 }
 function secGrupo(g) {
   const arq = g === 'arquivadas';
+  if (g === 'conta' && !V.ordenar) return secContasMes();
   const L = ordemContas(S.contas.filter(c => arq ? c.arquivada : ativa(c) && grupoDe(c) === g && !(c.tipo === 'invest' && c.daConta && conta(c.daConta))));
   const donos = [...S.pessoas.map(p => p.id), 'casa'].filter(d => L.some(c => c.dono === d));
   const linha = c => V.ordenar && !arq ? `<div class="it"><span style="width:40px">${logoMini(c, 32)}</span><div class="mid"><div class="t">${esc(c.nome)}</div></div><button class="iconbtn" data-ord="${c.id}|-1" aria-label="Subir">${ti('chevron-up', 18)}</button><button class="iconbtn" data-ord="${c.id}|1" aria-label="Descer">${ti('chevron-down', 18)}</button></div>`
@@ -1772,6 +1775,94 @@ function secGrupo(g) {
   ${g === 'credito' && !arq && !V.ordenar ? listaCredito(L) : L.length ? blocosL.map(([nm, X]) => `<div class="dayh">${esc(nm)}</div><div class="card" style="padding:4px 14px"><div class="list">${X.map(linha).join('')}</div></div>`).join('')
     : `<div class="card empty"><div class="e">${ti(GRUPOS[g].ic, 40)}</div>${g === 'conta' ? 'Cadastre a primeira conta: banco, benefício ou cofrinho.' : g === 'cartao' ? 'Cadastre os cartões de crédito do banco.' : 'Shopee, BônusCred, Riachuelo, crediário de loja…'}</div>`}`;
 }
+// ---- V68.5 · Menu › Contas: o mês de cada conta (saldo inicial, entradas, transferências, saídas e saldo), como no extrato do banco.
+// Conta sem movimento no mês fica numa linha só. Tocar abre o detalhe; editar só pelo lápis do detalhe.
+function contaAvisos(c) {
+  const A = [], dsx = difSaldo(c), ue = ultimoExtrato(c), d = ue ? P.diffDias(today(), ue) : 0;
+  if (dsx) A.push(`<div class="cav red" data-difsaldo="${c.id}"><span>Saldo não bate com o extrato de ${esc(dshort(dsx.h.data))}: diferença de ${esc(brl(Math.abs(dsx.dif)))}</span><b>Resolver</b></div>`);
+  else if (ue && d > 15) A.push(`<div class="cav amb" data-tab="importar"><span>Último extrato há ${d} dias</span><b>Importar</b></div>`);
+  return A.join('');
+}
+function contaStatus(c) {
+  const cf = conferido(c), dc = cf && cf.data ? P.diffDias(today(), cf.data) : 999;
+  return !cf ? '' : cf.dif ? '<span style="color:var(--red)">não bate com o banco</span>' : dc <= 7 ? 'conferido ' + esc(dshort(cf.data)) : `<span style="color:var(--amb)">${dc >= 999 ? 'sem conferir' : 'sem conferir há ' + dc + ' dias'}</span>`;
+}
+function linhasMov(m, mk) {
+  const nm = MES[+mk.slice(5) - 1].toLowerCase(), L = (r, v, cls, sn) => `<div class="cmr"><span>${r}</span><span class="${cls || ''}">${sn || ''}${esc(brl(Math.abs(v)))}</span></div>`;
+  return (m.ini == null ? `<div class="cmr"><span>Saldo no início do mês</span><span style="color:var(--amb)">não informado</span></div>` : L('Saldo no início do mês', m.ini, m.ini < 0 ? 'neg' : '', m.ini < 0 ? '− ' : ''))
+    + L('Entradas', m.rec, 'pos', '+ ') + L('Transferências recebidas', m.tc, 'blu', '+ ') + L('Transferências enviadas', m.td, 'blu', '− ') + L('Saídas', m.desp, 'neg', '− ')
+    + (Math.abs(m.aj) > 0.004 ? L('Outros (estornos, devoluções)', m.aj, '', m.aj < 0 ? '− ' : '+ ') : '');
+}
+const mexeuNoMes = m => m && [m.rec, m.tc, m.td, m.desp, m.aj].some(v => Math.abs(v || 0) > 0.004);
+function cardContaMes(x, mk) {
+  const c = x.c, m = x.m, hoje = mk === mkey(today()), nm = MES[+mk.slice(5) - 1].toLowerCase();
+  const cof = cofrinhosDe(c).filter(ativa).map(k => `<div class="cguard" data-contapg="${k.id}">${ti(k.capital ? 'coins' : 'pig-money', 16)}<span>Guardado aqui: ${esc(k.nome)}</span><b>${esc(brl(saldoConta(k) || 0))}</b></div>`).join('');
+  const sub = [c.tipo === 'beneficio' ? esc(pnome(c.dono)) : TIPOS_CONTA[c.tipo] || '', contaStatus(c)].filter(Boolean).join(' · ');
+  return `<div class="card ccm" data-contapg="${c.id}"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1;min-width:0"><div class="t">${esc(c.nome)}</div><div class="s">${sub}</div></div>
+    <button class="iconbtn" data-clanc="${c.id}" aria-label="Lançar em ${esc(c.nome)}">${ti('plus', 18)}</button><button class="iconbtn" data-cext="${c.id}" aria-label="Extrato de ${esc(c.nome)}">${ti('list', 18)}</button></div>
+    <div style="margin-top:10px">${linhasMov(m, mk)}</div>${cof}${contaAvisos(c)}
+    <div class="cfim"><b>${hoje ? 'Saldo hoje' : 'Saldo no fim de ' + nm}</b><b class="${x.s != null && x.s < 0 ? 'neg' : ''}" style="font-size:17px">${x.s == null ? '—' : (x.s < 0 ? '− ' : '') + esc(brl(Math.abs(x.s)))}</b></div></div>`;
+}
+function linhaContaCurta(x, mk) {
+  const c = x.c, nm = MES[+mk.slice(5) - 1].toLowerCase();
+  const cof = cofrinhosDe(c).filter(ativa).map(k => k.nome + ' ' + brl(saldoConta(k) || 0));
+  const sub = [c.tipo === 'beneficio' ? pnome(c.dono) : '', x.semExtrato ? 'sem dados em ' + nm : 'sem movimento em ' + nm, cof.length ? 'guardado: ' + cof.join(', ') : ''].filter(Boolean).map(esc).join(' · ');
+  return `<div class="it" data-contapg="${c.id}">${logoBanco(c, 34)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s" style="white-space:normal">${sub}${contaStatus(c) ? ' · ' + contaStatus(c) : ''}</div></div>${x.s != null ? `<div class="val small ${x.s < 0 ? 'neg' : ''}">${esc(brl(x.s))}</div>` : '<span class="tag amb">informar</span>'}</div>${contaAvisos(c)}`;
+}
+function secContasMes() {
+  const mk = V.mes, hoje = mk === mkey(today()), nm = MES[+mk.slice(5) - 1].toLowerCase();
+  const X = contasDoMes(mk).filter(x => x.c.tipo !== 'invest' && !(x.c.oculta));
+  const tot = X.filter(x => x.s != null && !x.c.foraTotal).reduce((a, x) => a + x.s, 0), temTot = X.some(x => x.s != null && !x.c.foraTotal);
+  const A = X.filter(x => x.m && x.m.ini != null && !x.c.foraTotal), ini = A.reduce((a, x) => a + x.m.ini, 0);
+  const pv = hoje ? previsao(mk) : null;
+  const gu = S.contas.filter(c => ativa(c) && c.tipo === 'invest' && (V.quem === 'all' || c.dono === V.quem)).reduce((a, c) => a + (hoje ? saldoConta(c) || 0 : saldoEm(c, ultDiaMes(mk)) || 0), 0);
+  const nConf = semConferir().length;
+  const quad = (r, v, cor) => `<div><span>${r}</span><b ${cor ? `style="color:${cor}"` : ''}>${v}</b></div>`;
+  const topo = `<div class="hero cmhero"><div class="lbl">${hoje ? 'Saldo nas contas hoje' : 'Saldo nas contas no fim de ' + nm}</div><div class="big" style="font-size:28px">${temTot ? (tot < 0 ? '− ' : '') + brlC(Math.abs(tot)) : '—'}</div>
+    <div class="cmq">${A.length ? quad('Início do mês', esc(brl(ini))) : ''}${pv && pv.contas != null ? quad('Previsto no fim', esc(brl(pv.contas))) : ''}${gu > 0.004 ? quad('Guardado', esc(brl(gu)), 'var(--hero2)') : ''}</div></div>`;
+  const blocos = [...S.pessoas.map(p => [pnome(p.id), X.filter(x => x.c.dono === p.id && x.c.tipo === 'conta')]), ['Casa', X.filter(x => x.c.dono === 'casa' && x.c.tipo === 'conta')], ['Benefícios', X.filter(x => x.c.tipo === 'beneficio')]].filter(([, L]) => L.length);
+  const bloco = ([nmB, L]) => { const cheias = L.filter(x => mexeuNoMes(x.m) || difSaldo(x.c)), curtas = L.filter(x => !cheias.includes(x));
+    return `<div class="dayh">${esc(nmB)}</div>${cheias.map(x => cardContaMes(x, mk)).join('')}${curtas.length ? `<div class="card" style="padding:4px 14px"><div class="list">${curtas.map(x => linhaContaCurta(x, mk)).join('')}</div></div>` : ''}`; };
+  return `<div class="row" style="gap:8px;margin:-4px 0 12px"><button class="btn pri" id="g-add" style="flex:1">${ti('plus', 16)} Nova conta</button><button class="btn" data-conferir>${ti('scale', 16)} Conferir${nConf ? ` <span class="tag amb">${nConf}</span>` : ''}</button>${X.length > 1 ? `<button class="btn" id="g-ord" aria-label="Ordenar">${ti('arrows-sort', 16)}</button>` : ''}</div>
+  ${navMes()}${topo}
+  ${X.length ? blocos.map(bloco).join('') : `<div class="card empty"><div class="e">${ti('building-bank', 40)}</div>Cadastre a primeira conta: banco, benefício ou cofrinho.</div>`}`;
+}
+// ---- detalhe da conta (tela própria): saldo e mês, atalhos, guardados e últimos lançamentos
+function telaConta(c) {
+  if (!c) return '<div class="card empty">Conta não encontrada.</div>';
+  const mk = V.mes, hoje = mk === mkey(today()), nm = MES[+mk.slice(5) - 1].toLowerCase(), inv = c.tipo === 'invest';
+  const ini0 = inicioDados(c), antes = ini0 && ultDiaMes(mk) < ini0, m = antes ? null : movMes(c, mk), sd = antes ? null : hoje ? saldoConta(c) : m.fim;
+  const cf = conferido(c), cof = cofrinhosDe(c).filter(ativa);
+  const at = (k, ic, t) => `<button class="cat4" data-cat4="${k}">${ti(ic, 20)}<span>${t}</span></button>`;
+  const ult = live().filter(t => t.conta === c.id && (hoje || mkey(t.data) === mk)).sort((a, b) => b.data.localeCompare(a.data) || (b.criado || 0) - (a.criado || 0)).slice(0, 5);
+  return `${navMes(false)}
+  <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc((inv ? nomeCofre(c) : TIPOS_CONTA[c.tipo] || '') + ' · ' + pnome(c.dono))}</div><div class="s">${contaStatus(c) || (cf && cf.data ? '' : '')}</div></div></div>
+    <div style="font-size:30px;font-weight:700;letter-spacing:-.03em;margin:10px 0 4px">${sd == null ? '—' : (sd < 0 ? '− ' : '') + brlC(Math.abs(sd))}</div><div class="tiny" style="margin-bottom:6px">${hoje ? 'Saldo hoje' : 'Saldo no fim de ' + nm}</div>
+    ${m ? linhasMov(m, mk) : `<p class="small muted" style="margin:0">Sem dados de ${nm}: o primeiro extrato ou saldo é de ${esc(dshort(ini0))}.</p>`}
+    ${c.saldoRef ? `<div class="tiny" style="margin-top:8px">Saldo inicial: ${esc(brl(c.saldoRef.valor))} em ${esc(dshort(c.saldoRef.data))}, ${c.saldoRef.manual ? 'informado por você' : 'vindo do extrato'}</div>` : ''}</div>
+  ${contaAvisos(c)}
+  <div class="cat4s">${inv ? at('guardar', 'pig-money', 'Guardar') + at('resgatar', 'arrow-up-right', 'Resgatar') + at('extrato', 'list', 'Extrato') + at('conferir', 'scale', 'Conferir') : at('extrato', 'list', 'Extrato') + at('conferir', 'scale', 'Conferir') + at('transf', 'arrows-left-right', 'Transferir') + at('guardar', 'pig-money', 'Guardar')}</div>
+  ${cof.length ? `<div class="card" style="padding:4px 14px"><div class="grupo-t" style="margin:10px 0 2px">Guardado nesta conta</div><div class="list">${cof.map(k => `<div class="it" data-contapg="${k.id}">${icBox(k.capital ? 'coins' : 'pig-money', '#6D5FD9', 34)}<div class="mid"><div class="t">${esc(k.nome)}</div><div class="s">${esc(nomeCofre(k))}</div></div><div class="val small">${esc(brl(saldoConta(k) || 0))}</div></div>`).join('')}</div></div>` : ''}
+  <div class="card" style="padding:12px 14px 6px"><div class="row between" style="margin-bottom:4px"><b>${hoje ? 'Últimos lançamentos' : 'Lançamentos de ' + nm}</b><button class="linkbtn" data-cat4="extrato">Ver extrato</button></div>
+    ${ult.length ? ult.map(t => itemTx(t)).join('') : `<p class="small muted" style="margin:6px 0 10px">Nenhum lançamento${hoje ? '' : ' em ' + nm}.</p>`}</div>
+  <p class="tiny" style="text-align:center">Agência, conta, cor, logo e saldo inicial: no lápis.</p>`;
+}
+function abreContaPg(id) { const c = conta(id); if (!c) return; if (ehCart(c)) { detalheCartaoSheet(c); return; } document.querySelectorAll('.sheetbg').forEach(x => x.remove()); V.voltaConta = V.tab === 'ajustes' && V.maisSec ? V.maisSec : V.tab; V.tab = 'ajustes'; V.maisSec = 'conta:' + id; render(); window.scrollTo(0, 0); }
+document.addEventListener('click', e => {
+  const l = e.target.closest('[data-clanc]'); if (l) { e.stopPropagation(); editarTx(null, { sinal: -1, conta: l.dataset.clanc }); return; }
+  const x = e.target.closest('[data-cext]'); if (x) { e.stopPropagation(); limpaFiltros(); V.fConta = x.dataset.cext; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
+  if (e.target.closest('[data-difsaldo],[data-tab],[data-tx],button,a')) return;
+  const pg = e.target.closest('[data-contapg]'); if (pg) abreContaPg(pg.dataset.contapg);
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cat4]'); if (!b || !/^conta:/.test(V.maisSec || '') || V.tab !== 'ajustes') return;
+  const c = conta(V.maisSec.slice(6)); if (!c) return; const k = b.dataset.cat4, cof = cofrinhosDe(c).filter(ativa);
+  if (k === 'extrato') { limpaFiltros(); V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
+  else if (k === 'conferir') baterSaldoSheet(c);
+  else if (k === 'transf') editarTx(null, { sinal: 0, conta: c.id });
+  else if (k === 'resgatar') guardarSheet(c.id, true);
+  else if (k === 'guardar') { if (c.tipo === 'invest') guardarSheet(c.id); else if (cof.length) guardarSheet(cof[0].id); else editarConta(null, 'conta', { tipo: 'invest', daConta: c.id, dono: c.dono }); }
+});
 // ---- Menu › Crédito em app e loja: um cartão para cada crédito (o Mercado Crédito entra aqui); tocar abre limite, vencimento, melhor dia, juros e próximos vencimentos
 function listaCredito(L) {
   const donos = [...S.pessoas.map(p => p.id), 'casa'], M = donosMCabertos();
@@ -2473,10 +2564,10 @@ function editarConta(c, grupo, pre = {}) {
     <label class="l">Como o pagamento aparece no extrato</label><input class="f" id="cc-pagch" value="${esc((b.pagChaves || []).join(', '))}" placeholder="${grupo === 'credito' ? 'ex.: BNC CADASTROS, BONUSPAGO' : 'nome de quem recebe o Pix'}">
     <div class="tiny" style="margin-top:4px">Nome de quem recebe o Pix. Vale para qualquer banco de onde vocês pagarem.</div>${grupo === 'cartao' ? '</details>' : ''}</div>
   ${!novo && b.tipo === 'invest' ? `<div class="grid2" style="margin-top:14px"><button class="btn" id="cc-guardar">${ti('plus', 16)} Guardar</button><button class="btn" id="cc-resgatar">${ti('cash', 16)} Resgatar</button></div>` : ''}
-  <div id="cc-ben"><div class="grid2" style="grid-template-columns:1.2fr 1fr;gap:8px"><div><label class="l">Quanto tinha na conta (R$)</label><input class="f" id="cc-saldo" inputmode="decimal" value="${saldoAtual != null ? String(saldoAtual.toFixed(2)).replace('.', ',') : ''}" placeholder="Confira no banco"></div>
+  <div id="cc-ben"><div class="grid2" style="grid-template-columns:1.2fr 1fr;gap:8px"><div><label class="l">Saldo inicial (R$) <button type="button" class="ajuda" id="cc-sd-q" aria-label="O que é o saldo inicial?">?</button></label><input class="f" id="cc-saldo" inputmode="decimal" value="${saldoAtual != null ? String(saldoAtual.toFixed(2)).replace('.', ',') : ''}" placeholder="Confira no banco"></div>
     <div><label class="l">Em</label><input class="f" id="cc-sdata" type="date" value="${(() => { const r = b.saldoRef, i0 = !novo ? inicioDados(b) : ''; return r && r.manual ? r.data : i0 && !r ? P.addDays(i0, -1) : today(); })()}" max="${today()}"></div></div>
     <div class="chips" style="margin:6px 0 0;padding:0"><button type="button" class="chip" id="cc-sd-ano">31/12 do ano passado</button><button type="button" class="chip" id="cc-sd-hoje">Hoje</button></div>
-    <div class="tiny" style="margin-top:4px">${!novo && b.saldoRef ? `Saldo inicial usado: ${esc(brl(b.saldoRef.valor))} em ${esc(dshort(b.saldoRef.data))}, ${b.saldoRef.manual ? 'informado por você' : 'vindo do extrato'}. ` : ''}Informe o saldo do dia anterior ao primeiro lançamento que você vai lançar ou importar (por exemplo, 31/12 se começar em janeiro). Importar o extrato ajusta o saldo sozinho.</div>
+    <div class="tiny" id="cc-sd-ajuda" style="margin-top:4px;display:none">${!novo && b.saldoRef ? `Saldo inicial usado: ${esc(brl(b.saldoRef.valor))} em ${esc(dshort(b.saldoRef.data))}, ${b.saldoRef.manual ? 'informado por você' : 'vindo do extrato'}. ` : ''}Informe o saldo do dia anterior ao primeiro lançamento que você vai lançar ou importar (por exemplo, 31/12 se começar em janeiro). Importar o extrato ajusta o saldo sozinho.</div>
     <div id="cc-rinv" class="tiny" style="margin-top:6px;color:var(--grn)">Poupança e investimento: se o saldo de hoje for maior que o calculado, a diferença entra como “Rendimento do cofrinho”.</div></div>
   ${novo ? '' : `<button class="btn full" id="cc-arq" style="margin-top:14px">${ti(b.arquivada ? 'archive-off' : 'archive', 16)} ${b.arquivada ? 'Voltar para as telas' : 'Arquivar'}</button>`}
   <div class="grid2" style="margin-top:10px">${novo ? '<button class="btn" data-fechar>Cancelar</button>' : '<button class="btn danger" id="cc-del">Excluir</button>'}<button class="btn pri" id="cc-ok">Salvar</button></div>`);
@@ -2485,6 +2576,7 @@ function editarConta(c, grupo, pre = {}) {
   s.querySelector('#cc-ico').onclick = () => s.querySelector('#cc-ico-in').click();
   // Mercado Crédito não é uma loja com fatura: abre o cadastro de compra/empréstimo já com Mercado Pago e a pessoa escolhida
   if (s.querySelector('#cc-mcnovo')) s.querySelector('#cc-mcnovo').onclick = () => { const dono = s.querySelector('#cc-dono').value || b.dono; s.remove(); editarContrato(null, { tipo: 'emprestimo', banco: 'Mercado Pago', mc: true, modo: 'produto', dono }); };
+  { const q1 = s.querySelector('#cc-sd-q'), aj = s.querySelector('#cc-sd-ajuda'); if (q1 && aj) q1.onclick = () => { aj.style.display = aj.style.display === 'none' ? '' : 'none'; }; }
   { const sa = s.querySelector('#cc-sd-ano'), sh = s.querySelector('#cc-sd-hoje'), sdt = s.querySelector('#cc-sdata'); if (sa) { sa.onclick = () => { sdt.value = (new Date().getFullYear() - 1) + '-12-31'; }; sh.onclick = () => { sdt.value = today(); }; } }
   // escolher a logo da biblioteca preenche o que o app já sabe dessa instituição
   s.querySelectorAll('[data-logo]').forEach(x => x.onclick = () => {
@@ -2493,7 +2585,7 @@ function editarConta(c, grupo, pre = {}) {
     const nomeNovo = P0.nome || LOGO_NOME[logo];
     if (!nm.value.trim() || nm.value === nomePreset) { nm.value = nomeNovo; nomePreset = nomeNovo; }
     if (P0.tipo && q('#cc-tipo').querySelector(`option[value="${P0.tipo}"]`)) { q('#cc-tipo').value = P0.tipo; q('#cc-tipo').dispatchEvent(new Event('change')); }
-    const fez = [];
+    const fez = grupo === 'conta' ? ['logo e nome'] : [];
     if (grupo !== 'conta') {
       if (P0.cobra && grupo === 'credito') { const bt = s.querySelector(`[data-cobra="${P0.cobra}"]`); if (bt) bt.click(); fez.push(COBRA[P0.cobra].toLowerCase()); }
       if (P0.prazo) { q('#cc-prazo').value = P0.prazo; fez.push('vence em ' + P0.prazo + ' dias'); }
@@ -2502,10 +2594,12 @@ function editarConta(c, grupo, pre = {}) {
       if (P0.pagChaves) { const at = q('#cc-pagch').value.split(',').map(z => z.trim()).filter(Boolean); q('#cc-pagch').value = [...new Set([...at, ...P0.pagChaves])].join(', '); fez.push('pagamento no extrato'); }
       q('#cc-venc').dispatchEvent(new Event('input'));
     }
-    q('#cc-preset').innerHTML = fez.length ? `${ti('sparkles', 13, 'style="vertical-align:-2px;color:var(--acc2)"')} ${esc(LOGO_NOME[logo])} preenche: ${esc(fez.join(', '))}` : '';
+    q('#cc-preset').innerHTML = fez.length && grupo !== 'conta' ? `${ti('sparkles', 13, 'style="vertical-align:-2px;color:var(--acc2)"')} ${esc(LOGO_NOME[logo])} preenche: ${esc(fez.join(', '))}` : fez.length ? `<div class="preencheu">${ti('sparkles', 15)} <span><b>O app já preencheu</b> com o ${esc(LOGO_NOME[logo])}: ${esc(fez.join(', '))}. Agência e conta ele aprende no primeiro extrato.</span></div>` : '';
   });
   if (novo && pre.logo) { const lb = s.querySelector(`[data-logo="${pre.logo}"]`); if (lb) lb.click(); }
+  if (novo && pre.logo && grupo === 'conta' && LOGO_NOME[pre.logo]) { const lib = s.querySelector('#cc-lib'); if (lib) { lib.style.display = 'none'; lib.insertAdjacentHTML('beforebegin', `<div class="bancoesc" id="cc-besc"><img src="logo-${pre.logo}.png?v=55" alt=""><b>${esc(LOGO_NOME[pre.logo])}</b><button type="button" class="linkbtn" id="cc-troca">trocar</button></div>`); s.querySelector('#cc-troca').onclick = () => { lib.style.display = ''; s.querySelector('#cc-besc').remove(); }; } }
   if (novo && pre.tipo && s.querySelector(`#cc-tipo option[value="${pre.tipo}"]`)) { s.querySelector('#cc-tipo').value = pre.tipo; s.querySelector('#cc-tipo').dispatchEvent(new Event('change')); }
+  if (novo && pre.daConta) { const dc = s.querySelector('#cc-daconta'); if (dc) { dc.value = pre.daConta; dc.dispatchEvent(new Event('change')); } }
   s.querySelectorAll('#cc-total, #cc-princ').forEach(x => x.onclick = () => x.classList.toggle('on'));
   if (s.querySelector('#cc-arq')) s.querySelector('#cc-arq').onclick = () => { b.arquivada = !b.arquivada; if (!b.arquivada) delete b.arquivada; b.upd = Date.now(); save(); s.remove(); render(); toast(b.arquivada ? 'Arquivada. Está em Menu › Arquivadas.' : 'Voltou para as telas'); };
   s.querySelector('#cc-ico-in').onchange = e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => {

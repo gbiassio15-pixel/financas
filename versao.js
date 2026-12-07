@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.4';
+const VERSAO = '68.5';
 const NOVIDADES = {
+  '68.5': [
+    'Contas com o mês de cada uma: saldo no início do mês, entradas, transferências recebidas e enviadas, saídas e o saldo de hoje (ou do fim do mês escolhido). Conta sem movimento no mês fica numa linha só.',
+    'Tocar numa conta abre a tela da conta, com Extrato, Conferir, Transferir e Guardar, o que está guardado nela e os últimos lançamentos. Para editar, use o lápis.',
+    'Avisos no próprio cartão da conta: saldo que não bate com o extrato e extrato atrasado.',
+    'Cadastro de conta mais limpo: vindo do "Nova conta", mostra só o banco escolhido (com "trocar"), o que o app preencheu sozinho num quadro, e a explicação do saldo inicial fica no botão "?".',
+  ],
   '68.4': [
     'Nova barra: Início, Extrato (o antigo Lançamentos) e Menu. O botão + agora flutua no canto direito, acima da barra.',
     'Menu: abre de baixo e reúne tudo o que não é do dia a dia, em grupos: Contas e crédito (contas, cartões, crédito em app e loja, dívidas e empréstimos), Planejar (contas do mês, metas e orçamento, ano), Organizar e Dados (importar, saúde dos dados, histórico, backup, tema).',
