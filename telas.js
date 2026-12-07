@@ -1288,6 +1288,7 @@ document.addEventListener('click', e => {
 function maisSheet() {
   if (V.tab === 'ajustes' && /^conta:/.test(V.maisSec || '') && conta(V.maisSec.slice(6))) return maisContaSheet(conta(V.maisSec.slice(6)));
   if (V.tab === 'ajustes' && /^cartao:/.test(V.maisSec || '') && conta(V.maisSec.slice(7))) return maisCartaoSheet(conta(V.maisSec.slice(7)));
+  if (V.tab === 'ajustes' && /^credito:/.test(V.maisSec || '') && conta(V.maisSec.slice(8))) return maisCartaoSheet(conta(V.maisSec.slice(8)));
   V.maisAberto = true; renderNav();
   const row = (k, ic, t, sub) => `<button class="addrow" data-add="${k}">${icBox(ic, '#3F6B12', 40)}<div style="flex:1"><div class="t">${t}</div><div class="s">${sub}</div></div>${ti('chevron-right', 18)}</button>`;
   const hd = t => `<div class="tiny" style="font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin:14px 2px 6px">${t}</div>`;
@@ -1327,20 +1328,20 @@ function maisContaSheet(c) {
     if (k === 'gasto') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'receita') editarTx(null, { sinal: 1, conta: c.id });
     else if (k === 'conta') novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
 }
-// v69.2: o + na tela do cartão: compra já no cartão, pagar fatura, importar fatura e novo cartão
+// v69.2: o + na tela do cartão (e, v69.3, do crédito): compra já nele, pagar, importar e novo
 function maisCartaoSheet(c) {
   V.maisAberto = true; renderNav();
-  const d = dadosCartao(c, V.mes), nm = MES[+V.mes.slice(5) - 1].toLowerCase(), f = d.f;
+  const d = dadosCartao(c, V.mes), nm = MES[+V.mes.slice(5) - 1].toLowerCase(), f = d.f, loja = c.tipo === 'loja';
   const row = (k, ic, cor, t, sub) => `<button class="addrow" data-addk="${k}">${icBox(ic, cor, 40)}<div style="flex:1"><div class="t">${t}</div><div class="s">${sub}</div></div>${ti('chevron-right', 18)}</button>`;
   const s = sheet(`<div class="row between" style="margin-bottom:6px"><b style="font-size:16px">${esc(c.nome)} · ${esc(pnome(c.dono))}</b><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button></div>
-    ${row('compra', 'shopping-cart', '#D6404A', 'Nova compra', 'Já neste cartão, na fatura certa')}
-    ${row('pagar', 'credit-card-pay', '#3F8A14', 'Pagar fatura', f && f.falta > 0.009 ? 'Fatura de ' + nm + ' · falta ' + esc(brl(f.falta)) : 'Escolher a fatura')}
-    ${row('importar', 'file-upload', '#3F6B12', 'Importar fatura', 'OFX, CSV, PDF ou print')}
-    ${row('novo', 'building-bank', '#2F6DB5', 'Novo cartão', 'Começando pelo banco')}`);
+    ${row('compra', 'shopping-cart', '#D6404A', 'Nova compra', loja ? 'Já neste crédito' : 'Já neste cartão, na fatura certa')}
+    ${row('pagar', 'credit-card-pay', '#3F8A14', loja ? 'Pagar' : 'Pagar fatura', 'A mais antiga em aberto primeiro')}
+    ${row('importar', 'file-upload', '#3F6B12', loja ? 'Importar extrato' : 'Importar fatura', 'OFX, CSV, PDF ou print')}
+    ${row('novo', 'building-bank', '#2F6DB5', loja ? 'Novo crédito' : 'Novo cartão', loja ? 'App ou loja que vende a prazo' : 'Começando pelo banco')}`);
   new MutationObserver((m, o) => { if (!document.body.contains(s)) { o.disconnect(); V.maisAberto = false; renderNav(); } }).observe(document.body, { childList: true });
   s.querySelectorAll('[data-addk]').forEach(b => b.onclick = () => { s.remove(); const k = b.dataset.addk;
-    if (k === 'compra') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'pagar') lancarPagamento(c, V.mes);
-    else if (k === 'novo') novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
+    if (k === 'compra') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'pagar') lancarPagamento(c, null);
+    else if (k === 'novo') loja ? editarConta(null, 'credito') : novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
 }
 // escolher qual cartão (ou loja que cobra por fatura) e abrir a compra já nele
 function compraCartao() {
@@ -2036,7 +2037,7 @@ function rLanc() {
   const contas = S.contas.filter(c => V.quem === 'all' || c.dono === V.quem);
   const rv = itensRevisar(V.mes);
   if (V.simples === undefined) { try { V.simples = !!localStorage.getItem('gema-simples'); } catch (x) { V.simples = false; } }
-  const filtros = [/^mc:/.test(V.fConta) ? ['conta', 'Mercado Crédito ' + pnome(V.fConta.slice(3))] : /^g:/.test(V.fConta) ? ['conta', GRUPOS[V.fConta.slice(2)].nome] : V.fConta && conta(V.fConta) ? ['conta', conta(V.fConta).nome + ' ' + pnome(conta(V.fConta).dono)] : null, V.fCat ? ['cat', (V.fCat === '(sem)' ? 'Sem categoria' : V.fCat) + (V.fSub ? ' › ' + (V.fSub === '(sem)' ? 'sem subcategoria' : V.fSub) : '')] : null, V.fRec ? ['rec', V.fRec === '(sem)' ? 'Receita sem categoria' : V.fRec] : null].filter(Boolean);
+  const filtros = [/^mc:/.test(V.fConta) ? ['conta', 'Mercado Crédito ' + pnome(V.fConta.slice(3))] : /^g:/.test(V.fConta) ? ['conta', GRUPOS[V.fConta.slice(2)].nome] : V.fConta && conta(V.fConta) ? ['conta', conta(V.fConta).nome + ' ' + pnome(conta(V.fConta).dono)] : null, V.fCat ? ['cat', (V.fCat === '(sem)' ? 'Sem categoria' : V.fCat) + (V.fSub ? ' › ' + (V.fSub === '(sem)' ? 'sem subcategoria' : V.fSub) : '')] : null, V.fRec ? ['rec', V.fRec === '(sem)' ? 'Receita sem categoria' : V.fRec] : null, V.fFat ? ['fat', 'Vencem em ' + MES[+V.mes.slice(5) - 1].toLowerCase() + ' e atrasadas'] : null].filter(Boolean);
   $('#app').innerHTML = marcaTopo() + `${V.voltaPg && V.fConta ? `<button class="linkbtn voltapg" data-voltapg>${ti('chevron-left', 16)} Voltar para ${esc(V.voltaPg.nome)}</button>` : ''}<div class="topo"><div class="ola">Extrato</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-simples aria-label="Lista simples" style="box-shadow:none;background:${V.simples ? 'var(--soft)' : 'none'}">${ti('list-details', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
   ${V.buscaAb || V.busca ? `<div style="position:relative;margin-bottom:10px"><input class="f" id="busca" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar em todos os meses" value="${esc(V.busca)}" style="padding-left:36px;border-radius:99px"><span style="position:absolute;left:12px;top:11px;color:var(--tx3)">${ti('search', 17)}</span></div>` : ''}
   ${navMes()}
@@ -2089,8 +2090,8 @@ const textoBusca = new WeakMap(); // texto de busca já pronto de cada lançamen
 function pintaLista() {
   const q = P.norm(V.busca);
   const todosMeses = !!q; // com busca, procura em todos os meses
-  const comp = V.fCat || V.fRec || V.fSt; // filtros do Resumo: o mês é o da fatura, como nos totais
-  let L = live().filter(t => (todosMeses || (comp ? mesDe(t) : mkey(t.data)) === V.mes) && filtraQuem(t));
+  const comp = V.fCat || V.fRec || V.fSt || V.fFat; // filtros do Resumo e Compras do crédito (v69.3): o mês é o da fatura, como nos totais
+  let L = live().filter(t => (todosMeses || (comp ? mesDe(t) : mkey(t.data)) === V.mes || V.fFat && t.venc && abertoT(t) && mesDe(t) < V.mes && t.conta === V.fConta) && filtraQuem(t));
   if (V.fConta) L = /^mc:/.test(V.fConta) ? L.filter(t => { const Q = pagosMC().get(t.id); return Q && Q.some(q => q.c.dono === V.fConta.slice(3)); }) : /^g:/.test(V.fConta) ? L.filter(t => grupoDe(conta(t.conta)) === V.fConta.slice(2)) : L.filter(t => t.conta === V.fConta);
   if (V.fCat) L = L.filter(t => { const g = gasto(t); return g && partesGasto(t, g).some(p => (V.fCat === '(sem)' ? !p.cat : p.cat === V.fCat) && (!V.fSub || (V.fSub === '(sem)' ? !p.sub : p.sub === V.fSub))); });
   if (V.fRec) L = L.filter(t => ehReceita(t) && (t.cat || '') === (V.fRec === '(sem)' ? '' : V.fRec));
@@ -2266,7 +2267,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-resolvetr]')) { resolverTransf(semPar().filter(t => mkey(t.data) === V.mes && filtraQuem(t))); return; }
   const f = e.target.closest('[data-fx]');
   if (e.target.closest('[data-pornome]')) { classificarPorNome(); return; }
-  if (f) { const k = f.dataset.fx; if (k === 'tudo') limpaFiltros(); if (k === 'rev') V.revisar = !V.revisar; if (k === 'cat') { V.fCat = ''; V.fSub = ''; } if (k === 'rec') V.fRec = ''; if (k === 'conta') V.fConta = ''; render(); }
+  if (f) { const k = f.dataset.fx; if (k === 'tudo') limpaFiltros(); if (k === 'rev') V.revisar = !V.revisar; if (k === 'cat') { V.fCat = ''; V.fSub = ''; } if (k === 'rec') V.fRec = ''; if (k === 'conta') { V.fConta = ''; V.fFat = false; } if (k === 'fat') V.fFat = false; render(); }
   const fs = e.target.closest('[data-fst]'); if (fs) { V.fSt = fs.dataset.fst; V.revisar = false; render(); }
   const fc = e.target.closest('[data-fconta]'); if (fc) { V.fConta = V.fConta === fc.dataset.fconta ? '' : fc.dataset.fconta; render(); }
   const tx = e.target.closest('[data-tx]');

@@ -1,6 +1,15 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.2';
+const VERSAO = '69.3';
 const NOVIDADES = {
+  '69.3': [
+    'Tela do crédito (Shopee, BônusCred…): Ligar pagamentos, como no cartão, para os pagamentos feitos pelo banco.',
+    'Limite do crédito mostra o que está ocupando o limite, os juros das parcelas e quando foi conferido no app; “Atualizar pelo app” abre o formulário.',
+    'Vencimentos separa “A pagar” e “Pagos”; o próximo mês vem aberto, com Pagar e Ver fatura.',
+    'Pagar abre na mais antiga em aberto (a atrasada primeiro) e as contas da dona aparecem primeiro.',
+    'Compras do crédito mostra o que vence no mês e as atrasadas, não só o que foi comprado no mês.',
+    'Pagamento que cobre uma compra atrasada antiga quita essa compra em vez de virar juros.',
+    'Próximos vencimentos mostra a data real da compra; o aviso de limite abre o Limite; o + oferece compra, pagar, importar e novo crédito.',
+  ],
   '69.2': [
     'Tela do cartão: “Conciliar” virou “Ligar pagamentos”, só com os pagamentos para ligar, os já ligados e as faturas pagas sem pagamento no app.',
     'Tocar num mês do histórico abre a fatura daquele mês: pagamentos, juros, conferir com o banco, ver compras e pagar o que falta.',

@@ -15,7 +15,7 @@ const addMeses = (iso, n) => { let [y, m, d] = iso.split('-').map(Number); m += 
 
 // ================= estado da tela =================
 const V = { tab: 'resumo', mes: mkey(today()), quem: 'all', busca: '', fConta: '', fCat: '', fSub: '', fRec: '', fSt: '', revisar: false, imp: null };
-function limpaFiltros() { V.fConta = ''; V.fCat = ''; V.fSub = ''; V.fRec = ''; V.fSt = ''; V.revisar = false; }
+function limpaFiltros() { V.fConta = ''; V.fCat = ''; V.fSub = ''; V.fRec = ''; V.fSt = ''; V.fFat = false; V.revisar = false; }
 function filtraQuem(t) { if (V.quem === 'all') return true; const c = conta(t.conta); return c && c.dono === V.quem; }
 
 // ===== como o mês é contado (igual à Mobills) =====
