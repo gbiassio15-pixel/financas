@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.5';
+const VERSAO = '68.6';
 const NOVIDADES = {
+  '68.6': [
+    'Cadastro de conta novo, em linhas: banco (com "trocar"), nome, categoria, de quem, agrupar em e saldo inicial com a data. O que o app preencheu aparece num quadro, e cada campo difícil tem um "?".',
+    'Categoria da conta: conta corrente, conta digital, poupança, cotas de capital, investimento ou cartão benefício.',
+    'Agrupar em: junta a conta com outra na tela de Contas (poupança, cotas e investimento ficam guardados dentro da conta escolhida).',
+    'Vindo de "Nova conta" com mais de um item marcado, o cadastro mostra o passo (ex.: Passo 1 de 2 · depois: Cartão de crédito).',
+  ],
   '68.5': [
     'Contas com o mês de cada uma: saldo no início do mês, entradas, transferências recebidas e enviadas, saídas e o saldo de hoje (ou do fim do mês escolhido). Conta sem movimento no mês fica numa linha só.',
     'Tocar numa conta abre a tela da conta, com Extrato, Conferir, Transferir e Guardar, o que está guardado nela e os últimos lançamentos. Para editar, use o lápis.',

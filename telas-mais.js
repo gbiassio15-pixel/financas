@@ -1797,7 +1797,8 @@ const mexeuNoMes = m => m && [m.rec, m.tc, m.td, m.desp, m.aj].some(v => Math.ab
 function cardContaMes(x, mk) {
   const c = x.c, m = x.m, hoje = mk === mkey(today()), nm = MES[+mk.slice(5) - 1].toLowerCase();
   const cof = cofrinhosDe(c).filter(ativa).map(k => `<div class="cguard" data-contapg="${k.id}">${ti(k.capital ? 'coins' : 'pig-money', 16)}<span>Guardado aqui: ${esc(k.nome)}</span><b>${esc(brl(saldoConta(k) || 0))}</b></div>`).join('');
-  const sub = [c.tipo === 'beneficio' ? esc(pnome(c.dono)) : TIPOS_CONTA[c.tipo] || '', contaStatus(c)].filter(Boolean).join(' · ');
+  const pai = c.daConta && conta(c.daConta);
+  const sub = [esc(nomeCategoria(c)), c.tipo === 'beneficio' ? esc(pnome(c.dono)) : '', pai ? 'agrupada em ' + esc(pai.nome) : '', contaStatus(c)].filter(Boolean).join(' · ');
   return `<div class="card ccm" data-contapg="${c.id}"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1;min-width:0"><div class="t">${esc(c.nome)}</div><div class="s">${sub}</div></div>
     <button class="iconbtn" data-clanc="${c.id}" aria-label="Lançar em ${esc(c.nome)}">${ti('plus', 18)}</button><button class="iconbtn" data-cext="${c.id}" aria-label="Extrato de ${esc(c.nome)}">${ti('list', 18)}</button></div>
     <div style="margin-top:10px">${linhasMov(m, mk)}</div>${cof}${contaAvisos(c)}
@@ -1806,7 +1807,8 @@ function cardContaMes(x, mk) {
 function linhaContaCurta(x, mk) {
   const c = x.c, nm = MES[+mk.slice(5) - 1].toLowerCase();
   const cof = cofrinhosDe(c).filter(ativa).map(k => k.nome + ' ' + brl(saldoConta(k) || 0));
-  const sub = [c.tipo === 'beneficio' ? pnome(c.dono) : '', x.semExtrato ? 'sem dados em ' + nm : 'sem movimento em ' + nm, cof.length ? 'guardado: ' + cof.join(', ') : ''].filter(Boolean).map(esc).join(' · ');
+  const pai = c.daConta && conta(c.daConta);
+  const sub = [nomeCategoria(c), c.tipo === 'beneficio' ? pnome(c.dono) : '', pai ? 'agrupada em ' + pai.nome : '', x.semExtrato ? 'sem dados em ' + nm : 'sem movimento em ' + nm, cof.length ? 'guardado: ' + cof.join(', ') : ''].filter(Boolean).map(esc).join(' · ');
   return `<div class="it" data-contapg="${c.id}">${logoBanco(c, 34)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s" style="white-space:normal">${sub}${contaStatus(c) ? ' · ' + contaStatus(c) : ''}</div></div>${x.s != null ? `<div class="val small ${x.s < 0 ? 'neg' : ''}">${esc(brl(x.s))}</div>` : '<span class="tag amb">informar</span>'}</div>${contaAvisos(c)}`;
 }
 function secContasMes() {
@@ -1821,7 +1823,8 @@ function secContasMes() {
   const topo = `<div class="hero cmhero"><div class="lbl">${hoje ? 'Saldo nas contas hoje' : 'Saldo nas contas no fim de ' + nm}</div><div class="big" style="font-size:28px">${temTot ? (tot < 0 ? '− ' : '') + brlC(Math.abs(tot)) : '—'}</div>
     <div class="cmq">${A.length ? quad('Início do mês', esc(brl(ini))) : ''}${pv && pv.contas != null ? quad('Previsto no fim', esc(brl(pv.contas))) : ''}${gu > 0.004 ? quad('Guardado', esc(brl(gu)), 'var(--hero2)') : ''}</div></div>`;
   const blocos = [...S.pessoas.map(p => [pnome(p.id), X.filter(x => x.c.dono === p.id && x.c.tipo === 'conta')]), ['Casa', X.filter(x => x.c.dono === 'casa' && x.c.tipo === 'conta')], ['Benefícios', X.filter(x => x.c.tipo === 'beneficio')]].filter(([, L]) => L.length);
-  const bloco = ([nmB, L]) => { const cheias = L.filter(x => mexeuNoMes(x.m) || difSaldo(x.c)), curtas = L.filter(x => !cheias.includes(x));
+  const agrupa = L => { const fora = L.filter(x => !(x.c.daConta && L.some(y => y.c.id === x.c.daConta))), out = []; for (const x of fora) { out.push(x); for (const y of L) if (y.c.daConta === x.c.id) out.push(y); } return out; };
+  const bloco = ([nmB, L0]) => { const L = agrupa(L0), cheias = L.filter(x => mexeuNoMes(x.m) || difSaldo(x.c)), curtas = L.filter(x => !cheias.includes(x));
     return `<div class="dayh">${esc(nmB)}</div>${cheias.map(x => cardContaMes(x, mk)).join('')}${curtas.length ? `<div class="card" style="padding:4px 14px"><div class="list">${curtas.map(x => linhaContaCurta(x, mk)).join('')}</div></div>` : ''}`; };
   return `<div class="row" style="gap:8px;margin:-4px 0 12px"><button class="btn pri" id="g-add" style="flex:1">${ti('plus', 16)} Nova conta</button><button class="btn" data-conferir>${ti('scale', 16)} Conferir${nConf ? ` <span class="tag amb">${nConf}</span>` : ''}</button>${X.length > 1 ? `<button class="btn" id="g-ord" aria-label="Ordenar">${ti('arrows-sort', 16)}</button>` : ''}</div>
   ${navMes()}${topo}
@@ -1836,7 +1839,7 @@ function telaConta(c) {
   const at = (k, ic, t) => `<button class="cat4" data-cat4="${k}">${ti(ic, 20)}<span>${t}</span></button>`;
   const ult = live().filter(t => t.conta === c.id && (hoje || mkey(t.data) === mk)).sort((a, b) => b.data.localeCompare(a.data) || (b.criado || 0) - (a.criado || 0)).slice(0, 5);
   return `${navMes(false)}
-  <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc((inv ? nomeCofre(c) : TIPOS_CONTA[c.tipo] || '') + ' · ' + pnome(c.dono))}</div><div class="s">${contaStatus(c) || (cf && cf.data ? '' : '')}</div></div></div>
+  <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc(nomeCategoria(c) + ' · ' + pnome(c.dono))}</div><div class="s">${contaStatus(c) || (cf && cf.data ? '' : '')}</div></div></div>
     <div style="font-size:30px;font-weight:700;letter-spacing:-.03em;margin:10px 0 4px">${sd == null ? '—' : (sd < 0 ? '− ' : '') + brlC(Math.abs(sd))}</div><div class="tiny" style="margin-bottom:6px">${hoje ? 'Saldo hoje' : 'Saldo no fim de ' + nm}</div>
     ${m ? linhasMov(m, mk) : `<p class="small muted" style="margin:0">Sem dados de ${nm}: o primeiro extrato ou saldo é de ${esc(dshort(ini0))}.</p>`}
     ${c.saldoRef ? `<div class="tiny" style="margin-top:8px">Saldo inicial: ${esc(brl(c.saldoRef.valor))} em ${esc(dshort(c.saldoRef.data))}, ${c.saldoRef.manual ? 'informado por você' : 'vindo do extrato'}</div>` : ''}</div>
@@ -2513,11 +2516,132 @@ function novoPorBancoSheet(aoFim) {
     if (!passos.length) { toast('Marque o que você tem nesse banco'); return; }
     sh.remove(); const logo = banco === 'outro' ? null : banco;
     const vai = i => { if (i >= passos.length) { if (aoFim) aoFim(); else render(); return; }
-      const [k, grupo] = passos[i], pre = { aoSalvar: () => vai(i + 1) }; if (logo) pre.logo = logo; if (k === 'guardado') pre.tipo = 'invest';
+      const NP = { conta: 'Conta corrente', guardado: 'Guardado', cartao: 'Cartão de crédito', credito: 'Crédito em app' };
+      const [k, grupo] = passos[i], pre = { aoSalvar: () => vai(i + 1), passo: passos.length > 1 ? { i: i + 1, n: passos.length, atual: NP[k], prox: passos[i + 1] ? NP[passos[i + 1][0]] : '' } : null }; if (logo) pre.logo = logo; if (k === 'guardado') pre.tipo = 'invest';
       editarConta(null, grupo, pre); if (k === 'guardado' && logo) { const n = document.querySelector('#cc-nome'); if (n && (!n.value.trim() || n.value.trim() === LOGO_NOME[logo])) n.value = 'Guardado ' + (LOGO_NOME[logo] || ''); } };
     vai(0); };
 }
+// ---- V68.6 · cadastro de conta em linhas (como no protótipo): banco, nome, categoria, de quem, agrupar em, saldo inicial; mais opções fechadas
+const CATEG_CONTA = [['corrente', 'Conta corrente', 'conta'], ['digital', 'Conta digital', 'conta'], ['poupanca', 'Poupança', 'invest'], ['capital', 'Cotas de capital', 'invest'], ['investimento', 'Investimento', 'invest'], ['beneficio', 'Cartão benefício', 'beneficio']];
+function categoriaDe(c) {
+  if (c.categoria && CATEG_CONTA.some(x => x[0] === c.categoria)) return c.categoria;
+  if (c.tipo === 'beneficio') return 'beneficio';
+  if (c.tipo === 'invest') return c.capital || /^COTAS/.test(P.norm(c.nome || '')) ? 'capital' : /POUPAN|COFRINHO/.test(P.norm(c.nome || '')) ? 'poupanca' : 'investimento';
+  return 'corrente';
+}
+const nomeCategoria = c => (CATEG_CONTA.find(x => x[0] === categoriaDe(c)) || [, 'Conta'])[1];
+function editarContaNova(c, pre = {}) {
+  HIST_ALVO = c && c.id ? ['contas', c.id] : null;
+  const novo = !c;
+  const b = c || { id: uid(), nome: '', dono: pre.dono || (V.quem !== 'all' && pessoa(V.quem) ? V.quem : S.eu), tipo: pre.tipo || 'conta', banco: '', chaves: [] };
+  if (novo && pre.daConta) b.daConta = pre.daConta;
+  if (novo && pre.daConta && !pre.logo) { const pai = conta(pre.daConta); if (pai && pai.logo) pre = Object.assign({}, pre, { logo: pai.logo }); }
+  const saldoAtual = novo ? null : saldoConta(b), pp = S.pessoas.find(x => x.id === b.dono);
+  let cat = novo ? (pre.tipo === 'invest' ? 'poupanca' : pre.tipo === 'beneficio' ? 'beneficio' : 'corrente') : categoriaDe(b);
+  let logo = b.icone ? '' : b.logo || (bancoDe(b) || [])[4] || '', icone = b.icone, cor = b.cor, nomePreset = '';
+  const libOrd = LOGOS.filter(l => (CATALOGO[l] && CATALOGO[l].conta) || l === logo);
+  const sdata = (() => { const r = b.saldoRef, i0 = !novo ? inicioDados(b) : ''; return r && r.manual ? r.data : i0 && !r ? P.addDays(i0, -1) : today(); })();
+  // o campo mostra o saldo NA data do campo (antes mostrava o de hoje: salvar sem mexer dobrava o saldo de cofrinhos e de contas com saldo informado)
+  const saldoIniCampo = novo ? null : sdata === today() ? saldoAtual : (() => { const v = saldoEm(b, sdata); return v == null ? saldoAtual : Math.round(v * 100) / 100; })();
+  const grupos = S.contas.filter(x => x.id !== b.id && ativa(x) && (x.tipo === 'conta' || x.tipo === 'beneficio') && !x.daConta);
+  const passo = pre.passo ? `<div class="tiny" style="margin:-2px 0 10px">Passo ${pre.passo.i} de ${pre.passo.n} · ${esc(pre.passo.atual)}${pre.passo.prox ? ' · depois: ' + esc(pre.passo.prox) : ''}</div>` : '';
+  const aj = (k, t) => `<div class="fajuda" id="fa-${k}" hidden>${t}</div>`;
+  const qb = k => `<button type="button" class="ajuda" data-fq="${k}" aria-label="Ajuda">?</button>`;
+  const bancoRow = () => logo || icone ? `${icone ? `<img src="${esc(icone)}" alt="" class="fl-logo">` : `<img src="logo-${logo}.png?v=55" alt="" class="fl-logo">`}<b style="flex:1">${esc(icone ? 'Foto própria' : LOGO_NOME[logo] || logo)}</b><span class="linkbtn">trocar</span>` : `<span class="fl-ic">${ti('building-bank', 18)}</span><span style="flex:1">Escolher banco</span>${ti('chevron-right', 16)}`;
+  const mostraMais = !novo && (b.foraTotal || (pp && pp.contaPrincipal === b.id) || b.agencia || b.numero || b.cor);
+  const s = sheet(`<div class="row" style="gap:10px;margin-bottom:8px"><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button><h2 style="margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${novo ? 'Nova conta' : esc(b.nome)}</h2><button class="btn pri sm" id="cc-ok" style="border-radius:99px;padding:8px 18px">Salvar</button></div>
+  ${passo}
+  ${!novo && b.arquivada ? `<div class="banner amb" style="margin:0 0 10px">${ti('archive', 18)} <span>Arquivada: não aparece nas telas. O histórico continua guardado.</span></div>` : ''}
+  <div class="fcard">
+    <button type="button" class="fl" id="cc-banco">${bancoRow()}</button>
+    <div id="cc-libw" hidden><div class="logolib" style="padding:6px 0 10px">${libOrd.map(l => `<button type="button" data-logo="${l}" class="${l === logo && !icone ? 'on' : ''}"><img src="logo-${l}.png?v=55" alt=""><span>${esc(LOGO_NOME[l])}</span></button>`).join('')}<button type="button" id="cc-ico" class="${icone ? 'on' : ''}"><span class="up">${ti('photo-plus', 20)}</span><span>Outra foto</span></button></div></div>
+    <input type="file" accept="image/*" id="cc-ico-in" class="hide">
+    <label class="fl"><span class="fl-ic">${ti('pencil', 18)}</span><span style="flex:1">Nome</span><input id="cc-nome" class="fl-in" value="${esc(b.nome)}" placeholder="ex.: Nubank" autocomplete="off"></label>
+    <label class="fl"><span class="fl-ic">${ti('category', 18)}</span><span style="flex:1">Categoria</span><select id="cc-cat" class="fl-sel">${CATEG_CONTA.map(([k, n]) => `<option value="${k}" ${k === cat ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <div class="fl"><span class="fl-ic">${ti('user', 18)}</span><span style="flex:1">De quem</span><div class="seg mini" id="cc-donos" style="width:auto">${[...S.pessoas.map(p => [p.id, p.nome.split(' ')[0]]), ['casa', 'Casa']].map(([k, n]) => `<button type="button" data-dn="${k}" class="${k === b.dono ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>
+    <label class="fl"><span class="fl-ic">${ti('folder', 18)}</span><span style="flex:1">Agrupar em</span><select id="cc-daconta" class="fl-sel"><option value="">Nenhum</option>${grupos.map(x => `<option value="${x.id}" ${x.id === b.daConta ? 'selected' : ''}>${esc(x.nome)} · ${esc(pnome(x.dono))}</option>`).join('')}</select>${qb('grupo')}</label>
+    ${aj('grupo', 'Junta esta conta com outra na tela de Contas. Poupança, cotas e investimento ficam “guardados” dentro da conta escolhida, e Guardar e Resgatar mexem nas duas.')}
+    <div class="fl"><span class="fl-ic">${ti('scale', 18)}</span><span style="flex:1">Saldo inicial<br><span class="tiny">em <input type="date" id="cc-sdata" class="fl-date" value="${sdata}" max="${today()}"></span></span><input id="cc-saldo" class="fl-in" inputmode="decimal" style="width:120px" value="${saldoIniCampo != null ? String(saldoIniCampo.toFixed(2)).replace('.', ',') : ''}" placeholder="R$ 0,00">${qb('saldo')}</div>
+    ${aj('saldo', `${!novo && b.saldoRef ? `Saldo inicial usado: ${esc(brl(b.saldoRef.valor))} em ${esc(dshort(b.saldoRef.data))}, ${b.saldoRef.manual ? 'informado por você' : 'vindo do extrato'}.<br>` : ''}É quanto tinha na conta no dia antes do primeiro lançamento que você vai importar ou lançar. Ex.: começando em dezembro, informe o saldo de 30/11. Quando você importar o extrato, o app confere e ajusta sozinho.<span id="cc-rinv"><br>Poupança e investimento: se o saldo de hoje for maior que o calculado, a diferença entra como “Rendimento do cofrinho”.</span><div class="chips" style="margin:8px 0 0;padding:0"><button type="button" class="chip" id="cc-sd-ano">31/12 do ano passado</button><button type="button" class="chip" id="cc-sd-hoje">Hoje</button></div>`)}
+  </div>
+  <div id="cc-preset"></div>
+  <details class="fcard" id="cc-maisc" ${mostraMais ? 'open' : ''}><summary class="fl" style="font-weight:600;color:var(--acc2)"><span style="flex:1">Mais opções</span>${ti('chevron-down', 16)}</summary>
+    <div class="fl"><span style="flex:1">Entra no saldo total</span><button class="tg ${b.foraTotal ? '' : 'on'}" id="cc-total" type="button" aria-label="Entra no saldo total"></button>${qb('total')}</div>
+    ${aj('total', 'Desligado, a conta aparece mas não soma no “Saldo nas contas”.')}
+    <div class="fl"><span style="flex:1">Conta principal de <span id="cc-pnome">${esc(pnome(b.dono))}</span></span><button class="tg ${pp && pp.contaPrincipal === b.id ? 'on' : ''}" id="cc-princ" type="button" aria-label="Conta principal"></button>${qb('princ')}</div>
+    ${aj('princ', 'Já vem escolhida quando você lança um gasto novo.')}
+    <div class="fl" id="cc-pixw"><span style="flex:1">Agência e conta</span><input id="cc-ag" class="fl-in" inputmode="numeric" style="width:64px" value="${esc(b.agencia || '')}" placeholder="agência"><input id="cc-num" class="fl-in" inputmode="numeric" style="width:84px" value="${esc(b.numero || '')}" placeholder="o app aprende">${qb('pix')}</div>
+    ${aj('pix', 'Pix para esta agência e conta vira transferência entre vocês. O app aprende sozinho no primeiro extrato.')}
+    <div class="fl"><span style="flex:1">Cor na tela</span><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:210px">${CORES_BANCO.map(k => `<button type="button" data-ccor="${k}" aria-label="Cor" style="width:22px;height:22px;border-radius:50%;border:0;background:${k};cursor:pointer;${(cor || '') === k ? 'outline:2px solid var(--tx);outline-offset:2px' : ''}"></button>`).join('')}</div></div>
+  </details>
+  ${!novo && b.tipo === 'invest' ? `<div class="grid2" style="margin-top:12px"><button class="btn" id="cc-guardar">${ti('plus', 16)} Guardar</button><button class="btn" id="cc-resgatar">${ti('cash', 16)} Resgatar</button></div>` : ''}
+  ${novo ? '' : `<button class="btn full" id="cc-arq" style="margin-top:12px">${ti(b.arquivada ? 'archive-off' : 'archive', 16)} ${b.arquivada ? 'Voltar para as telas' : 'Arquivar'}</button>`}
+  <div class="grid2" style="margin-top:10px">${novo ? '<button class="btn" data-fechar>Cancelar</button>' : '<button class="btn danger" id="cc-del">Excluir</button>'}<button class="btn pri" id="cc-ok2">Salvar</button></div>`);
+  s.classList.add('fsheet');
+  const q = x => s.querySelector(x);
+  s.querySelectorAll('[data-fq]').forEach(x => x.onclick = e => { e.preventDefault(); const a = q('#fa-' + x.dataset.fq); if (a) a.hidden = !a.hidden; });
+  const ehInv = () => CATEG_CONTA.find(x => x[0] === q('#cc-cat').value)[2] === 'invest';
+  const vis = () => { q('#cc-rinv').style.display = ehInv() ? '' : 'none'; q('#cc-pixw').style.display = ehInv() || q('#cc-cat').value === 'beneficio' ? 'none' : ''; };
+  q('#cc-cat').onchange = () => { cat = q('#cc-cat').value; vis(); };
+  const preenche = fez => { q('#cc-preset').innerHTML = fez ? `<div class="preencheu" style="margin-top:10px">${ti('sparkles', 15)} <span><b>O app já preencheu:</b> logo${cor ? '' : ' e cor'} do ${esc(LOGO_NOME[logo])}, nome${(CATALOGO[logo] || {}).conta && (CATALOGO[logo].conta.chaves || []).length ? ' e nome no extrato' : ''}. Agência e conta ele aprende quando você importar o primeiro extrato.</span></div>` : ''; };
+  const pintaBanco = () => { q('#cc-banco').innerHTML = bancoRow(); s.querySelectorAll('[data-logo]').forEach(x => x.classList.toggle('on', !icone && x.dataset.logo === logo)); q('#cc-ico').classList.toggle('on', !!icone); };
+  q('#cc-banco').onclick = () => { q('#cc-libw').hidden = !q('#cc-libw').hidden; };
+  s.querySelectorAll('[data-logo]').forEach(x => x.onclick = () => {
+    logo = x.dataset.logo; icone = undefined; const P0 = (CATALOGO[logo] || {}).conta || {}, nm = q('#cc-nome'), nn = P0.nome || LOGO_NOME[logo];
+    if (!nm.value.trim() || nm.value === nomePreset) { nm.value = nn; nomePreset = nn; }
+    if (P0.tipo === 'beneficio') { q('#cc-cat').value = 'beneficio'; cat = 'beneficio'; vis(); }
+    q('#cc-libw').hidden = true; pintaBanco(); preenche(true); });
+  q('#cc-ico').onclick = () => q('#cc-ico-in').click();
+  q('#cc-ico-in').onchange = e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => {
+    const S2 = 128, cv = document.createElement('canvas'); cv.width = cv.height = S2; const g = cv.getContext('2d'); const k = Math.max(S2 / img.width, S2 / img.height);
+    g.imageSmoothingQuality = 'high'; g.drawImage(img, (S2 - img.width * k) / 2, (S2 - img.height * k) / 2, img.width * k, img.height * k); icone = cv.toDataURL('image/png'); if (icone.length > 30000) icone = cv.toDataURL('image/jpeg', .88); URL.revokeObjectURL(img.src); q('#cc-libw').hidden = true; pintaBanco(); };
+    img.src = URL.createObjectURL(f); };
+  if (novo && pre.logo) { const lb = s.querySelector(`[data-logo="${pre.logo}"]`); if (lb) lb.click(); }
+  if (novo && !logo && !icone) q('#cc-libw').hidden = false;
+  if (novo && pre.tipo === 'invest' && logo) { const nm = q('#cc-nome'); if (!nm.value.trim() || nm.value === nomePreset) { nm.value = 'Guardado ' + (LOGO_NOME[logo] || ''); nomePreset = nm.value; } }
+  { const sa = q('#cc-sd-ano'), sh = q('#cc-sd-hoje'), sdt = q('#cc-sdata'); sa.onclick = () => { sdt.value = (new Date().getFullYear() - 1) + '-12-31'; }; sh.onclick = () => { sdt.value = today(); }; }
+  s.querySelectorAll('#cc-total, #cc-princ').forEach(x => x.onclick = () => x.classList.toggle('on'));
+  s.querySelectorAll('[data-dn]').forEach(x => x.onclick = () => { b._dn = x.dataset.dn; s.querySelectorAll('[data-dn]').forEach(y => y.classList.toggle('on', y === x)); q('#cc-pnome').textContent = pnome(x.dataset.dn); });
+  s.querySelectorAll('[data-ccor]').forEach(x => x.onclick = () => { cor = x.dataset.ccor; s.querySelectorAll('[data-ccor]').forEach(y => y.style.outline = y === x ? '2px solid var(--tx)' : ''); });
+  vis();
+  if (s.querySelector('#cc-arq')) q('#cc-arq').onclick = () => { b.arquivada = !b.arquivada; if (!b.arquivada) delete b.arquivada; b.upd = Date.now(); save(); s.remove(); render(); toast(b.arquivada ? 'Arquivada. Está em Menu › Arquivadas.' : 'Voltou para as telas'); };
+  if (s.querySelector('#cc-guardar')) { q('#cc-guardar').onclick = () => { s.remove(); guardarSheet(b.id); }; q('#cc-resgatar').onclick = () => { s.remove(); guardarSheet(b.id, true); }; }
+  if (!novo) q('#cc-del').onclick = () => {
+    const n = live().filter(t => t.conta === b.id).length;
+    confirma(n ? `Excluir ${b.nome} e os ${n} lançamentos dela?` : `Excluir ${b.nome}?`, () => { S.contas = S.contas.filter(x => x !== c); marcaApagado('contas', c.id); S.tx.forEach(t => { if (t.conta === b.id) { t.del = true; t.upd = Date.now(); } }); save(); s.remove(); render(); }, 'Excluir');
+  };
+  const salvar = () => {
+    const nome = q('#cc-nome').value.trim(); if (!nome) { toast('Dê um nome para a conta'); return; }
+    const k = q('#cc-cat').value, tp = CATEG_CONTA.find(x => x[0] === k)[2];
+    Object.assign(b, { nome, dono: b._dn || b.dono, tipo: tp, categoria: k, upd: Date.now() }); delete b._dn;
+    for (const x of ['fech', 'venc', 'prazo']) if (b[x] == null) delete b[x];
+    if (k === 'capital') b.capital = true; else delete b.capital;
+    b.daConta = q('#cc-daconta').value || undefined; if (!b.daConta) delete b.daConta;
+    if (tp === 'invest') { const dc = b.daConta && conta(b.daConta); if (dc && !icone && !logo) { logo = dc.logo || logo; if (dc.icone) icone = dc.icone; b.banco = dc.banco || b.banco; } }
+    if (tp === 'conta') { const ag = q('#cc-ag').value.replace(/\D/g, ''), nu = q('#cc-num').value.trim(); if (ag !== (b.agencia || '') || nu !== (b.numero || '')) { b.agencia = ag || undefined; b.numero = nu || undefined; if (!b.agencia) delete b.agencia; if (!b.numero) delete b.numero; b.dadosAuto = false; setTimeout(pareiaTransf, 0); } }
+    if (cor) b.cor = cor;
+    if (!icone && !logo) { const bk = BANCOS.find(([re]) => re.test(P.norm(nome))); if (bk && bk[4]) logo = bk[4]; }
+    if (icone) { b.icone = icone; delete b.logo; } else { delete b.icone; if (logo) { b.logo = logo; b.banco = LOGO_NOME[logo]; } }
+    if (q('#cc-total').classList.contains('on')) delete b.foraTotal; else b.foraTotal = true;
+    { const on = q('#cc-princ').classList.contains('on'); for (const p of S.pessoas) { if (p.contaPrincipal === b.id && (!on || p.id !== b.dono)) { delete p.contaPrincipal; S.pessoasUpd = Date.now(); } } const pd = pessoa(b.dono); if (on && pd && pd.contaPrincipal !== b.id) { pd.contaPrincipal = b.id; S.pessoasUpd = Date.now(); } }
+    if (novo) b.ordem = Math.max(0, ...S.contas.filter(x => grupoDe(x) === grupoDe(b)).map(x => x.ordem ?? 0)) + 1;
+    const sv = q('#cc-saldo').value.trim(), sn = P.money(sv), sd0 = q('#cc-sdata').value, sd = /^\d{4}-\d{2}-\d{2}$/.test(sd0) && sd0 <= today() ? sd0 : today();
+    const noDia = sd === today() ? saldoAtual : novo ? null : saldoEm(b, sd);
+    if (sv && !isNaN(sn) && sd !== today()) { if (noDia == null || Math.abs(sn - noDia) > 0.004) { b.saldoRef = { valor: sn, data: sd, manual: true }; delete b.parcial; } }
+    else if (sv && !isNaN(sn) && b.tipo === 'invest' && saldoAtual != null && sn - saldoAtual > 0.004 && !novo) {
+      const d = today(), id = b.id + '|rend|' + d, ex = S.tx.find(x => x.id === id);
+      if (ex) { ex.valor = Math.round((ex.valor + sn - saldoAtual) * 100) / 100; if (ex.del) ex.restaurado = Date.now(); delete ex.del; ex.upd = Date.now(); }
+      else S.tx.push({ id, conta: b.id, data: d, desc: 'Rendimento do cofrinho ' + b.nome, nome: 'Rendimento do cofrinho', valor: Math.round((sn - saldoAtual) * 100) / 100, tipo: 'receita', cat: 'Rendimentos', sub: '', criado: Date.now(), upd: Date.now() });
+    } else if (sv && !isNaN(sn) && (saldoAtual == null || Math.abs(sn - saldoAtual) > 0.004)) { b.saldoRef = { valor: sn, data: today(), manual: true }; delete b.parcial; }
+    if (!sv && b.saldoRef) delete b.saldoRef;
+    if (sv && !isNaN(sn)) delete b.semSaldo;
+    if (!b.banco) b.banco = nome;
+    if (novo) S.contas.push(b); save(); s.remove(); if (pre.aoSalvar) pre.aoSalvar(b.id); else render(); toast(novo ? 'Conta cadastrada' : 'Salvo');
+  };
+  q('#cc-ok').onclick = salvar; q('#cc-ok2').onclick = salvar;
+}
 function editarConta(c, grupo, pre = {}) {
+  if ((c ? grupoDe(c) : grupo || 'conta') === 'conta' && !(c && c.arquivada && false)) return editarContaNova(c, pre);
   HIST_ALVO = c && c.id ? ['contas', c.id] : null;
   const novo = !c; grupo = c ? grupoDe(c) : grupo || 'conta';
   const b = c || { id: uid(), nome: '', dono: pre.dono || (V.quem !== 'all' && pessoa(V.quem) ? V.quem : S.eu), tipo: grupo === 'cartao' ? 'cartao' : grupo === 'credito' ? 'loja' : 'conta', banco: '', chaves: [] };
