@@ -1,6 +1,14 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.3';
+const VERSAO = '69.4';
 const NOVIDADES = {
+  '69.4': [
+    'Desconto por pagar adiantado que veio no print da fatura (Shopee) entra junto ao ligar o pagamento: a fatura fica paga, sem “faltam R$ …”.',
+    'Pagamento menor que a fatura feito antes do vencimento: o app pergunta se foi desconto por adiantar ou se falta pagar (antes decidia sozinho acima de 3%).',
+    'Pix do banco que bate com a fatura menos o desconto é sugerido para ligar, mesmo com a fatura importada como “já paga”.',
+    'Crédito: o aviso “Conta que paga: a definir” some quando já houve pagamento, e o Pagar vem com a conta do último pagamento.',
+    'Crédito: o quadro mostra “Usado” só com o valor das compras (sem juros e IOF), como o limite da loja; o total com juros fica na linha de baixo.',
+    'Importar print da Shopee: compra na seção Parcelado sem a parcela lida fica marcada para conferir.',
+  ],
   '69.3': [
     'Tela do crédito (Shopee, BônusCred…): Ligar pagamentos, como no cartão, para os pagamentos feitos pelo banco.',
     'Limite do crédito mostra o que está ocupando o limite, os juros das parcelas e quando foi conferido no app; “Atualizar pelo app” abre o formulário.',

@@ -227,7 +227,8 @@ function rImportar() {
   const novos = L.filter(l => !l.dup && !l.excluido), sel = L.filter(l => l.sel), rev = novos.filter(l => l.tipo === 'despesa' && !l.cat), exL = L.filter(l => l.excluido);
   const opContas = opcoesContas(I.contaId);
   // v68.3: importação em 2 passos. "Conferir" = o que mexe com contas e pagamentos; "Categorias" = o que ficou sem categoria, uma linha por loja; "Todas" = a lista inteira como antes
-  const especial = l => !!(l.fech || l.dup || l.excluido || ['transf', 'pagdivida', 'neutro', 'entdivida'].includes(l.tipo) || l.r.confira || l.r.geral || (c && ehCart(c) && I.sit === 'parte' && l.r.valor < 0));
+  const semParcela = l => l.r.semParc && !/\b\d{1,2}\s*\/\s*\d{1,2}\b/.test(l.r.desc || '');
+  const especial = l => !!(semParcela(l) || l.fech || l.dup || l.excluido || ['transf', 'pagdivida', 'neutro', 'entdivida'].includes(l.tipo) || l.r.confira || l.r.geral || (c && ehCart(c) && I.sit === 'parte' && l.r.valor < 0));
   const precisaCat = l => !l.dup && !l.excluido && l.tipo === 'despesa' && !l.cat;
   const esp = L.filter(especial), nomeK = l => P.norm(l.nome), vistos = new Set();
   const grupoCat = L.filter(l => { if (!precisaCat(l) || vistos.has(nomeK(l))) return false; vistos.add(nomeK(l)); return true; });
@@ -257,7 +258,7 @@ function rImportar() {
     const ci = catInfo(l.tipo, l.cat);
     return `<div class="prow ${l.dup ? 'dup' : ''}">${l.fech && !l.dup && L.indexOf(l) === L.findIndex(x => x.fech && !x.dup) ? `<div class="banner amb" style="margin:0 0 10px">${ti('lock', 16)} <span>${L.filter(x => x.fech && !x.dup).length} linha(s) com data até ${esc(dshort(c.fechadoAte))}, período já conferido, vieram desmarcadas. Marque só o que faltou no app: a conta reabre a partir dessa data.</span></div>` : ''}<div class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" class="chk" data-isel="${i}" ${l.sel ? 'checked' : ''} ${l.dup ? 'disabled' : ''} style="margin-top:2px">
       <div style="flex:1;min-width:0"><div class="row between" style="gap:8px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px"><span style="color:${ci.cor};display:inline-flex">${ti(ci.i || ICON_CAT[l.cat] || ({ transf: 'arrows-exchange', pagdivida: 'credit-card-pay', neutro: 'player-pause' })[l.tipo] || (l.tipo === 'receita' ? 'coin' : 'help-circle'), 17)}</span>${esc(l.nome)}</b><b class="${l.r.valor > 0 ? 'pos' : ''}" style="white-space:nowrap">${esc(brl(l.r.valor))}</b></div>
-      <div class="tiny">${c && ehCart(c) && I.sit === 'parte' && !l.dup && l.r.valor < 0 ? `<button class="tag ${l.pago ? 'acc' : 'amb'}" data-ipago="${L.indexOf(l)}" style="border:0;cursor:pointer;margin-right:4px">${l.pago ? 'paga' : 'em aberto'}</button>` : ''}${dshort(l.r.data)}${l.meio ? ' · ' + esc(l.meio) : ''}${l.r.venc ? ' · vence ' + dshort(l.r.venc) : ''}${l.dup ? (l.r._manual ? ' · <b style="color:var(--acc2)">você já lançou à mão</b>' : ' · já importado') : ''}${!l.dup && l.r._quase && S.tx.find(x => x.id === l.r._quase) ? ` · parece o que você lançou à mão (${esc(brl(S.tx.find(x => x.id === l.r._quase).valor))}) <button class="chip on" data-imesmo="${i}" style="padding:2px 8px">É o mesmo</button>` : ''}${l.excluido ? ' · <b style="color:var(--red)">excluído antes</b>' : ''}${l.auto === 'casal' ? ' · entre vocês' : ''}${l.auto === 'devol' ? ' · Pix devolvido' : ''}${l.auto === 'estorno' ? ' · estornado' : ''}${l.auto === 'limite' ? ' · limite do cartão' : ''}${l.parc ? ' · parcela ' + l.parc : ''}${l.confira ? ' · <b style="color:var(--amb)">confira o que foi</b>' : ''}${!l.dup && l.r.confira ? ' · <b style="color:var(--amb)">entrada ou saída? confira</b>' : ''}${l.ilegivel ? ` · <b style="color:var(--amb)">${l.r.semValor ? 'valor não lido' : 'data ilegível'}: toque em Corrigir</b>` : ''}${l.espelho === 'invest' ? ' · vai para o investimento' : ''}</div>
+      <div class="tiny">${c && ehCart(c) && I.sit === 'parte' && !l.dup && l.r.valor < 0 ? `<button class="tag ${l.pago ? 'acc' : 'amb'}" data-ipago="${L.indexOf(l)}" style="border:0;cursor:pointer;margin-right:4px">${l.pago ? 'paga' : 'em aberto'}</button>` : ''}${dshort(l.r.data)}${l.meio ? ' · ' + esc(l.meio) : ''}${l.r.venc ? ' · vence ' + dshort(l.r.venc) : ''}${l.dup ? (l.r._manual ? ' · <b style="color:var(--acc2)">você já lançou à mão</b>' : ' · já importado') : ''}${!l.dup && semParcela(l) ? ' · <b style="color:var(--amb)">está em Parcelado, mas a parcela não foi lida: toque em Corrigir e acrescente no nome (ex.: 1/3)</b>' : ''}${!l.dup && l.r._quase && S.tx.find(x => x.id === l.r._quase) ? ` · parece o que você lançou à mão (${esc(brl(S.tx.find(x => x.id === l.r._quase).valor))}) <button class="chip on" data-imesmo="${i}" style="padding:2px 8px">É o mesmo</button>` : ''}${l.excluido ? ' · <b style="color:var(--red)">excluído antes</b>' : ''}${l.auto === 'casal' ? ' · entre vocês' : ''}${l.auto === 'devol' ? ' · Pix devolvido' : ''}${l.auto === 'estorno' ? ' · estornado' : ''}${l.auto === 'limite' ? ' · limite do cartão' : ''}${l.parc ? ' · parcela ' + l.parc : ''}${l.confira ? ' · <b style="color:var(--amb)">confira o que foi</b>' : ''}${!l.dup && l.r.confira ? ' · <b style="color:var(--amb)">entrada ou saída? confira</b>' : ''}${l.ilegivel ? ` · <b style="color:var(--amb)">${l.r.semValor ? 'valor não lido' : 'data ilegível'}: toque em Corrigir</b>` : ''}${l.espelho === 'invest' ? ' · vai para o investimento' : ''}</div>
       ${vista === 'categorias' && iguaisN(l) ? `<div class="tiny" style="margin:2px 0 4px">+ ${iguaisN(l)} compra(s) iguais nesta lista</div>` : ''}
       ${l.dup ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap"><select class="f" data-icls="${i}" style="flex:${l.r.geral ? '1 1 100%' : '1'};min-width:0">${opcoesClass(classVal(l))}</select>${l.r.geral ? `<button class="btn sm" data-isinal="${i}" style="margin-top:6px" title="Trocar entrada/saída">${ti('arrows-up-down', 15)} ${l.r.valor > 0 ? 'Entrada' : 'Saída'}</button>` : ''}${I.res.formato === 'Imagem' || I.res.generico ? `<button class="btn sm" data-iedit="${i}" style="margin-top:6px">Corrigir</button>` : ''}</div>`}</div></div></div>`; }).join('')}</div>
   ${vista === 'conferir' && grupoCat.length ? `<button class="btn full" data-ivista="categorias" style="margin-top:10px">Próximo: categorias (${grupoCat.length})</button>` : ''}
@@ -353,7 +354,7 @@ function confirmaImport() {
   if (criouInv) setTimeout(() => toast('Criei a conta “' + criouInv + '” para acompanhar o investimento'), 2700);
   const meses = [...new Set(I.linhas.filter(l => l.sel && P.dataOk(l.r.data)).map(l => mkey(l.r.data)))].sort();
   { const F = ehCart(c) ? resumoFaturas(c) : [], lig = F.filter(f => f.pgs.length).length, sem = F.filter(f => f.semLanc).length, ju = ehCart(c) ? r2(live().filter(t => t.conta === c.id && t.juros).reduce((a, t) => a - t.valor, 0)) : 0;
-    toast(`${n} lançamento(s) importados em ${c.nome}` + (lig ? ` · ${lig} fatura(s) ligadas ao pagamento do banco` : '') + (sem ? ` · ${sem} paga(s) sem o pagamento no app (veja em Faturas)` : '') + (ju > 0.009 ? ` · ${brl(ju)} de juros e multa calculados pelo app (confira em Faturas)` : '')); }
+    toast(`${n} lançamento(s) importados em ${c.nome}` + (lig ? ` · ${lig} fatura(s) ligadas ao pagamento do banco` : '') + (sem ? ` · ${sem} paga(s) sem o pagamento no app (veja em Ligar pagamentos)` : '') + (ju > 0.009 ? ` · ${brl(ju)} de juros e multa calculados pelo app (confira em Faturas)` : '')); }
   V.imp = null;
   if (V.fila && V.fila.length) return proximoDaFila();
   if (meses.length) V.mes = meses[meses.length - 1];
@@ -997,9 +998,9 @@ P.parsePrintShopee = function (L, refYear) {
   let fim = null; if (mp) { const mo = MESES[mp[4]]; fim = P.iso(anoPara(mo, refYear), mo, +mp[3]); }
   const linhaV = re => { const l = L.find(x => re.test(P.norm(x))); const m = l && l.match(RS); return m ? P.moneyOCR(m[0]) : null; };
   const total = linhaV(/VALOR DA FATURA/), desc = linhaV(/VALOR DESCONTADO/);
-  const itens = [];
+  const itens = []; let secP = false; // v69.4: compras na seção “Parcelado” do print
   for (let i = 0; i < L.length; i++) {
-    const N = P.norm(L[i]); if (/VALOR|TOTAL DE|REEMBOLS|PAGO|FATURA/.test(N)) continue;
+    const N = P.norm(L[i]); if (/^\W*PARCELADO\b/.test(N)) { secP = true; continue; } if (/^\W*(A VISTA|À VISTA|COMPRAS A VISTA)\b/.test(N)) { secP = false; continue; } if (/VALOR|TOTAL DE|REEMBOLS|PAGO|FATURA/.test(N)) continue;
     const m = L[i].match(/R\s?[\$S5]\s*\d[\d.]*(?:[,:]\s?\d{1,2})?/); if (!m) continue;
     const mv = P.moneyOCR(m[0]); if (!mv) continue;
     let d = L[i].slice(0, m.index).replace(/[+>]\s*$/, '').replace(/\.{2,}\s*$/, '').trim();
@@ -1010,7 +1011,7 @@ P.parsePrintShopee = function (L, refYear) {
     let pc = L[i].slice(m.index + m[0].length).match(reP);
     for (let j = i + 1; !pc && j <= i + 3 && j < L.length; j++) { if (temV(L[j])) break; pc = (L[j] || '').match(reP); }
     if (pc && pc[3]) pc = [pc[0], pc[3], pc[4]];
-    itens.push({ desc: d, mv, parc: pc ? +pc[1] + '/' + +pc[2] : '' });
+    itens.push({ desc: d, mv, parc: pc ? +pc[1] + '/' + +pc[2] : '', semParc: secP && !pc });
   }
   return { formato: 'Imagem', banco: 'Shopee', tipo: 'loja', shopee: { fim, total: total && total.v, desconto: desc && Math.abs(desc.v), itens }, rows: [] };
 };
@@ -1021,7 +1022,7 @@ P.juntaShopee = function (lista) {
   const mesmo = (a, b) => (a.parc && a.parc === b.parc && chaveD(a).length >= 10 && chaveD(a) === chaveD(b)) || (!a.parc || !b.parc || a.parc === b.parc) && (a.mv.raw && b.mv.raw ? a.mv.raw === b.mv.raw : a.mv.raw ? +a.mv.raw === cents(b) || Math.round(+a.mv.raw * 10) === cents(b) : b.mv.raw ? +b.mv.raw === cents(a) || Math.round(+b.mv.raw * 10) === cents(a) : cents(a) === cents(b));
   const grupos = lista.map(r => ({ fim: r.shopee.fim, total: r.shopee.total, desconto: r.shopee.desconto, itens: r.shopee.itens.map(x => Object.assign({}, x)) }));
   const junta = (g, h) => { g.total = g.total || h.total; g.desconto = g.desconto || h.desconto; g.fim = g.fim || h.fim;
-    for (const it of h.itens) { const ja = g.itens.find(x => mesmo(x, it)); if (ja) { if (it.mv.certo && !ja.mv.certo) ja.mv = it.mv; if (!ja.parc && it.parc) ja.parc = it.parc; if (P.qualNome(it.desc) > P.qualNome(ja.desc)) ja.desc = it.desc; } else g.itens.push(it); } };
+    for (const it of h.itens) { const ja = g.itens.find(x => mesmo(x, it)); if (ja) { if (it.mv.certo && !ja.mv.certo) ja.mv = it.mv; if (!ja.parc && it.parc) ja.parc = it.parc; if (it.semParc) ja.semParc = true; if (P.qualNome(it.desc) > P.qualNome(ja.desc)) ja.desc = it.desc; } else g.itens.push(it); } };
   // primeiro os prints da mesma fatura (mesmo período), depois os sem cabeçalho no grupo com que têm compras em comum
   const com = [], sem = [];
   for (const g of grupos) { if (!g.fim) { sem.push(g); continue; } const a = com.find(x => x.fim === g.fim); if (a) junta(a, g); else com.push(g); }
@@ -1043,7 +1044,7 @@ P.juntaShopee = function (lista) {
       else { const s = g.itens.reduce((a, x) => a + (x.mv.certo ? Math.abs(x.mv.v) : +x.mv.raw / 100), 0); falta = g.total - s; }
     }
     const fimDt = g.fim || null;
-    const rows = g.itens.map(x => { const v = Math.abs(x.mv.v); return { data: fimDt, valor: -v, desc: (x.desc || 'Compra Shopee') + (x.parc ? ' ' + x.parc : ''), fitid: 'sh:' + fimDt + '|' + x.parc + '|' + Math.round(v * 100) }; });
+    const rows = g.itens.map(x => { const v = Math.abs(x.mv.v); return { data: fimDt, valor: -v, desc: (x.desc || 'Compra Shopee') + (x.parc ? ' ' + x.parc : ''), fitid: 'sh:' + fimDt + '|' + x.parc + '|' + Math.round(v * 100), semParc: x.semParc && !x.parc || undefined }; });
     if (falta > 0.009) rows.push({ data: fimDt, valor: -Math.round(falta * 100) / 100, desc: 'Compra Shopee não lida no print', fitid: 'sh:' + fimDt + '|falta|' + Math.round(falta * 100) });
     if (g.desconto) rows.push({ data: fimDt, valor: g.desconto, desc: 'Desconto por pagar adiantado - Shopee', fitid: 'sh:' + fimDt + '|desconto' });
     out.push({ formato: 'Imagem', banco: 'Shopee', tipo: 'loja', rows, confira: !bateu,
@@ -1851,11 +1852,11 @@ const ROT_FAT = { paga: ['Paga', 'grn'], parcial: ['Parte paga', 'amb'], atrasad
 const seloFat = f => { const [t, k] = f.atrasoPago ? ['Paga com atraso', 'red'] : ROT_FAT[f.st] || ['', '']; return `<span class="selo ${k}">${t}</span>`; };
 function dadosCartao(c, mk) {
   const A = abertoCartao(c), us = usoLimite(c, A), lim = c.limite || 0, F = resumoFaturas(c), f = F.find(x => x.mk === mk) || null;
-  return { A, us, lim, disp: r2(lim - us), pc: lim ? Math.round(us / lim * 100) : 0, f, F, pag: c.pagaPor && conta(c.pagaPor) };
+  return { A, us, lim, disp: r2(lim - us), pc: lim ? Math.round(us / lim * 100) : 0, f, F, pag: c.pagaPor && conta(c.pagaPor), loja: c.tipo === 'loja' };
 }
 function quadroLimite(d) {
   const cor = d.pc >= 100 ? 'cheio' : d.pc >= 80 ? 'alto' : '';
-  return `<div class="ctri"><div><span>Limite</span><b>${d.lim ? esc(brl(d.lim)) : '—'}</b></div><div style="text-align:center"><span>Em aberto</span><b>${esc(brl(d.A.total))}</b></div><div style="text-align:right"><span>Disponível</span><b class="${d.lim && d.disp < 0 ? 'neg' : 'pos'}">${d.lim ? (d.disp < 0 ? '− ' : '') + esc(brl(Math.abs(d.disp))) : '—'}</b></div></div>
+  return `<div class="ctri"><div><span>Limite</span><b>${d.lim ? esc(brl(d.lim)) : '—'}</b></div><div style="text-align:center"><span>${d.loja ? 'Usado' : 'Em aberto'}</span><b>${esc(brl(d.loja ? d.us : d.A.total))}</b></div><div style="text-align:right"><span>Disponível</span><b class="${d.lim && d.disp < 0 ? 'neg' : 'pos'}">${d.lim ? (d.disp < 0 ? '− ' : '') + esc(brl(Math.abs(d.disp))) : '—'}</b></div></div>
     ${d.lim ? `<div class="limbar ${cor}" style="margin:8px 0 4px"><i style="width:${Math.min(100, d.pc)}%"></i></div><div class="row between tiny"><span>${d.pc}% usado</span><span>${d.pag ? 'pago pela conta ' + esc(d.pag.nome) : ''}</span></div>` : `<div class="tiny" style="margin-top:6px">Sem limite anotado${d.pag ? ' · pago pela conta ' + esc(d.pag.nome) : ''}</div>`}`;
 }
 function linhaFatura(c, d, mk) {
@@ -1864,10 +1865,12 @@ function linhaFatura(c, d, mk) {
   const pago = r2(f.total - f.falta);
   return `<div class="cfat"><div><div class="tiny">Fatura de ${nm}${f.venc ? ' · vence ' + esc(dshort(f.venc)) : ''}</div><b>${esc(brl(f.total))}</b>${f.st === 'parcial' ? `<div class="tiny">pago ${esc(brl(pago))} · falta <b>${esc(brl(f.falta))}</b></div>` : ''}</div>${seloFat(f)}</div>`;
 }
+// v69.4: no crédito a conta que paga pode mudar: vale a do último pagamento
+function ultPagConta(c) { const u = live().filter(t => t.cartao === c.id && t.valor < 0 && CONTA_TR.includes((conta(t.conta) || {}).tipo)).sort((a, b) => b.data.localeCompare(a.data))[0]; return u ? conta(u.conta) : null; }
 function avisosCartao(c, d, naTela) {
   const A = [];
   if (d.lim && d.disp < -0.004) A.push(`<div class="cav red" ${naTela ? (c.tipo === 'loja' ? 'data-cr4="limite"' : 'data-ck4="limite"') : `data-contapg="${c.id}"`}><span>Passou ${esc(brl(-d.disp))} do limite</span><b>Ver</b></div>`);
-  if (!d.pag) A.push(`<div class="cav amb" data-editconta="${c.id}"><span>Conta que paga: a definir</span><b>Escolher</b></div>`);
+  if (!d.pag && !(c.tipo === 'loja' && ultPagConta(c))) A.push(`<div class="cav amb" data-editconta="${c.id}"><span>Conta que paga: a definir</span><b>Escolher</b></div>`);
   return A.join('');
 }
 function cardCartaoMes(c, mk) {
@@ -2058,7 +2061,7 @@ function extrasCredito(c, d) {
   const J = jurosLojas().contas[c.id], e = usoEmpApp(c), out = [];
   if (c.limiteEmp > 0) out.push(`<div class="cxt"><span>Dinheiro emprestado</span><span><b>${esc(brl(e))}</b> de ${esc(brl(c.limiteEmp))}</span></div>`);
   else if (e > 0.004) out.push(`<div class="cxt"><span>Inclui dinheiro emprestado</span><b>${esc(brl(e))}</b></div>`);
-  if (J && J.jurAb > 0.009) out.push(`<div class="cxt red"><span>Juros e IOF nas parcelas</span><b>${esc(brl(J.jurAb))}</b></div>`);
+  if (J && J.jurAb > 0.009) out.push(`<div class="cxt"><span>A pagar com juros e IOF</span><b>${esc(brl(d.A.total))}</b></div>`); // v69.4: o limite usa só o valor das compras
   return out.join('');
 }
 const limConf = c => c.limDisp && c.limDisp.data ? (() => { const n = P.diffDias(today(), c.limDisp.data); return n === 0 ? 'limite conferido hoje' : 'limite conferido há ' + n + (n === 1 ? ' dia' : ' dias'); })() : 'limite não conferido no app';
@@ -2099,7 +2102,7 @@ function telaCredito(c) {
   const porDia = new Map(); for (const t of abertos) { const g = porDia.get(t.venc) || []; g.push(t); porDia.set(t.venc, g); }
   const emp = (S.contratos || []).filter(k => k.appConta === c.id && restoContrato(k) > 0.009);
   return `${navMes(false)}
-  <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc(pnome(c.dono))} · ${esc(textoCobra(c))}</div><div class="s">${pag ? 'pago pela conta ' + esc(pag.nome) : '<span style="color:var(--amb)">conta que paga: a definir</span>'}</div></div></div>
+  <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc(pnome(c.dono))} · ${esc(textoCobra(c))}</div><div class="s">${pag ? 'pago pela conta ' + esc(pag.nome) : ultPagConta(c) ? 'último pagamento pela conta ' + esc(ultPagConta(c).nome) : '<span style="color:var(--amb)">conta que paga: a definir</span>'}</div></div></div>
     ${quadroLimite(d).replace('% usado</span>', '% usado · ' + esc(limConf(c)) + '</span>')}${extrasCredito(c, d)}${linhaFatura(c, d, mk).replace('Fatura de ', cobraDe(c) === 'fatura' ? 'Fatura de ' : 'A pagar em ')}</div>
   ${avisosCartao(c, d, true)}
   <div class="cat4s c5">${at('compras', 'list', 'Compras')}${at('pagar', 'credit-card-pay', 'Pagar')}${at('ligar', 'link', 'Ligar pagam.')}${at('limite', 'chart-donut-3', 'Limite')}${at('venc', 'calendar-event', 'Vencim.')}</div>
@@ -2589,8 +2592,9 @@ function pagarFaturaSheet(c, mk0) {
   if (!meses.length) { toast('Nada em aberto em ' + c.nome); return; }
   // v69.3: sem mês escolhido, abre na mais antiga em aberto (a atrasada primeiro)
   let mk = mk0 && meses.includes(mk0) ? mk0 : (meses.find(m => m < mkey(hoje)) || meses.find(m => m >= mkey(hoje)) || meses[0]);
-  const contas = ativas().filter(x => x.tipo === 'conta').sort((a, z) => (a.dono === c.dono ? 0 : 1) - (z.dono === c.dono ? 0 : 1)), pad = (c.pagaPor && contas.find(x => x.id === c.pagaPor)) || contas.find(x => x.dono === c.dono) || contas[0];
-  const tot = m => r2(abertas(m).reduce((a, t) => a - t.valor, 0)), venc = m => abertas(m).reduce((v, t) => !v || (t.venc && t.venc < v) ? t.venc : v, '');
+  const ult = live().filter(t => t.cartao === c.id && t.valor < 0 && CONTA_TR.includes((conta(t.conta) || {}).tipo)).sort((a, b) => b.data.localeCompare(a.data))[0]; // v69.4: a conta que paga pode mudar: vem a do último pagamento
+  const contas = ativas().filter(x => x.tipo === 'conta').sort((a, z) => (a.dono === c.dono ? 0 : 1) - (z.dono === c.dono ? 0 : 1)), pad = (c.pagaPor && contas.find(x => x.id === c.pagaPor)) || (ult && contas.find(x => x.id === ult.conta)) || contas.find(x => x.dono === c.dono) || contas[0];
+  const tot = m => r2(abertas(m).reduce((a, t) => a - t.valor, 0)), dI = m => somaDI(descImport(c, m)), venc = m => abertas(m).reduce((v, t) => !v || (t.venc && t.venc < v) ? t.venc : v, '');
   const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Pagar fatura · ${esc(c.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     <label class="l">Fatura</label><select class="f" id="pf-mes">${meses.map(m => `<option value="${m}" ${m === mk ? 'selected' : ''}>${esc(MES[+m.slice(5) - 1])}${m.slice(0, 4) !== hoje.slice(0, 4) ? ' ' + m.slice(0, 4) : ''} · ${esc(brl(tot(m)))}</option>`).join('')}</select>
     <div class="grid2"><div><label class="l">Valor pago (R$)</label><input class="f" id="pf-v" inputmode="decimal"></div><div><label class="l">Data</label><input class="f" id="pf-d" type="date" value="${hoje}"></div></div>
@@ -2600,24 +2604,27 @@ function pagarFaturaSheet(c, mk0) {
   const q = x => s.querySelector(x), val = () => Math.abs(P.money(q('#pf-v').value)) || 0;
   let difTipo = ''; // '', 'juros' ou 'falta': o que fazer com o que o pagamento tem a mais que as compras do app
   const banco = m => (c.confere || {})[m], tipoDif = () => difTipo || 'juros';
-  const calc = () => { const T = tot(q('#pf-mes').value), V = val(), dif = r2(V - T), atraso = q('#pf-d').value > venc(q('#pf-mes').value), dt = tipoDif(q('#pf-mes').value, V, T), bk = banco(q('#pf-mes').value);
-    q('#pf-res').innerHTML = `<div class="row between small"><span>Compras da fatura</span><b>${esc(brl(T))}</b></div><div class="row between small"><span>Pago</span><b>${esc(brl(V))}</b></div>` +
-      (dif < -0.009 && -dif <= tolDesc(T) ? `<div class="row between small" style="color:var(--grn)"><span>Desconto</span><b>${esc(brl(-dif))}</b></div><div class="tiny">Fatura inteira paga. A diferença vira desconto e não conta como entrada.</div>` : dif > 0.009 ? `<div class="seg" style="margin:4px 0 8px"><button type="button" data-pf-dt="juros" class="${dt === 'juros' ? 'on' : ''}">É juros e multa</button><button type="button" data-pf-dt="falta" class="${dt === 'falta' ? 'on' : ''}">Falta lançar compra</button></div>${dt === 'juros' ? `<div class="row between small" style="color:var(--red)"><span>${atraso ? 'Juros e multa por atraso' : 'Juros e multa'}</span><b>${esc(brl(dif))}</b></div><div class="tiny">Vira gasto em ${esc(cn('div'))} › Juros.${bk != null && Math.abs(bk - V) < 0.01 ? ' O total do banco (' + esc(brl(bk)) + ') bate com o valor pago.' : ''}</div>` : `<div class="row between small" style="color:var(--amb)"><span>Compras que faltam no app</span><b>${esc(brl(dif))}</b></div><div class="tiny">Nada é lançado como juros. Importe a fatura ou lance a compra depois; o pagamento fica registrado inteiro.</div>`}` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial</span><b>faltam ${esc(brl(-dif))}</b></div><div class="tiny">As compras mais antigas ficam pagas; o resto continua em aberto.</div>` : '<div class="tiny">Pagamento exato.</div>'); };
+  const descOk = (T, dif, D, m) => dif < -0.009 && (-dif <= tolDesc(T) || difTipo === 'desc' || !difTipo && D <= venc(m) && -dif <= T * 0.15); // v69.4: além da tolerância, pergunta (antes do vencimento e até 15% já vem marcado como desconto)
+  const calc = () => { const m0 = q('#pf-mes').value, T = tot(m0), DI0 = dI(m0), V = val(), dif = r2(V + DI0 - T), atraso = q('#pf-d').value > venc(m0), dt = tipoDif(m0, V, T), bk = banco(m0), alem = dif < -0.009 && -dif > tolDesc(T);
+    q('#pf-res').innerHTML = `<div class="row between small"><span>Compras da fatura</span><b>${esc(brl(T))}</b></div>${DI0 > 0.009 ? `<div class="row between small" style="color:var(--grn)"><span>Desconto da fatura (já lançado)</span><b>− ${esc(brl(DI0))}</b></div>` : ''}<div class="row between small"><span>Pago</span><b>${esc(brl(V))}</b></div>` +
+      (alem ? `<div class="tiny" style="margin:6px 0 4px">Pagou ${esc(brl(-dif))} a menos. O que foi essa diferença?</div><div class="seg" style="margin:0 0 8px"><button type="button" data-pf-dt="desc" class="${descOk(T, dif, q('#pf-d').value, m0) ? 'on' : ''}">Desconto por adiantar</button><button type="button" data-pf-dt="parcial" class="${descOk(T, dif, q('#pf-d').value, m0) ? '' : 'on'}">Falta pagar</button></div>` : '') +
+      (descOk(T, dif, q('#pf-d').value, m0) ? `<div class="row between small" style="color:var(--grn)"><span>Desconto</span><b>${esc(brl(-dif))}</b></div><div class="tiny">Fatura inteira paga. A diferença vira desconto e não conta como entrada.</div>` : dif > 0.009 ? `<div class="seg" style="margin:4px 0 8px"><button type="button" data-pf-dt="juros" class="${dt === 'juros' ? 'on' : ''}">É juros e multa</button><button type="button" data-pf-dt="falta" class="${dt === 'falta' ? 'on' : ''}">Falta lançar compra</button></div>${dt === 'juros' ? `<div class="row between small" style="color:var(--red)"><span>${atraso ? 'Juros e multa por atraso' : 'Juros e multa'}</span><b>${esc(brl(dif))}</b></div><div class="tiny">Vira gasto em ${esc(cn('div'))} › Juros.${bk != null && Math.abs(bk - V) < 0.01 ? ' O total do banco (' + esc(brl(bk)) + ') bate com o valor pago.' : ''}</div>` : `<div class="row between small" style="color:var(--amb)"><span>Compras que faltam no app</span><b>${esc(brl(dif))}</b></div><div class="tiny">Nada é lançado como juros. Importe a fatura ou lance a compra depois; o pagamento fica registrado inteiro.</div>`}` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial</span><b>faltam ${esc(brl(-dif))}</b></div><div class="tiny">As compras mais antigas ficam pagas; o resto continua em aberto.</div>` : '<div class="tiny">Pagamento exato.</div>'); };
   s.addEventListener('click', e => { const b = e.target.closest('[data-pf-dt]'); if (b) { difTipo = b.dataset.pfDt; calc(); } });
-  const poe = () => { difTipo = ''; q('#pf-v').value = tot(q('#pf-mes').value).toFixed(2).replace('.', ','); calc(); };
+  const poe = () => { difTipo = ''; q('#pf-v').value = r2(tot(q('#pf-mes').value) - dI(q('#pf-mes').value)).toFixed(2).replace('.', ','); calc(); };
   poe(); q('#pf-mes').onchange = poe; q('#pf-v').oninput = calc; q('#pf-d').oninput = calc;
   q('#pf-ok').onclick = () => { const m = q('#pf-mes').value, V = val(), D = q('#pf-d').value || hoje; if (!(V > 0)) { toast('Informe o valor pago'); return; }
     if (q('#pf-c').value && !q('#pf-ok').dataset.dup) { const cid0 = q('#pf-c').value, dup = live().find(x => x.tipo === 'pagdivida' && x.valor < 0 && x.conta === cid0 && !x.contrato && !S.tx.some(y => !y.del && y.pagoPor === x.id) && Math.abs(-x.valor - V) <= Math.max(0.01, tolDesc(V)) && Math.abs((new Date(x.data) - new Date(D)) / 864e5) <= 5);
       if (dup) { q('#pf-ok').dataset.dup = '1'; q('#pf-ok').textContent = 'Lançar mesmo assim'; toast('Já existe no extrato um pagamento de ' + brl(-dup.valor) + ' em ' + dshort(dup.data) + '. Prefira ligá-lo em Ligar pagamentos.'); return; } }
-    const ag = Date.now(), L = abertas(m).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = tot(m), dif0 = r2(V - T), faltaC = dif0 > 0.009 && tipoDif(m, V, T) === 'falta', dif = faltaC ? 0 : dif0, cid = q('#pf-c').value, pid = 'm:' + uid();
-    let resta = V; const baixa = [];
-    const desc = dif < -0.009 && -dif <= tolDesc(T) ? -dif : 0;
+    const ag = Date.now(), L = abertas(m).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = tot(m), DIm = descImport(c, m), DT = somaDI(DIm), dif0 = r2(V + DT - T), faltaC = dif0 > 0.009 && tipoDif(m, V, T) === 'falta', dif = faltaC ? 0 : dif0, cid = q('#pf-c').value, pid = 'm:' + uid();
+    let resta = V + DT; const baixa = [];
+    const desc = descOk(T, dif, D, m) ? -dif : 0;
     for (const t of L) { if (!desc && resta + 0.005 < -t.valor && dif < -0.009) break; resta -= -t.valor; baixa.push(t); }
     for (const t of baixa) { t.pagoEm = D; t.pagoPor = pid; delete t.aberto; t.upd = ag; }
+    for (const t of DIm) { t.pagoPor = pid; t.pagoEm = D; t.upd = ag; }
     if (cid) S.tx.push({ id: pid, conta: cid, data: D, desc: 'Fatura ' + c.nome, nome: 'Pagamento ' + c.nome, valor: -V, tipo: 'pagdivida', cat: '', sub: '', cartao: c.id, cartaoFixo: c.id, manual: true, travado: true, criado: ag, upd: ag });
     if (desc > 0.009) { const ja = live().find(x => x.conta === c.id && x.tipo === 'neutro' && x.valor > 0 && /DESCONTO/.test(P.norm(x.desc || '')) && !x.pagoPor && Math.abs(x.valor - desc) < 0.01); if (ja) { ja.pagoPor = pid; ja.pagoEm = D; ja.upd = ag; } else S.tx.push({ id: c.id + '|desc|' + pid, conta: c.id, data: D, pagoEm: D, pagoPor: pid, desc: 'Desconto por pagar adiantado – ' + c.nome, nome: 'Desconto por pagar adiantado', valor: r2(desc), tipo: 'neutro', cat: 'Descontos e cashback', sub: '', manual: true, criado: ag, upd: ag }); }
     if (dif > 0.009) { const atraso = D > venc(m); S.tx.push({ id: c.id + '|juros|' + pid, conta: c.id, data: D, pagoEm: D, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + ' – fatura de ' + MES[+m.slice(5) - 1].toLowerCase(), valor: -dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pid, pagoPor: pid, manual: true, criado: ag, upd: ag }); }
-    save(); s.remove(); render(); toast(faltaC ? 'Fatura paga. Faltam ' + brl(dif0) + ' em compras no app: lance ou importe' : dif > 0.009 ? 'Fatura paga, com ' + brl(dif) + ' de juros e multa' : desc > 0.009 ? 'Fatura paga, com ' + brl(desc) + ' de desconto' : dif < -0.009 ? 'Pagamento parcial lançado' : 'Fatura paga'); };
+    save(); s.remove(); render(); toast(faltaC ? 'Fatura paga. Faltam ' + brl(dif0) + ' em compras no app: lance ou importe' : dif > 0.009 ? 'Fatura paga, com ' + brl(dif) + ' de juros e multa' : desc + DT > 0.009 ? 'Fatura paga, com ' + brl(desc + DT) + ' de desconto' : dif < -0.009 ? 'Pagamento parcial lançado' : 'Fatura paga'); };
 }
 
 // ===== faturas anteriores e ligar pagamentos (cartões e crédito em app, mesmo painel nos dois lugares) =====
@@ -2648,7 +2655,7 @@ function sugestoesLigar(c) {
   const pgs = live().filter(t => t.tipo === 'pagdivida' && t.valor < 0 && !t.contrato && (!t.cartao || t.cartao === c.id) && !S.tx.some(x => !x.del && x.pagoPor === t.id) && CONTA_TR.includes((conta(t.conta) || {}).tipo));
   for (const pg of pgs) {
     const V = -pg.valor; let best = null;
-    for (const f of Fs) { const dif = Math.abs(V - f.total), tol = tolDesc(f.total), dd = Math.abs((new Date(pg.data) - new Date(f.venc || pg.data)) / 864e5);
+    for (const f of Fs) { const dif = Math.min(Math.abs(V - f.total), Math.abs(V - r2(f.total - somaDI(descImport(c, f.mk))))), tol = tolDesc(f.total), dd = Math.abs((new Date(pg.data) - new Date(f.venc || pg.data)) / 864e5);
       if (dd > 45) continue; if (dif <= 0.009 || dif <= tol || (V > f.total && V - f.total <= Math.max(f.total * 0.25, 20))) { const score = dif + dd * 0.1; if (!best || score < best.score) best = { f, score }; } }
     // v68.8: pagamento adiantado: menor que a fatura, feito até o vencimento dela (e no máximo 40 dias antes)
     if (!best) for (const f of Fs) { if (f.st === 'paga' || !f.venc || V >= f.total - 0.009 || pg.data > f.venc || P.diffDias(f.venc, pg.data) > 40) continue; const score = 1000 + P.diffDias(f.venc, pg.data); if (!best || score < best.score) best = { f, score, adiantado: true }; }
@@ -2657,10 +2664,15 @@ function sugestoesLigar(c) {
   }
   return out;
 }
-function ligaPagamento(pg, c, mk) {
+// v69.4: desconto que veio no print/fatura (ex.: Shopee “Valor descontado”) e ainda não está ligado a um pagamento
+function descImport(c, mks) { const M = Array.isArray(mks) ? mks : [mks]; return live().filter(t => t.conta === c.id && t.valor > 0 && !t.pagoPor && !ehCredPag(t) && /DESCONTO/.test(P.norm((t.desc || '') + ' ' + (t.nome || ''))) && M.includes(mesDe(t))); }
+const somaDI = L => r2(L.reduce((a, t) => a + t.valor, 0));
+function ligaPagamento(pg, c, mk, opt = {}) {
   const mks = Array.isArray(mk) ? mk : [mk]; // v68.3: um pagamento pode cobrir várias faturas (ex.: Nov, Dez e Jan)
-  const I = mks.flatMap(m => itensFatura(c, m)).filter(t => !t.pagoEm).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = r2(I.reduce((a, t) => a - t.valor, 0)), V = -pg.valor, dif = r2(V - T), ag = Date.now();
-  const desc = dif < -0.009 && -dif <= tolDesc(T) ? -dif : 0; let resta = V; const baixa = [];
+  const I = mks.flatMap(m => itensFatura(c, m)).filter(t => !t.pagoEm).sort((a, b) => (a.venc || '').localeCompare(b.venc || '') || a.data.localeCompare(b.data)), T = r2(I.reduce((a, t) => a - t.valor, 0)), V = -pg.valor, ag = Date.now();
+  const DI = descImport(c, mks), DT = somaDI(DI), dif = r2(V + DT - T); // v69.4: o desconto do print conta como parte do pagamento
+  const desc = dif < -0.009 && (-dif <= tolDesc(T) || opt.desconto) ? -dif : 0; let resta = V + DT; const baixa = [];
+  for (const t of DI) { t.pagoPor = pg.id; t.pagoEm = pg.data; t.upd = ag; }
   for (const t of I) { if (!desc && resta + 0.005 < -t.valor && dif < -0.009) break; resta -= -t.valor; baixa.push(t); }
   for (const t of baixa) { t.pagoEm = pg.data; t.pagoPor = pg.id; delete t.aberto; t.upd = ag; }
   pg.cartao = c.id; pg.cartaoFixo = c.id; pg.travado = true; pg.upd = ag;
@@ -2671,7 +2683,7 @@ function ligaPagamento(pg, c, mk) {
   // v68.8: pagamento parcial (ou adiantado): o valor inteiro abate as faturas, mesmo o que não cobre uma compra inteira
   if (dif < -0.009 && !desc) { let r = V; const al = {}; for (const m of mks.slice().sort()) { const tm = r2(itensFatura(c, m).filter(t => !t.pagoEm || t.pagoPor === pg.id).reduce((a, t) => a - t.valor, 0)), x = r2(Math.min(r, tm)); if (x > 0.009) { al[m] = x; r = r2(r - x); } } pg.fatAloc = { al, sobra: r > 0.009 ? r : 0, manual: true }; }
   else if (pg.fatAloc && pg.fatAloc.manual) delete pg.fatAloc;
-  save(); return { desc, juros: dif > 0.009 && !faltaC ? dif : 0, falta: faltaC, parcial: dif < -0.009 && !desc ? -dif : 0 };
+  save(); return { desc, descImp: DT, juros: dif > 0.009 && !faltaC ? dif : 0, falta: faltaC, parcial: dif < -0.009 && !desc ? -dif : 0 };
 }
 // v68.2: "Calcular juros" de um pagamento ligado: compara o que saiu do banco com as compras ligadas a ele e com o total que o banco mostra
 function jurosSheet(c, mk) {
@@ -2705,6 +2717,17 @@ function jurosSheet(c, mk) {
   sh.querySelectorAll('[data-ju-x]').forEach(b => b.onclick = () => { const t = S.tx.find(x => x.id === b.dataset.juX); if (t) { t.del = true; t.upd = Date.now(); } volta(); toast('Juros apagados'); });
 }
 
+// v69.4: pagamento menor que a fatura além da tolerância, feito até o vencimento: pergunta se foi desconto por adiantar ou se falta pagar
+function ligaPerguntando(pg, c, mk, feito) {
+  const mks = Array.isArray(mk) ? mk : [mk], I = mks.flatMap(m => itensFatura(c, m)).filter(t => !t.pagoEm), T = r2(I.reduce((a, t) => a - t.valor, 0)), DT = somaDI(descImport(c, mks)), dif = r2(-pg.valor + DT - T);
+  const venc = I.reduce((v, t) => !v || (t.venc && t.venc < v) ? t.venc : v, '');
+  if (!(dif < -0.009 && -dif > tolDesc(T) && venc && pg.data <= venc)) { feito(ligaPagamento(pg, c, mk)); return; }
+  const s = sheet(`<div class="row between" style="margin-bottom:6px"><h2 style="margin:0">Pagou ${esc(brl(-dif))} a menos</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 10px">${esc(brl(-pg.valor))} em ${esc(dshort(pg.data))}, ${P.diffDias(venc, pg.data)} dia(s) antes do vencimento. A fatura tem ${esc(brl(T))}${DT > 0.009 ? ' e ' + esc(brl(DT)) + ' de desconto já lançado' : ''}. O que foi essa diferença?</p>
+    <div class="grid2"><button class="btn pri" id="lp-desc">Desconto por adiantar</button><button class="btn" id="lp-falta">Falta pagar</button></div>`);
+  s.querySelector('#lp-desc').onclick = () => { s.remove(); feito(ligaPagamento(pg, c, mk, { desconto: true })); };
+  s.querySelector('#lp-falta').onclick = () => { s.remove(); feito(ligaPagamento(pg, c, mk)); };
+}
 // v68.3: ligar um pagamento a várias faturas de uma vez; o que sobra vira juros e multa, o que falta (dentro da tolerância) vira desconto
 function ligarVariasSheet(pg, c, mk0) {
   const nomeMes = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== today().slice(0, 4) ? ' ' + m.slice(0, 4) : '');
@@ -2722,7 +2745,7 @@ function ligarVariasSheet(pg, c, mk0) {
       (!n ? '<div class="tiny">Marque ao menos uma fatura.</div>' : dif > 0.009 ? `<div class="row between small" style="color:var(--red)"><span>Sobra: vira juros e multa</span><b>${esc(brl(dif))}</b></div>` : dif < -0.009 && -dif <= tolDesc(T) ? `<div class="row between small" style="color:var(--grn)"><span>Falta: vira desconto</span><b>${esc(brl(-dif))}</b></div>` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial, faltam</span><b>${esc(brl(-dif))}</b></div>` : '<div class="tiny" style="color:var(--grn)">Valor exato.</div>'); };
   s.addEventListener('change', calc); calc();
   s.querySelector('#lv-ok').onclick = () => { const m = sel().map(x => x.dataset.lvm); if (!m.length) { toast('Marque ao menos uma fatura'); return; }
-    const r = ligaPagamento(pg, c, m); s.remove(); render(); toast(avisoLigacao(r)); ligarPagSheet(c); };
+    s.remove(); ligaPerguntando(pg, c, m, r => { render(); toast(avisoLigacao(r)); ligarPagSheet(c); }); };
 }
 // v68.3: "Lançar o pagamento" não cria um segundo pagamento quando o extrato já tem um que combina: leva para ligar o que já existe
 function lancarPagamento(c, mk) {
@@ -2736,7 +2759,7 @@ function desligaPagamento(pg) {
   if (pg.fatAloc && pg.fatAloc.manual) { delete pg.fatAloc; pg.upd = ag; }
   save();
 }
-function avisoLigacao(r) { return r.falta > 0.009 ? 'Ligado. O total do banco bate com o pagamento: faltam ' + brl(r.falta) + ' em compras no app (não foi lançado como juros).' : r.desc > 0.009 ? 'Ligado. Diferença de ' + brl(r.desc) + ' virou desconto. Se não foi, toque no pagamento para corrigir.' : r.juros > 0.009 ? 'Ligado. Diferença de ' + brl(r.juros) + ' virou juros e multa. Se não foi, toque no pagamento para corrigir.' : r.parcial > 0.009 ? 'Ligado como pagamento parcial: faltam ' + brl(r.parcial) + '.' : 'Pagamento ligado à fatura.'; }
+function avisoLigacao(r) { return (r.descImp > 0.009 ? 'Desconto de ' + brl(r.descImp) + ' da fatura entrou junto. ' : '') + (r.falta > 0.009 ? 'Ligado. O total do banco bate com o pagamento: faltam ' + brl(r.falta) + ' em compras no app (não foi lançado como juros).' : r.desc > 0.009 ? 'Ligado. Diferença de ' + brl(r.desc) + ' virou desconto. Se não foi, toque no pagamento para corrigir.' : r.juros > 0.009 ? 'Ligado. Diferença de ' + brl(r.juros) + ' virou juros e multa. Se não foi, toque no pagamento para corrigir.' : r.parcial > 0.009 ? 'Ligado como pagamento parcial: faltam ' + brl(r.parcial) + '.' : 'Pagamento ligado à fatura.'); }
 // v69.2: a fatura de um mês (tocar no histórico da tela do cartão): o que antes ficava, de todos os meses, no botão Faturas
 const nomeMesF = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== today().slice(0, 4) ? ' ' + m.slice(0, 4) : '');
 function faturaMesSheet(c, mk) {
@@ -2775,7 +2798,7 @@ function ligarPagSheet(c) {
     <div class="grupo-t">Para ligar</div>${sug.length ? sug.map(({ pg, f }, i) => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small"><b>${esc(brl(-pg.valor))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div>${f ? `<div class="tiny">Sugestão: fatura de ${esc(nomeMes(f.mk).toLowerCase())} (${esc(brl(f.total))})</div>` : '<div class="tiny">Escolha a(s) fatura(s) que este pagamento cobre.</div>'}<div class="row" style="gap:8px;margin-top:6px">${f ? `<button class="btn sm pri" data-flig="${i}">${ti('link', 14)} Ligar a ${esc(nomeMes(f.mk).toLowerCase())}</button>` : ''}<button class="btn sm ${f ? '' : 'pri'}" data-fmult="${i}">${f ? 'Outra ou várias faturas' : 'Escolher faturas'}</button></div></div>`).join('') : '<div class="card empty small" style="margin:6px 0">Nenhum pagamento esperando para ligar.</div>'}
     ${lig.length ? `<div class="grupo-t">Já ligados</div><div class="menu">${lig.slice(0, 12).map(f => `<button class="linha" data-lpf="${f.mk}" style="width:100%;text-align:left"><div class="mid"><div class="t">${esc(nomeMes(f.mk))} · pago ${esc(f.pgs.map(p => dshort(p.data)).join(', '))}</div><div class="s">${esc([...new Set(f.pgs.map(p => { const cp = conta(p.conta) || {}; return ehCart(cp) ? 'crédito na fatura' : cp.nome || ''; }))].join(', '))}</div></div><b class="small">${esc(brl(r2(f.pgs.reduce((a, p) => a + (f.pv[p.id] || 0), 0))))}</b>${ti('chevron-right', 16)}</button>`).join('')}</div>` : ''}
     ${sem.length ? `<div class="grupo-t">Pagas sem pagamento no app</div>${sem.map(f => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small">${esc(nomeMes(f.mk))} · ${esc(brl(f.total))}</div><div class="tiny">${f.semLanc === f.n ? 'Paga' : f.semLanc + ' compra(s) pagas'}, mas o pagamento saiu antes dos extratos importados ou de conta não cadastrada.</div><button class="btn sm" data-flanc="${f.mk}" style="margin-top:6px">${ti('plus', 14)} Lançar pagamento</button></div>`).join('')}` : ''}`);
-  s.querySelectorAll('[data-flig]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.flig]; const r = ligaPagamento(pg, c, f.mk); s.remove(); render(); toast(avisoLigacao(r)); ligarPagSheet(c); });
+  s.querySelectorAll('[data-flig]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.flig]; s.remove(); ligaPerguntando(pg, c, f.mk, r => { render(); toast(avisoLigacao(r)); ligarPagSheet(c); }); });
   s.querySelectorAll('[data-fmult]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.fmult]; s.remove(); ligarVariasSheet(pg, c, f && f.mk); });
   s.querySelectorAll('[data-lpf]').forEach(b => b.onclick = () => { s.remove(); faturaMesSheet(c, b.dataset.lpf); });
   s.querySelectorAll('[data-flanc]').forEach(b => b.onclick = () => { s.remove(); lancarPagamento(c, b.dataset.flanc); });
