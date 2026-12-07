@@ -1641,7 +1641,7 @@ function editarContrato(c, pre) {
     if (novo) S.contratos.push(b);
     { const cx = q('#ct-caiu'); if (novo && cx && cx.value && b.liberado > 0) { const dt = b.contratado || today(); S.tx.push({ id: 'm:' + uid(), conta: cx.value, data: dt, desc: 'Dinheiro ' + (b.banco || 'do app'), nome: 'Dinheiro ' + (b.banco || 'do app'), valor: b.liberado, tipo: 'entdivida', cat: 'Empréstimo', sub: '', contrato: b.id, manual: true, criado: Date.now(), upd: Date.now() }); } }
     baixaContratos(); save(); s.remove();
-    // compra nova do Mercado Crédito: leva para Mais › Crédito em app e loja, com o cartão dela aberto
+    // compra nova do Mercado Crédito: leva para Menu › Crédito em app e loja, com o cartão dela aberto
     const mcNovo = novo && b.mc; if (mcNovo) { V.tab = 'ajustes'; V.maisSec = 'g-credito'; V.credAb = 'mc:' + b.dono; }
     render(); toast(mcNovo ? 'Salvo em Crédito em app e loja › Mercado Crédito' : 'Dívida salva'); if (mcNovo) window.scrollTo(0, 0);
   };
@@ -1672,7 +1672,7 @@ function rAjustes() {
     <label class="l">Nome completo no Pix (pode pôr mais de um, separados por vírgula)</label><input class="f" data-alias="${p.id}" value="${esc((p.aliases || []).join(', '))}" placeholder="Ex.: ANA MARIA DA SILVA">
     ${p.id !== S.eu && S.pessoas.length > 1 ? `<button class="btn sm" data-delpessoa="${p.id}" style="margin-top:10px;color:var(--red)">${ti('trash', 15)} Excluir ${esc(p.nome || 'pessoa')}</button>` : ''}</div>`).join('')}
   <button class="btn sm" id="pes-add" style="margin-top:12px">${ti('user-plus', 15)} Adicionar pessoa</button>
-  <div class="tiny" style="margin-top:12px">O MEI ou outro negócio fica em Mais › Transferências.</div></div>
+  <div class="tiny" style="margin-top:12px">O MEI ou outro negócio fica em Menu › Transferências.</div></div>
 `,
     tema: `  <div class="card"><h2>Aparência</h2><div class="seg">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([k, n]) => `<button class="${temaAtual() === k ? 'on' : ''}" data-tema="${k}">${n}</button>`).join('')}</div><div class="tiny" style="margin-top:6px">Vale só para este celular. Automático segue o modo do iPhone.</div></div>
 `,
@@ -1684,7 +1684,7 @@ function rAjustes() {
   const sec = V.maisSec;
   let h;
   if (!sec) h = menuMais(lastB);
-  else h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" data-maissec="" aria-label="Voltar">${ti('chevron-left')}</button><h1>${esc(TIT[sec] || 'Mais')}</h1></div>` + ({
+  else h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" data-menu aria-label="Voltar ao menu">${ti('chevron-left')}</button><h1>${esc(TIT[sec] || 'Mais')}</h1></div>` + ({
     'g-conta': () => secGrupo('conta'), 'g-cartao': () => secGrupo('cartao'), 'g-credito': () => secGrupo('credito'), arquivadas: () => secGrupo('arquivadas'),
     saude: secSaude, hist: secHist, sync: () => secFamilia(), contas: () => SEC.contas, cats: () => SEC.cats, regras: () => SEC.regras, transf: () => cardTransfAjustes(), backup: () => SEC.backup, pessoas: () => SEC.pessoas, tema: () => SEC.tema,
   }[sec] || (() => ''))() + (sec === 'backup' ? SEC.perigo : '');
@@ -1739,7 +1739,7 @@ function excluirPessoa(id) {
   s.querySelectorAll('[data-dpm]').forEach(b => b.onclick = () => { modo = b.dataset.dpm; s.querySelectorAll('[data-dpm]').forEach(x => x.classList.toggle('on', x === b)); s.querySelector('#dp-passar').style.display = modo === 'passar' ? '' : 'none'; s.querySelector('#dp-junto').style.display = modo === 'junto' ? '' : 'none'; s.querySelector('#dp-ok').textContent = modo === 'junto' ? 'Excluir tudo' : 'Excluir'; });
   s.querySelector('#dp-ok').onclick = () => { const d = s.querySelector('#dp-dest').value; s.remove(); if (modo === 'junto') apagarJunto(); else passar(d); };
 }
-// ---- Mais › Contas / Cartões / Crédito em app: lista por pessoa, adicionar e ordenar
+// ---- Menu › Contas / Cartões / Crédito em app: lista por pessoa, adicionar e ordenar
 function resumoGrupo(g) {
   const L = ativas().filter(c => grupoDe(c) === g && (V.quem === 'all' || c.dono === V.quem));
   if (g === 'credito') { const M = donosMCabertos(), ab = L.reduce((a, c) => a + blocoCartao(c).tot, 0) + M.reduce((a, d) => a + mcDados(d).usado, 0), n = L.length + M.length; if (!n) return 'Nenhum ainda · toque para adicionar'; return n + ' · ' + brl0(ab) + ' a pagar'; }
@@ -1772,7 +1772,7 @@ function secGrupo(g) {
   ${g === 'credito' && !arq && !V.ordenar ? listaCredito(L) : L.length ? blocosL.map(([nm, X]) => `<div class="dayh">${esc(nm)}</div><div class="card" style="padding:4px 14px"><div class="list">${X.map(linha).join('')}</div></div>`).join('')
     : `<div class="card empty"><div class="e">${ti(GRUPOS[g].ic, 40)}</div>${g === 'conta' ? 'Cadastre a primeira conta: banco, benefício ou cofrinho.' : g === 'cartao' ? 'Cadastre os cartões de crédito do banco.' : 'Shopee, BônusCred, Riachuelo, crediário de loja…'}</div>`}`;
 }
-// ---- Mais › Crédito em app e loja: um cartão para cada crédito (o Mercado Crédito entra aqui); tocar abre limite, vencimento, melhor dia, juros e próximos vencimentos
+// ---- Menu › Crédito em app e loja: um cartão para cada crédito (o Mercado Crédito entra aqui); tocar abre limite, vencimento, melhor dia, juros e próximos vencimentos
 function listaCredito(L) {
   const donos = [...S.pessoas.map(p => p.id), 'casa'], M = donosMCabertos();
   const blocos = donos.map(d => [d, L.filter(c => c.dono === d), M.includes(d)]).filter(([, X, m]) => X.length || m);
@@ -1844,7 +1844,7 @@ function ligaGrupo(g) {
     [irmas[i].ordem, irmas[j].ordem] = [irmas[j].ordem, irmas[i].ordem]; const ag = Date.now(); irmas.forEach(o => o.upd = ag); save(false); render();
   });
 }
-// ---- Mais › Categorias: gastos e entradas, com gasto do mês, limite, ordem e arquivadas
+// ---- Menu › Categorias: gastos e entradas, com gasto do mês, limite, ordem e arquivadas
 function secCats() {
   const tipo = V.catAba || 'despesa', L = S.cats[tipo], mk = mkey(today());
   const tot = {}; for (const t of live()) if (t.tipo === tipo && t.cat && mesDe(t) === mk && filtraQuem(t)) tot[t.cat] = (tot[t.cat] || 0) + Math.abs(t.valor);
@@ -1858,7 +1858,7 @@ function secCats() {
     ${!V.ordenarCat ? '<p class="tiny" style="margin:6px 2px">A ordem daqui é a ordem da grade na hora de escolher.</p>' : ''}
     ${arq.length ? `<div class="dayh">Arquivadas</div><div class="card" style="padding:4px 14px"><div class="list">${arq.map(linha).join('')}</div></div>` : ''}`;
 }
-// ---- Mais › Família: quem tem acesso, convites e sincronização
+// ---- Menu › Família: quem tem acesso, convites e sincronização
 function secFamilia() {
   if (!logadoOk() || !S.fam) return `<div class="card"><h2>${ti('users', 18, 'style="vertical-align:-3px"')} Família</h2><p class="small muted" style="margin-top:-4px">Os dados estão só neste celular. Entre com o seu e-mail para criar a família na nuvem ou entrar numa com código de convite.</p></div>` + (window.firebase ? cardSync() : '');
   const F = SYNC.fam || { membros: {} }, admin = F.admin === meuUid(), M = Object.entries(F.membros || {}), CV = SYNC.convites || [];
@@ -1916,7 +1916,7 @@ function ligaFamilia() {
     paraSync(); S.fam = null; SYNC.famOk = false; salvaLocal(); await firebase.auth().signOut(); render(); }, 'Sair');
 }
 // ---- Mais: menu principal
-// Mais › Regras automáticas: categoria por nome (busca, filtro, tocar para trocar) e nomes dos estabelecimentos
+// Menu › Regras automáticas: categoria por nome (busca, filtro, tocar para trocar) e nomes dos estabelecimentos
 function secRegras() {
   const aba = V.regAba || 'cats', R = S.regras.filter(r => r.user).sort((a, b) => (b.upd || 0) - (a.upd || 0));
   const grp = r => r.tipo === 'despesa' ? 'desp' : r.tipo === 'receita' ? 'rec' : 'out', ft = V.regTipo || '';
@@ -1951,35 +1951,68 @@ document.addEventListener('click', e => {
   const er = e.target.closest('[data-eregra]'); if (er) { editarRegra(er.dataset.eregra); return; }
 });
 document.addEventListener('input', e => { if (e.target.id !== 'rg-q') return; const Q = P.norm(e.target.value); document.querySelectorAll('#rg-lista [data-q]').forEach(x => x.style.display = !Q || x.dataset.q.includes(Q) ? '' : 'none'); });
-function menuMais(lastB) {
+// V68.4: o Menu (botão da barra) abre de baixo com tudo que não é diário, em grupos. A mesma lista serve de página (Mais) se alguém chegar nela.
+function menuCorpo(lastB) {
   const cor = !SYNC.on ? 'var(--tx3)' : SYNC.estado === 'erro' ? 'var(--red)' : 'var(--grn)';
   const quando = SYNC.ultimo ? Math.max(0, Math.round((Date.now() - SYNC.ultimo) / 60000)) : null;
-  const it = (sec, ic, cor2, t, sub, dir = '') => `<div class="linha" data-maissec="${sec}">${icBox(ic, cor2, 32)}<div class="mid"><div class="t" style="font-weight:500${sec === 'zerar' ? ';color:var(--red)' : ''}">${t}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>${dir}${ti('chevron-right', 16, 'style="color:var(--tx3)"')}</div>`;
+  const it = (ir, ic, cor2, t, sub, dir = '') => `<div class="linha" data-menuir="${ir}" style="cursor:pointer">${icBox(ic, cor2, 32)}<div class="mid"><div class="t" style="font-weight:500${ir === 'act:zerar' ? ';color:var(--red)' : ''}">${t}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>${dir}${ti('chevron-right', 16, 'style="color:var(--tx3)"')}</div>`;
   const av = (p, bg, fg) => `<div class="avatar" style="width:38px;height:38px;background:${bg};color:${fg};border:2px solid var(--card)">${esc((p.nome || '?')[0].toUpperCase())}</div>`;
-  return marcaTopo() + `<div class="topo"><div class="ola">Mais</div></div>
-  <div class="menu" style="padding:12px 13px" data-maissec="sync"><div class="row" style="gap:12px;cursor:pointer"><div class="row" style="gap:0">${S.pessoas.slice(0, 3).map((p, i) => `<div style="${i ? 'margin-left:-10px' : ''}">${av(p, `var(--${corPessoa(p.id) || 'p1'}bg)`, `var(--${corPessoa(p.id) || 'p1'})`)}</div>`).join('')}</div>
+  const gt = t => `<div class="grupo-t">${t}</div>`;
+  const acima = cartoesAcimaLimite(), acC = acima.filter(x => x.c.tipo === 'cartao').length, acL = acima.length - acC;
+  const alerta = n => n ? `<span class="tag red" style="margin-right:6px">${n} acima do limite</span>` : '';
+  const ct = (S.contratos || []).filter(c => (V.quem === 'all' || c.dono === V.quem) && !(c.total > 0 && c.pagas >= c.total));
+  const resta = ct.reduce((a, c) => a + (restoContrato(c) || 0), 0);
+  const nA = saudeItens().A.length;
+  return `<div class="menu" style="padding:12px 13px" data-menuir="sec:sync"><div class="row" style="gap:12px;cursor:pointer"><div class="row" style="gap:0">${S.pessoas.slice(0, 3).map((p, i) => `<div style="${i ? 'margin-left:-10px' : ''}">${av(p, `var(--${corPessoa(p.id) || 'p1'}bg)`, `var(--${corPessoa(p.id) || 'p1'})`)}</div>`).join('')}</div>
     <div style="flex:1"><div style="font-weight:600">${esc((SYNC.fam && SYNC.fam.nome) || 'Família')}</div><div class="tiny" style="color:${cor}">${SYNC.on ? (SYNC.estado === 'erro' ? 'Erro na sincronização' : quando != null ? 'Sincronizado há ' + (quando < 1 ? 'menos de 1 min' : quando + ' min') : 'Sincronizando…') + ' · convidar e acessos' : 'Dados só neste celular · toque para entrar'}</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3)"')}</div></div>
-  ${(() => { const nA = saudeItens().A.length; return `<div class="grupo-t">Conferência</div><div class="menu">
-    ${it('saude', 'heartbeat', nA ? '#C98A00' : '#3F8A14', 'Saúde dos dados', nA ? nA + (nA > 1 ? ' itens' : ' item') + ' para olhar' : 'Tudo certo', nA ? `<span class="tag amb" style="margin-right:6px">${nA}</span>` : '')}
-    ${it('hist', 'history', '#6D5FD9', 'Histórico', 'Quem mudou o quê e desfazer')}</div>`; })()}
-  <div class="grupo-t">Contas e cartões</div><div class="menu">
-    ${it('g-conta', 'building-bank', GRUPOS.conta.cor, 'Contas', resumoGrupo('conta'))}
-    ${it('g-cartao', 'credit-card', GRUPOS.cartao.cor, 'Cartões de crédito', resumoGrupo('cartao'))}
-    ${it('g-credito', 'shopping-bag', GRUPOS.credito.cor, 'Crédito em app e loja', resumoGrupo('credito'))}
-    ${S.contas.some(c => c.arquivada) ? it('arquivadas', 'archive', '#8D9584', 'Arquivadas', S.contas.filter(c => c.arquivada).length + ' · histórico guardado') : ''}</div>
-  <div class="grupo-t">Organização</div><div class="menu">
-    ${it('cats', 'category', '#3F8A14', 'Categorias e ícones', 'Subcategorias, ícones e cores')}
-    ${it('regras', 'wand', '#6D5FD9', 'Regras automáticas', S.regras.filter(r => r.user).length + ' nomes aprendidos')}
-    ${it('transf', 'arrows-left-right', '#2F6DB5', 'Transferências', 'CPF, MEI e reclassificar')}
-    ${it('pessoas', 'users', '#D2487A', 'Pessoas', 'Nomes no Pix e e-mail do login')}</div>
-  <div class="grupo-t">Dados e aparência</div><div class="menu">
-    ${it('backup', 'cloud-download', '#5E6656', 'Backup em arquivo', 'Último: ' + esc(lastB))}
+  ${gt('Contas e crédito')}<div class="menu">
+    ${it('sec:g-conta', 'building-bank', GRUPOS.conta.cor, 'Contas', resumoGrupo('conta'))}
+    ${it('sec:g-cartao', 'credit-card', GRUPOS.cartao.cor, 'Cartões de crédito', resumoGrupo('cartao'), alerta(acC))}
+    ${it('sec:g-credito', 'shopping-bag', GRUPOS.credito.cor, 'Crédito em app e loja', resumoGrupo('credito'), alerta(acL))}
+    ${it('tab:dividas', 'file-invoice', '#D2487A', 'Dívidas e empréstimos', ct.length ? ct.length + (ct.length > 1 ? ' contratos' : ' contrato') + ' · ' + brl0(resta) + ' a pagar' : 'Cartões, lojas e contratos')}
+    ${S.contas.some(c => c.arquivada) ? it('sec:arquivadas', 'archive', '#8D9584', 'Arquivadas', S.contas.filter(c => c.arquivada).length + ' · histórico guardado') : ''}</div>
+  ${gt('Planejar')}<div class="menu">
+    ${it('tab:contas', 'calendar-dollar', '#2F6DB5', 'Contas do mês', 'O que vence e o que entra, contas fixas')}
+    ${it('tab:metas', 'target', '#D2487A', 'Metas e orçamento', 'Metas, limites e envelopes')}
+    ${it('tab:ano', 'chart-bar', '#6D5FD9', 'Ano', 'Mês a mês, entradas e saídas')}</div>
+  ${gt('Organizar')}<div class="menu">
+    ${it('sec:cats', 'category', '#3F8A14', 'Categorias e ícones', 'Subcategorias, ícones e cores')}
+    ${it('sec:regras', 'wand', '#6D5FD9', 'Regras automáticas', S.regras.filter(r => r.user).length + ' nomes aprendidos')}
+    ${it('sec:transf', 'arrows-left-right', '#2F6DB5', 'Transferências', 'CPF, MEI e reclassificar')}
+    ${it('sec:pessoas', 'users', '#D2487A', 'Pessoas', 'Nomes no Pix e e-mail do login')}</div>
+  ${gt('Dados')}<div class="menu">
+    ${it('tab:importar', 'file-upload', '#3F8A14', 'Importar extrato ou fatura', 'OFX, CSV, PDF ou print')}
+    ${it('sec:saude', 'heartbeat', nA ? '#C98A00' : '#3F8A14', 'Saúde dos dados', nA ? nA + (nA > 1 ? ' itens' : ' item') + ' para olhar' : 'Tudo certo', nA ? `<span class="tag amb" style="margin-right:6px">${nA}</span>` : '')}
+    ${it('sec:hist', 'history', '#6D5FD9', 'Histórico', 'Quem mudou o quê e desfazer')}
+    ${it('sec:backup', 'cloud-download', '#5E6656', 'Backup em arquivo', 'Último: ' + esc(lastB))}
     <div class="linha">${icBox('moon', '#5E6656', 32)}<div class="mid"><div class="t" style="font-weight:500">Tema</div></div><div class="seg mini" style="margin:0;width:auto">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${temaAtual() === k ? 'on' : ''}" data-tema="${k}">${n}</button>`).join('')}</div></div>
-    ${it('recomecar', 'sparkles', '#3F6B12', 'Recomeçar do zero', 'Backup, apagar, conferir e configurar')}
-    ${it('zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
+    ${it('act:recomecar', 'sparkles', '#3F6B12', 'Recomeçar do zero', 'Backup, apagar, conferir e configurar')}
+    ${it('act:zerar', 'trash', '#D6404A', 'Apagar dados', SYNC.on ? 'Apaga nos dois celulares' : '')}</div>
   <p class="tiny" style="text-align:center;margin-top:16px">GeMa · versão ${typeof VERSAO === 'undefined' ? '?' : VERSAO}</p>`;
 }
-// ---- Mais › Transferências: CPF de cada um, MEI e reclassificar
+const ultimoBk = () => S.ultimoBackup ? new Date(S.ultimoBackup).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
+function menuMais(lastB) { return marcaTopo() + `<div class="topo"><div class="ola">Menu</div></div>` + menuCorpo(lastB); }
+function menuSheet() {
+  document.querySelectorAll('.sheetbg').forEach(x => x.remove());
+  const s = sheet(`<div class="row between" style="margin-bottom:6px"><b style="font-size:16px">Menu</b><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button></div>` + menuCorpo(ultimoBk()));
+  s.classList.add('menusheet');
+  // tema: troca na hora e reabre o menu já com a escolha marcada
+  s.querySelectorAll('[data-tema]').forEach(b => b.addEventListener('click', () => setTimeout(menuSheet, 0)));
+}
+// ir para uma tela a partir do Menu (ou de um aviso do Início): sec = seção do Mais; tab = tela; act = ação
+function menuIr(ir) {
+  const [k, v] = ir.split(':');
+  document.querySelectorAll('.sheetbg').forEach(x => x.remove());
+  if (k === 'act') { if (v === 'zerar') apagarDados(); else if (v === 'recomecar') recomecarSheet(); return; }
+  if (k === 'sec') { V.tab = 'ajustes'; V.maisSec = v; }
+  else { V.tab = v; V.maisSec = null; }
+  render(); window.scrollTo(0, 0);
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest('[data-menuir]'); if (m) { e.stopPropagation(); menuIr(m.dataset.menuir); return; }
+  if (e.target.closest('[data-menu]')) menuSheet();
+});
+// ---- Menu › Transferências: CPF de cada um, MEI e reclassificar
 function cardTransfAjustes() {
   return `<div class="card"><h2>CPF de cada um</h2><p class="small muted" style="margin-top:-4px">Só os 6 dígitos do meio, como o Nubank e o Mercado Pago mostram no extrato (•••.<b>456.789</b>-••). Com eles, o Pix entre vocês vira transferência mesmo quando o nome não aparece.</p>
     ${S.pessoas.map(p => `<label class="l">${esc(p.nome || 'Pessoa')}</label><input class="f" data-cpf6="${p.id}" inputmode="numeric" maxlength="7" placeholder="456789" value="${esc(p.cpf6 || '')}">`).join('')}</div>
@@ -2474,7 +2507,7 @@ function editarConta(c, grupo, pre = {}) {
   if (novo && pre.logo) { const lb = s.querySelector(`[data-logo="${pre.logo}"]`); if (lb) lb.click(); }
   if (novo && pre.tipo && s.querySelector(`#cc-tipo option[value="${pre.tipo}"]`)) { s.querySelector('#cc-tipo').value = pre.tipo; s.querySelector('#cc-tipo').dispatchEvent(new Event('change')); }
   s.querySelectorAll('#cc-total, #cc-princ').forEach(x => x.onclick = () => x.classList.toggle('on'));
-  if (s.querySelector('#cc-arq')) s.querySelector('#cc-arq').onclick = () => { b.arquivada = !b.arquivada; if (!b.arquivada) delete b.arquivada; b.upd = Date.now(); save(); s.remove(); render(); toast(b.arquivada ? 'Arquivada. Está em Mais › Arquivadas.' : 'Voltou para as telas'); };
+  if (s.querySelector('#cc-arq')) s.querySelector('#cc-arq').onclick = () => { b.arquivada = !b.arquivada; if (!b.arquivada) delete b.arquivada; b.upd = Date.now(); save(); s.remove(); render(); toast(b.arquivada ? 'Arquivada. Está em Menu › Arquivadas.' : 'Voltou para as telas'); };
   s.querySelector('#cc-ico-in').onchange = e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => {
     const S2 = 128, cv = document.createElement('canvas'); cv.width = cv.height = S2; const g = cv.getContext('2d'); const k = Math.max(S2 / img.width, S2 / img.height);
     g.imageSmoothingQuality = 'high'; g.drawImage(img, (S2 - img.width * k) / 2, (S2 - img.height * k) / 2, img.width * k, img.height * k); icone = cv.toDataURL('image/png'); if (icone.length > 30000) icone = cv.toDataURL('image/jpeg', .88); URL.revokeObjectURL(img.src); prevIco(); };
@@ -2608,7 +2641,7 @@ function editarCat(i, tipo = 'despesa') {
   <div class="row" style="gap:12px;margin-top:12px"><span id="ca-prev"></span><div style="flex:1">${novo || podeRenomear ? `<input class="f" id="ca-nome" placeholder="Nome da categoria" value="${esc(c.nome)}" style="margin:0 0 6px">` : ''}<button class="btn sm" id="ca-ic">${ti('palette', 16)} Trocar ícone e cor</button></div></div>
   <div ${comSubs ? '' : 'style="display:none"'}><label class="l">Subcategorias</label><div id="ca-subs"></div>
   <button class="btn sm" id="ca-addsub" style="margin-top:8px">${ti('plus', 16)} Adicionar subcategoria</button>
-  <div class="tiny" style="margin-top:10px">${ti('target', 13, 'style="vertical-align:-2px"')} Limite por mês: em Planejamento › Metas.</div></div>
+  <div class="tiny" style="margin-top:10px">${ti('target', 13, 'style="vertical-align:-2px"')} Limite por mês: em Menu › Metas e orçamento.</div></div>
   ${novo ? '' : `<div class="grid2" style="margin-top:14px"><button class="btn" id="ca-arq">${ti(c.arq ? 'archive-off' : 'archive', 16)} ${c.arq ? 'Desarquivar' : 'Arquivar'}</button><button class="btn" id="ca-junta">${ti('arrow-merge', 16)} Juntar com…</button></div><div class="tiny" style="margin-top:4px">Arquivada não aparece na hora de escolher; os lançamentos antigos continuam com ela.</div>`}
   <div class="grid2" style="margin-top:14px">${novo ? '<button class="btn" data-fechar>Cancelar</button>' : '<button class="btn danger" id="ca-del">Excluir</button>'}<button class="btn pri" id="ca-ok">Salvar</button></div>`);
   const icSubDe = x => x.ic || SUB_IC[c.nome + '|' + x.orig] || ic;

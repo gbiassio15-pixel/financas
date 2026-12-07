@@ -1,11 +1,23 @@
 'use strict';
 (window.GEMA_PARTES = window.GEMA_PARTES || {}).telas = VERSAO;
 // ================= navegação =================
-const TABS = [['resumo', 'home-2', 'Início'], ['lanc', 'list-details', 'Lançamentos'], ['+'], ['dividas', 'calendar-dollar', 'Planejamento'], ['ajustes', 'dots', 'Mais']];
+// V68.4: barra com Início, Extrato e Menu; o + flutua acima da barra; o resto fica no Menu (abre de baixo)
+TI['menu-2'] = '<path d="M4 6l16 0" /> <path d="M4 12l16 0" /> <path d="M4 18l16 0" />';
+const TABS = [['resumo', 'home-2', 'Início'], ['lanc', 'receipt', 'Extrato'], ['menu', 'menu-2', 'Menu']];
 const PLANO = ['contas', 'dividas', 'metas', 'ano', 'fixas', 'agenda'];
+// algo urgente para o ponto vermelho do Menu: cartão acima do limite, conta vencida sem pagar ou saldo previsto negativo
+function cartoesAcimaLimite() { try { return ativas().filter(c => (c.tipo === 'cartao' || c.tipo === 'loja') && c.limite > 0 && (V.quem === 'all' || c.dono === V.quem)).map(c => ({ c, uso: usoLimite(c) })).filter(x => x.uso > x.c.limite + 0.01); } catch (e) { return []; } }
+function temUrgente() {
+  try { if (!S.eu || !S.contas.length) return false;
+    if (cartoesAcimaLimite().length || vencendo().atr.length) return true;
+    const sd = saldoDiario(); return !!(sd && sd.baixo && sd.baixo.s < 0); } catch (e) { return false; }
+}
 function renderNav() {
-  const at = PLANO.includes(V.tab) ? 'dividas' : V.tab === 'importar' ? '' : V.tab;
-  $('#nav').innerHTML = TABS.map(([k, i, n]) => k === '+' ? `<button class="mais ${V.maisAberto ? 'aberto' : ''}" data-mais aria-label="Adicionar"><span>${ti(V.maisAberto ? 'x' : 'plus', 26)}</span></button>` : `<button class="${at === k ? 'on' : ''}" data-tab="${PLANO.includes(k) && PLANO.includes(V.tab) ? V.tab : k === 'dividas' ? (V.plano || 'dividas') : k}">${ti(i, 23)}<span>${n}</span></button>`).join('');
+  const at = V.tab === 'resumo' || V.tab === 'lanc' ? V.tab : 'menu';
+  $('#nav').innerHTML = TABS.map(([k, i, n]) => k === 'menu'
+    ? `<button class="${at === k ? 'on' : ''}" data-menu aria-label="Menu${V.urg ? ', tem aviso' : ''}">${ti(i, 23)}<span>${n}</span>${V.urg ? '<i class="ndot"></i>' : ''}</button>`
+    : `<button class="${at === k ? 'on' : ''}" data-tab="${k}">${ti(i, 23)}<span>${n}</span></button>`).join('')
+    + `<button class="fab ${V.maisAberto ? 'aberto' : ''}" data-mais aria-label="Adicionar">${ti(V.maisAberto ? 'x' : 'plus', 26)}</button>`;
 }
 // escrita GEMA (GE verde-abacate, MA amarelo do caroço)
 const MARCA_SVG = `<svg viewBox="0 0 728 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GeMa"><path d="M170,0 L14,0 L0,14 L0,86 L14,100 L170,100 L170,44 L92,44 L92,64 L148,64 L148,78 L22,78 L22,22 L170,22 Z" transform="translate(0,0) scale(1)" fill="#7FAE3A" fill-rule="evenodd"/><path d="M150,0 L14,0 L0,14 L0,86 L14,100 L150,100 L150,78 L22,78 L22,61 L128,61 L128,39 L22,39 L22,22 L150,22 Z" transform="translate(186,0) scale(1)" fill="#7FAE3A" fill-rule="evenodd"/><path d="M0,100 L0,0 L42,0 L95,58 L148,0 L190,0 L190,100 L168,100 L168,32 L106,96 L84,96 L22,32 L22,100 Z" transform="translate(352,0) scale(1)" fill="#F2C230" fill-rule="evenodd"/><path d="M0,100 L0,14 L14,0 L156,0 L170,14 L170,100 L148,100 L148,68 L22,68 L22,100 Z M22,22 L148,22 L148,46 L22,46 Z" transform="translate(558,0) scale(1)" fill="#F2C230" fill-rule="evenodd"/></svg>`;
@@ -30,7 +42,7 @@ document.addEventListener('click', e => {
 function render() {
   _fx.tx = null; JLC = null; if (V.tab !== 'lanc') V.sel = null;
   if (PLANO.includes(V.tab)) V.plano = V.tab;
-  renderNav();
+  V.urg = temUrgente(); renderNav();
   if (!S.eu || precisaFamilia()) return renderEntrada();
   if (V.tab === 'agenda') { V.tab = 'contas'; V.calAb = true; }
   ({ resumo: rResumo, lanc: rLanc, importar: rImportar, dividas: rDividas, ajustes: rAjustes, fixas: rFixas, ano: rAno, metas: rMetas, contas: rContas })[V.tab]();
@@ -924,6 +936,7 @@ function avisosInicio(mk, T) {
   for (const c of faturasFaltando(mk)) A.push(['amb', 'alert-triangle', `Fatura de ${nm} do ${c.nome} (${pnome(c.dono)}) não importada`, 'Importar', 'data-tab="importar"']);
   for (const x of saldosQueNaoBatem(mk)) A.push(['red', 'scale', `Saldo do ${x.c.nome} (${pnome(x.c.dono)}) não bate com o extrato de ${dshort(x.h.data)}: diferença de ${brl(Math.abs(x.dif))}`, 'Resolver', `data-difsaldo="${x.c.id}"`]);
   for (const x of avisosVenc(mk)) A.push(x);
+  if (mk === mkey(today())) for (const x of cartoesAcimaLimite()) A.push(['red', 'credit-card', `${x.c.nome} (${pnome(x.c.dono)}) acima do limite: ${brl(x.uso)} de ${brl(x.c.limite)}`, 'Ver', `data-menuir="sec:${x.c.tipo === 'loja' ? 'g-credito' : 'g-cartao'}"`]);
   if (mk === mkey(today())) { const X = extratosAtrasados(); if (X.length) A.push(['blu', 'file-upload', X.length === 1 ? `${X[0].c.nome} (${pnome(X[0].c.dono)}) sem extrato há ${P.diffDias(today(), X[0].u)} dias` : `${X.length} contas sem extrato há mais de 15 dias`, 'Ver', 'data-atrasados']); }
   if (mk === mkey(today())) { const sg = sugestoesReemb(), vz = reembAberto().filter(t => t.reemb.ate && t.reemb.ate < today()); if (sg.length) A.push(['grn', 'link', sg.length === 1 ? `Entrou ${brl(sg[0][1].valor)}: é o reembolso de “${sg[0][0].nome || sg[0][0].desc}”?` : `${sg.length} Pix parecem reembolsos`, 'Ver', 'data-tab="contas"']); else if (vz.length) A.push(['amb', 'arrow-back-up', vz.length === 1 ? `${vz[0].reemb.quem || 'Alguém'} ainda não devolveu ${brl(vz[0].reemb.valor)}` : `${vz.length} reembolsos passaram do prazo`, 'Ver', 'data-tab="contas"']); }
   if (mk === mkey(today()) && envAtivo()) { const vr = viradaPendente(); if (vr) A.push(['grn', 'mail-opened', `Sobrou ${brl(vr.tot)} nos envelopes de ${MES[+vr.mk.slice(5) - 1].toLowerCase()}`, 'Decidir', 'data-tab="metas"']); else if (!envDe(mk) && totFam(mk).ent > 0) A.push(['grn', 'mail-opened', `Entrou ${brl(totFam(mk).ent)}: distribua nos envelopes`, 'Distribuir', `data-envdist="${mk}"`]); }
@@ -932,7 +945,7 @@ function avisosInicio(mk, T) {
   for (const c of S.contratos || []) { const q = c.pagas < c.total && quitacaoSugerida(c); if (q) A.push(['amb', 'help-circle', `O pagamento de ${brl(-q.t.valor)} em ${dshort(q.t.data)} quitou ${c.nome}?`, 'Ver', `data-quitar="${c.id}" data-qtx="${esc(q.t.id)}"`]); }
   if (mk === mkey(today())) { const sd = saldoDiario(); if (sd && sd.baixo) A.push(['red', 'alert-triangle', `Saldo previsto ${sd.baixo.s < 0 ? 'negativo' : 'abaixo de ' + brl0(sd.lim)} em ${dshort(sd.baixo.d)}: ${brl(sd.baixo.s)}`, 'Ver', 'data-saldodia']); }
   const r = itensRevisar(mk); if (r.total) A.push(['blu', 'help-circle', `${r.total} ${r.total > 1 ? 'itens' : 'item'} para revisar${r.susp ? ` (${r.susp} parece${r.susp > 1 ? 'm' : ''} transferência)` : ''}`, 'Revisar', 'data-revisar']);
-  { const Ac = [], Pe = []; // limites: um aviso só (o detalhe fica em Planejamento › Metas)
+  { const Ac = [], Pe = []; // limites: um aviso só (o detalhe fica em Menu › Metas e orçamento)
     const EM = envMes(mk), LIMS = EM ? EM.L.filter(x => !x.fixo).map(x => [x.cat, x.col]) : Object.entries(S.orc || {});
     for (const [k, o] of LIMS) { if (!(o > 0)) continue; const v = (EM ? EM.T : T).porCat[k] || 0, rt = ritmoMes(mk, v);
       if (v > o) Ac.push([k, v, o]); else if (v >= o * 0.8 || (rt && rt.dia >= 5 && rt.proj > o * 1.05)) Pe.push([k, v, o]); }
@@ -1322,7 +1335,7 @@ document.addEventListener('click', e => { if (e.target.closest('[data-mais]')) {
 // guardar ou resgatar do cofrinho / poupança / cotas
 function guardarSheet(cofreId, resgatar) {
   const cofres = S.contas.filter(c => c.tipo === 'invest');
-  if (!cofres.length) { toast('Crie um cofrinho em Mais › Contas'); return; }
+  if (!cofres.length) { toast('Crie um cofrinho em Menu › Contas'); return; }
   let modo = resgatar ? -1 : 1, sel = cofreId || (cofres.find(c => c.dono === S.eu) || cofres[0]).id;
   const metas = S.metas || [];
   const s = sheet(`<div class="row between" style="margin-bottom:6px"><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button><b>Guardar dinheiro</b><span style="width:38px"></span></div>
@@ -1971,7 +1984,7 @@ function rLanc() {
   const rv = itensRevisar(V.mes);
   if (V.simples === undefined) { try { V.simples = !!localStorage.getItem('gema-simples'); } catch (x) { V.simples = false; } }
   const filtros = [/^mc:/.test(V.fConta) ? ['conta', 'Mercado Crédito ' + pnome(V.fConta.slice(3))] : /^g:/.test(V.fConta) ? ['conta', GRUPOS[V.fConta.slice(2)].nome] : V.fConta && conta(V.fConta) ? ['conta', conta(V.fConta).nome + ' ' + pnome(conta(V.fConta).dono)] : null, V.fCat ? ['cat', (V.fCat === '(sem)' ? 'Sem categoria' : V.fCat) + (V.fSub ? ' › ' + (V.fSub === '(sem)' ? 'sem subcategoria' : V.fSub) : '')] : null, V.fRec ? ['rec', V.fRec === '(sem)' ? 'Receita sem categoria' : V.fRec] : null].filter(Boolean);
-  $('#app').innerHTML = marcaTopo() + `<div class="topo"><div class="ola">Lançamentos</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-simples aria-label="Lista simples" style="box-shadow:none;background:${V.simples ? 'var(--soft)' : 'none'}">${ti('list-details', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
+  $('#app').innerHTML = marcaTopo() + `<div class="topo"><div class="ola">Extrato</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-simples aria-label="Lista simples" style="box-shadow:none;background:${V.simples ? 'var(--soft)' : 'none'}">${ti('list-details', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
   ${V.buscaAb || V.busca ? `<div style="position:relative;margin-bottom:10px"><input class="f" id="busca" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar em todos os meses" value="${esc(V.busca)}" style="padding-left:36px;border-radius:99px"><span style="position:absolute;left:12px;top:11px;color:var(--tx3)">${ti('search', 17)}</span></div>` : ''}
   ${navMes()}
   ${resumoContaMes()}

@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.3';
+const VERSAO = '68.4';
 const NOVIDADES = {
+  '68.4': [
+    'Nova barra: Início, Extrato (o antigo Lançamentos) e Menu. O botão + agora flutua no canto direito, acima da barra.',
+    'Menu: abre de baixo e reúne tudo o que não é do dia a dia, em grupos: Contas e crédito (contas, cartões, crédito em app e loja, dívidas e empréstimos), Planejar (contas do mês, metas e orçamento, ano), Organizar e Dados (importar, saúde dos dados, histórico, backup, tema).',
+    'O que era Planejamento e Mais continua igual, só mudou de lugar: está no Menu.',
+    'Ponto vermelho no Menu quando há algo urgente: cartão acima do limite, conta vencida sem pagar ou saldo previsto negativo. O Início também avisa quando um cartão passa do limite.',
+  ],
   '68.3': [
     'Saldo previsto dia a dia: o Início avisa quando o saldo das contas correntes deve ficar negativo (ou abaixo de um valor que você define) nas próximas 5 semanas, e mostra o dia e o que pesa. Considera contas fixas, parcelas de dívidas e faturas em aberto.',
     'Importar em 2 passos: "Conferir" mostra só transferências, pagamentos de fatura e itens duplicados ou suspeitos; "Categorias" mostra uma linha por loja sem categoria; "Todas" mostra a lista inteira como antes. O botão Importar grava tudo o que está marcado, em qualquer aba.',
