@@ -1,6 +1,11 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.5';
+const VERSAO = '69.6';
 const NOVIDADES = {
+  '69.6': [
+    'Mercado Crédito com tela própria, como Shopee e BônusCred: limite, usado e disponível, juros, parcelas do mês e a lista de compras e empréstimos.',
+    'Botões Compras (extrato), Pagar (as parcelas do dia, num débito só), Limite e Vencimentos (a pagar e pagos, por dia, com Pagar e Ligar pagamento).',
+    'Cada contrato do Mercado Crédito abre a mesma tela dos empréstimos. Tocar no Mercado Crédito em Crédito ou em O que devemos abre a tela dele.',
+  ],
   '69.5': [
     'Menu: o “Planejamento” virou telas próprias. Em Contas e crédito entra “Empréstimos e financiamentos”; em Planejar ficam Contas do mês, O que devemos, Metas e orçamento e Ano.',
     'Empréstimos: lista com o que falta e as parcelas do mês, e a tela de cada empréstimo com Pagar, Ligar pagamento, Antecipar e Parcelas.',

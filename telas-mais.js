@@ -1304,7 +1304,6 @@ function rDividas() {
   const quit = c => c.total > 0 && c.pagas >= c.total;
   const comAlguem = c => c.tipo === 'pessoa' || c.tipo === 'outro';
   const G = { emp: ct.filter(c => !quit(c) && !ehFinanc(c) && !ehMC(c) && !comAlguem(c)), out: ct.filter(c => !quit(c) && comAlguem(c)), fin: ct.filter(c => !quit(c) && ehFinanc(c)), quit: ct.filter(quit) };
-  const ab = gruposDivAbertos();
   const iconeContr = c => iconeDivida(c);
   const econ = c => (c.parcelas || []).reduce((s, x) => s + (x.pago && x.desc > 0 ? x.desc : 0), 0);
   const linhaContr = c => {
@@ -1314,15 +1313,8 @@ function rDividas() {
     return `<div class="dvl" data-contr="${c.id}"><div class="row" style="gap:10px">${iconeContr(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${mcs ? '' : donoTag(c.dono) + ' '}${mcs ? mcs.ln + ' · ' : ''}${sub}</div>${mcs && mcs.prod ? `<div class="s" style="color:var(--tx3)">${esc(mcs.prod)}</div>` : ''}</div>
       <div style="text-align:right"><b>${esc(brl(quit(c) ? 0 : resta))}</b><div class="tiny" ${quit(c) && e > 0.009 ? 'style="color:var(--grn)"' : ''}>${quit(c) ? (e > 0.009 ? 'economizou ' + esc(brl0(e)) : 'paga') : 'falta' + (c.variavel ? ' (estim.)' : '')}</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3);flex:none"')}</div>
       <div class="bar" style="margin:8px 0 0 50px"><i style="width:${pct}%;background:var(--amb)"></i></div></div>`; };
-  const grupo = (k, ic, cor, nome, L, resumo, topo, icH) => !L.length ? '' : `<div class="dvg${ab[k] ? ' on' : ''}"><div class="dvh" data-dvg="${k}">${icH || icBox(ic, cor, 34)}<span class="t">${nome} <span class="muted" style="font-weight:500">· ${L.length}</span></span><span class="tiny" style="margin-left:auto;text-align:right">${resumo}</span>${ti(ab[k] ? 'chevron-down' : 'chevron-right', 16)}</div>${ab[k] ? `${topo || ''}<div class="dvc">${L.map(linhaContr).join('')}</div>` : ''}</div>`;
-  // Mercado Crédito: um grupo por pessoa, com os meses que faltam, o limite (como visto no app) e os juros
+  // Mercado Crédito: uma linha por pessoa; abre a tela própria (v69.6)
   const donosMC = [...new Set(ct.filter(c => ehMC(c) && !quit(c)).map(c => c.dono))];
-  const grupoMC = (dono, corpo) => { const L = ct.filter(c => ehMC(c) && !quit(c) && c.dono === dono), k = 'mc:' + dono, R = resumoMC(L, dono);
-    const topo = `<div class="mctopo">${R.meses.length ? `<div class="row wrap" style="gap:6px">${R.meses.map(m => `<span class="tag ${m.ini === R.meses[0].ini ? 'amb' : ''}">${esc(m.rot)} ${esc(brl(m.v))}</span>`).join('')}</div>` : ''}
-      <div class="mcbox row" style="gap:8px"><span style="flex:1">${(() => { const D = mcDados(dono); return D.lim ? `Limite: usado <b>${esc(brl(D.usado))}</b> de ${esc(brl(D.lim))} · ${D.usado > D.lim ? `<b style="color:var(--red)">passou ${esc(brl(D.usado - D.lim))}</b>` : `livre <b>${esc(brl(D.lim - D.usado))}</b>`}` : 'Limite total: <b>—</b>'; })()} · Dinheiro Extra: <b>${R.lim && R.lim.extra ? esc(brl(R.lim.extra)) : '—'}</b><br><span class="tiny">${R.lim ? 'como você viu no app do Mercado Pago em ' + esc(dshort(R.lim.em)) : 'veja no app do Mercado Pago e anote aqui'}</span></span><button class="btn sm" data-mclim="${esc(dono)}">Atualizar</button></div>
-      ${R.juros > 0.009 ? `<div class="mcbox">Juros e IOF de todas: <b style="color:var(--red)">${esc(brl(R.juros))}</b>${R.prox && R.prox.j > 0.009 ? ` · em ${esc(MES[+R.prox.m.slice(5) - 1].toLowerCase())}, ${esc(brl(R.prox.j))} dos ${esc(brl(R.prox.v))} são juros` : ''}</div>` : ''}</div>`;
-    if (corpo) return `<div style="margin:0 0 8px">${topo}<div class="dvc">${L.map(linhaContr).join('')}</div></div>`;
-    return grupo(k, '', '', 'Mercado Crédito ' + (V.quem === 'all' || dono === 'casa' ? '<span class="muted" style="font-weight:500">· ' + esc(dono === 'casa' ? 'Casa' : pnome(dono)) + '</span>' : ''), L, 'falta ' + esc(brl(L.reduce((a, c) => a + restoContrato(c), 0))), topo, logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' }, 34)).replace('· ' + L.length + '</span></span>', '</span></span>'); };
   const PF = proximasFaturas();
   let h = `<div class="seg" style="margin-bottom:14px">${quemOpts().map(([k, n]) => `<button class="${V.quem === k ? 'on' : ''}" data-quem="${k}">${esc(n)}</button>`).join('')}</div>` + creditoSemContratoBanners() + `
   <div class="hero"><div class="lbl">Total em aberto</div><div class="big">${esc(brl(totalAberto + restoContr))}</div>
@@ -1334,10 +1326,10 @@ function rDividas() {
       const sub = (b.nAtr ? `<span style="color:var(--red)">${b.nAtr} vencida${b.nAtr > 1 ? 's' : ''}</span>` : b.prox ? (cobraDe(b.c) === 'prazo' ? 'próx. ' : 'vence ') + esc(dshort(b.prox.venc)) : b.c.fech ? 'vence dia ' + b.c.venc : '<span class="tag amb">Configurar fechamento</span>') + (b.c.limite ? ' · livre ' + esc(brl0(b.c.limite - lim)) : '');
       return `<div class="dvl" data-cartaod="${b.c.id}"><div class="row" style="gap:10px">${logoBanco(b.c)}<div class="mid"><div class="t">${esc(b.c.nome)}</div><div class="s">${donoTag(b.c.dono)} ${sub}</div></div><div style="text-align:right"><b>${esc(brl(b.tot))}</b><div class="tiny">a vencer</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3);flex:none"')}</div>
         ${b.c.limite ? `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin:8px 0 0 50px"><i style="width:${pc.toFixed(1)}%"></i></div>` : ''}</div>`; }).join('')}
-    ${donosMC.map(d => { const D = mcDados(d), pc = D.lim ? Math.min(100, D.usado / D.lim * 100) : 0, ab = gruposDivAbertos()['mc:' + d];
+    ${donosMC.map(d => { const D = mcDados(d), pc = D.lim ? Math.min(100, D.usado / D.lim * 100) : 0;
       const sub = (D.prox ? 'vence ' + esc(dshort(D.prox)) : 'sem parcelas') + (D.lim ? (D.usado > D.lim ? ` · <span style="color:var(--red)">passou ${esc(brl0(D.usado - D.lim))}</span>` : ' · livre ' + esc(brl0(D.lim - D.usado))) : '');
-      return `<div class="dvl" data-dvg="mc:${d}"><div class="row" style="gap:10px">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' })}<div class="mid"><div class="t">Mercado Crédito</div><div class="s">${donoTag(d)} ${sub}</div></div><div style="text-align:right"><b>${esc(brl(D.usado))}</b><div class="tiny">a vencer</div></div>${ti(ab ? 'chevron-up' : 'chevron-down', 16, 'style="color:var(--tx3);flex:none"')}</div>
-        ${D.lim ? `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin:8px 0 0 50px"><i style="width:${pc.toFixed(1)}%"></i></div>` : ''}</div>${ab ? grupoMC(d, true) : ''}`; }).join('')}</div>`;
+      return `<div class="dvl" data-mcver="${d}"><div class="row" style="gap:10px">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' })}<div class="mid"><div class="t">Mercado Crédito</div><div class="s">${donoTag(d)} ${sub}</div></div><div style="text-align:right"><b>${esc(brl(D.usado))}</b><div class="tiny">a vencer</div></div>${ti('chevron-right', 16, 'style="color:var(--tx3);flex:none"')}</div>
+        ${D.lim ? `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin:8px 0 0 50px"><i style="width:${pc.toFixed(1)}%"></i></div>` : ''}</div>`; }).join('')}</div>`;
   h += `<h2 style="margin:18px 2px 10px">Empréstimos e financiamentos</h2>`;
   if (!ct.length) h += `<div class="card empty small"><div class="e">${ti('building-bank', 40)}</div>Cadastre empréstimos, financiamentos (casa, carro, moto) e o saque-aniversário.</div>`;
   // v69.5: um grupo só para tudo que tem parcela (banco, financiamento, pessoa); cada um abre a sua tela. Quitados ficam em Empréstimos.
@@ -1347,10 +1339,7 @@ function rDividas() {
   if (G.quit.length) h += `<button class="linkbtn" data-irmenu="g-emprest" style="margin:8px 2px">Quitados · ${G.quit.length} · ver em Empréstimos ${ti('chevron-right', 14, 'style="vertical-align:-2px"')}</button>`;
   if (restoFgts) h += `<p class="tiny">FGTS comprometido com o saque-aniversário: ${esc(brl(restoFgts))}.</p>`;
   $('#app').innerHTML = h;
-  document.querySelectorAll('[data-dvg]').forEach(x => x.onclick = () => { const a = gruposDivAbertos(); a[x.dataset.dvg] = !a[x.dataset.dvg]; try { localStorage.setItem('gema-div-grupos', JSON.stringify(a)); } catch (e) { } render(); });
-  document.querySelectorAll('[data-mclim]').forEach(x => x.onclick = e => { e.stopPropagation(); limiteMC(x.dataset.mclim); });
 }
-const gruposDivAbertos = () => { const d = { emp: true, fin: false, quit: false }; try { const a = Object.assign(d, JSON.parse(localStorage.getItem('gema-div-grupos') || '{}')); return new Proxy(a, { get: (o, k) => typeof k === 'string' && k.startsWith('mc:') && !(k in o) ? true : o[k] }); } catch (e) { return d; } };
 // linha do Mercado Crédito: modalidade, categoria e preço do produto
 function mcSub(c) {
   const ln = c.modo === 'produto' ? 'Compra' + (c.produto && c.produto.cat ? ' · ' + esc(c.produto.cat.replace(/ e .*$/, '')) + (c.produto.sub ? ' › ' + esc(c.produto.sub.replace(/ e .*$/, '')) : '') : ' · <span style="color:var(--amb)">escolha a categoria</span>') : MODOS_MC[c.modo] || 'Empréstimo';
@@ -1448,7 +1437,7 @@ document.addEventListener('click', e => {
   const p = e.target.closest('[data-pagou]'); if (p) { e.stopPropagation(); const c = S.contratos.find(x => x.id === p.dataset.pagou);
     if (c.parcelas && c.parcelas.length) { const x = c.parcelas.find(y => !y.pago); if (x) { x.pago = true; x.pagoEm = today(); x.manual = true; } ajustaContrato(c); } else c.pagas = Math.min(c.total, c.pagas + 1);
     c.upd = Date.now(); save(); render(); toast('Parcela ' + c.pagas + '/' + c.total + ' marcada como paga'); return; }
-  const k = e.target.closest('[data-contr]'); if (k) { const c = S.contratos.find(x => x.id === k.dataset.contr); if (c && (c.parcelas || []).length) { if (ehMC(c)) detalheContrato(c); else abreEmprest(c.id); } else editarContrato(c); }
+  const k = e.target.closest('[data-contr]'); if (k) { const c = S.contratos.find(x => x.id === k.dataset.contr); if (c && (c.parcelas || []).length) abreEmprest(c.id); else editarContrato(c); }
   const ec = e.target.closest('[data-editconta]'); if (ec) editarConta(conta(ec.dataset.editconta));
 });
 // + Adicionar dívida: primeiro o que é; depois só os campos daquele tipo
@@ -1664,7 +1653,7 @@ function editarContrato(c, pre) {
     { const cx = q('#ct-caiu'); if (novo && cx && cx.value && b.liberado > 0) { const dt = b.contratado || today(); S.tx.push({ id: 'm:' + uid(), conta: cx.value, data: dt, desc: 'Dinheiro ' + (b.banco || 'do app'), nome: 'Dinheiro ' + (b.banco || 'do app'), valor: b.liberado, tipo: 'entdivida', cat: 'Empréstimo', sub: '', contrato: b.id, manual: true, criado: Date.now(), upd: Date.now() }); } }
     baixaContratos(); save(); s.remove();
     // compra nova do Mercado Crédito: leva para Menu › Crédito em app e loja, com o cartão dela aberto
-    const mcNovo = novo && b.mc; if (mcNovo) { V.tab = 'ajustes'; V.maisSec = 'g-credito'; V.credAb = 'mc:' + b.dono; }
+    const mcNovo = novo && b.mc; if (mcNovo) { V.tab = 'ajustes'; V.maisSec = 'mc:' + b.dono; }
     render(); toast(mcNovo ? 'Salvo em Crédito em app e loja › Mercado Crédito' : 'Dívida salva'); if (mcNovo) window.scrollTo(0, 0);
   };
 }
@@ -1706,8 +1695,10 @@ function rAjustes() {
   const sec = V.maisSec;
   let h;
   if (!sec) h = menuMais(lastB);
-  else if (/^emprest:/.test(sec)) { const c = S.contratos.find(k => k.id === sec.slice(8)), volta = V.voltaConta && V.voltaConta !== sec && !/^emprest:/.test(V.voltaConta) ? V.voltaConta : 'g-emprest';
-    h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" ${/^g-/.test(volta) ? `data-maissec="${volta}"` : `data-tab="${volta}"`} aria-label="Voltar">${ti('chevron-left')}</button><h1 style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c ? c.nome : 'Empréstimo')}</h1>${c ? `<button class="iconbtn" data-emedit="${c.id}" aria-label="Editar" style="background:var(--acc);color:var(--acc-tx, #1B2412)">${ti('pencil', 18)}</button>` : ''}</div>` + telaEmprestimo(c); }
+  else if (/^mc:/.test(sec)) { const d = sec.slice(3), volta = V.voltaConta && V.voltaConta !== sec && !/^(emprest|mc):/.test(V.voltaConta) ? V.voltaConta : 'g-credito';
+    h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" ${/^g-/.test(volta) ? `data-maissec="${volta}"` : `data-tab="${volta}"`} aria-label="Voltar">${ti('chevron-left')}</button><h1 style="flex:1">Mercado Crédito</h1></div>` + telaMC(d); }
+  else if (/^emprest:/.test(sec)) { const c = S.contratos.find(k => k.id === sec.slice(8)), volta = V.voltaConta && V.voltaConta !== sec && !/^emprest:/.test(V.voltaConta) ? V.voltaConta : c && ehMC(c) ? 'mc:' + c.dono : 'g-emprest';
+    h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" ${/^(g-|mc:)/.test(volta) ? `data-maissec="${volta}"` : `data-tab="${volta}"`} aria-label="Voltar">${ti('chevron-left')}</button><h1 style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c ? c.nome : 'Empréstimo')}</h1>${c ? `<button class="iconbtn" data-emedit="${c.id}" aria-label="Editar" style="background:var(--acc);color:var(--acc-tx, #1B2412)">${ti('pencil', 18)}</button>` : ''}</div>` + telaEmprestimo(c); }
   else if (/^credito:/.test(sec)) { const c = conta(sec.slice(8)), volta = V.voltaConta && V.voltaConta !== sec && !/^(conta|cartao):/.test(V.voltaConta) ? V.voltaConta : 'g-credito';
     h = `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" ${/^(g-|credito:)/.test(volta) ? `data-maissec="${volta}"` : `data-tab="${volta}"`} aria-label="Voltar">${ti('chevron-left')}</button><h1 style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c ? c.nome : 'Crédito')}</h1>${c ? `<button class="iconbtn" data-editconta="${c.id}" aria-label="Editar" style="background:var(--acc);color:#1B2412">${ti('pencil', 18)}</button>` : ''}</div>` + telaCredito(c); }
   else if (/^cartao:/.test(sec)) { const c = conta(sec.slice(7)), volta = V.voltaConta && V.voltaConta !== sec && !/^conta:/.test(V.voltaConta) ? V.voltaConta : 'g-cartao';
@@ -2352,7 +2343,7 @@ document.addEventListener('click', e => {
   const mn = e.target.closest('[data-mcnovo]'); if (mn) { e.stopPropagation(); mcTipoSheet(mn.dataset.mcnovo); return; }
   const mcc = e.target.closest('[data-mcc]'); if (mcc) { e.stopPropagation(); const c = S.contratos.find(x => x.id === mcc.dataset.mcc); if (c) detalheContrato(c); return; }
   const v = e.target.closest('[data-credver]'); if (v) { limpaFiltros(); V.fConta = v.dataset.credver; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
-  const mv = e.target.closest('[data-mcver]'); if (mv) { const g = gruposDivAbertos(); const o = {}; for (const k of ['emp', 'fin', 'quit', 'out']) o[k] = g[k]; o['mc:' + mv.dataset.mcver] = true; try { localStorage.setItem('gema-div-grupos', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('gema-div-grupos') || '{}'), o))); } catch (e) { } V.tab = 'dividas'; render(); window.scrollTo(0, 0); }
+  const mv = e.target.closest('[data-mcver]'); if (mv) { e.stopPropagation(); abreMC(mv.dataset.mcver); return; }
 });
 function ligaGrupo(g) {
   if ($('#g-add')) $('#g-add').onclick = () => (g === 'conta' || g === 'cartao') ? novoPorBancoSheet() : editarConta(null, g);
@@ -2865,10 +2856,79 @@ function refazSituacaoSheet(c) {
     s.remove(); render(); const sem = resumoFaturas(c).filter(f => f.semLanc).length;
     toast(sem ? 'Pronto. ' + sem + ' fatura(s) pagas sem o pagamento no app: dá para lançar em Ligar pagamentos.' : 'Pronto. Pagamentos ligados às faturas.'); ligarPagSheet(c); };
 }
+// ===== v69.6: Mercado Crédito com tela própria (como Shopee e BônusCred) =====
+function abreMC(dono) { document.querySelectorAll('.sheetbg').forEach(x => x.remove()); V.voltaConta = V.tab === 'ajustes' && V.maisSec ? V.maisSec : V.tab; V.tab = 'ajustes'; V.maisSec = 'mc:' + dono; render(); window.scrollTo(0, 0); }
+const contratosMC = dono => S.contratos.filter(c => ehMC(c) && c.dono === dono && (c.parcelas || []).length);
+// parcelas do Mercado Crédito agrupadas pelo dia do vencimento (um débito paga todas as do dia)
+function diasMC(dono) { const G = new Map(); for (const c of contratosMC(dono)) for (const x of c.parcelas) { const g = G.get(x.venc) || { venc: x.venc, L: [] }; g.L.push({ c, x }); G.set(x.venc, g); }
+  return [...G.values()].map(g => Object.assign(g, { tot: r2(g.L.reduce((a, q) => a + q.x.valor, 0)), pago: r2(g.L.filter(q => q.x.pago).reduce((a, q) => a + q.x.valor, 0)) })); }
+const stDia = g => g.pago >= g.tot - 0.009 ? ['Pago', 'grn'] : g.pago > 0.009 ? ['Parte paga', 'amb'] : g.venc < today() ? ['Atrasado', 'red'] : ['Em aberto', 'amb'];
+function telaMC(dono) {
+  const D = mcDados(dono), mk = V.mes, nm = MES[+mk.slice(5) - 1].toLowerCase(), disp = r2(D.lim - D.usado), pc = D.lim ? Math.round(D.usado / D.lim * 100) : 0;
+  const doMes = diasMC(dono).filter(g => mkey(g.venc) === mk), tot = r2(doMes.reduce((a, g) => a + g.tot, 0)), pago = r2(doMes.reduce((a, g) => a + g.pago, 0)), jm = r2((D.R.jm || {})[mk] || 0);
+  const st = !doMes.length ? null : pago >= tot - 0.009 ? ['Pago', 'grn'] : pago > 0.009 ? ['Parte paga', 'amb'] : doMes.some(g => g.venc < today()) ? ['Atrasado', 'red'] : ['Em aberto', 'amb'];
+  const contaMP = S.contas.find(x => x.tipo === 'conta' && ehMPbanco(x.banco) && x.dono === dono);
+  const at = (k, ic, t) => `<button class="cat4" data-mc4="${k}">${ti(ic, 20)}<span>${t}</span></button>`;
+  const L = contratosMC(dono).sort((a, b) => (quitadoC(a) - quitadoC(b)) || ((a.parcelas.find(x => !x.pago) || {}).venc || '9').localeCompare((b.parcelas.find(x => !x.pago) || {}).venc || '9'));
+  const card = c => { const prox = c.parcelas.find(x => !x.pago), pct = c.total ? c.pagas / c.total * 100 : 0, s = prox ? statusParc(prox) : ['Quitado', 'grn'];
+    return `<div class="cmr" data-abreemp="${c.id}" style="padding:10px 0;border-top:1px solid var(--line);cursor:pointer;display:block"><div class="row between" style="gap:8px"><span><span style="color:var(--tx);font-weight:500">${esc(c.nome)}</span><br><span class="tiny">${mcSub(c).ln || ''}${prox ? ' · ' + (c.pagas + 1) + ' de ' + c.total + ' · próx. ' + esc(dshort(prox.venc)) : ' · quitado'}</span></span><span style="text-align:right"><b>${esc(brl(restoContrato(c)))}</b><br><span class="selo ${s[1]}">${s[0]}</span></span></div><div class="bar" style="margin:6px 0 0"><i style="width:${pct}%;background:var(--amb)"></i></div></div>`; };
+  return `${navMes(false)}
+  <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco({ logo: 'mercado-credito', banco: 'Mercado Pago' })}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc(pnome(dono))}${contaMP ? ' · paga pela conta ' + esc(contaMP.nome) : ''}</div><div class="s">${D.dia ? 'vence todo dia ' + D.dia + ' · ' : ''}compras no Mercado Livre e dinheiro emprestado</div></div></div>
+    <div class="ctri"><div><span>Limite</span><b>${D.lim ? esc(brl(D.lim)) : '—'}</b></div><div style="text-align:center"><span>Usado</span><b>${esc(brl(D.usado))}</b></div><div style="text-align:right"><span>Disponível</span><b class="${D.lim && disp < 0 ? 'neg' : 'pos'}">${D.lim ? (disp < 0 ? '− ' : '') + esc(brl(Math.abs(disp))) : '—'}</b></div></div>
+    ${D.lim ? `<div class="limbar ${pc >= 100 ? 'cheio' : pc >= 80 ? 'alto' : ''}" style="margin:8px 0 4px"><i style="width:${Math.min(100, pc)}%"></i></div>` : ''}
+    <div class="tiny">${D.lim ? pc + '% usado · ' : ''}${D.em ? 'limite anotado do app em ' + esc(dshort(D.em)) : 'limite não anotado'} · <button class="linkbtn" data-mc4="limite" style="padding:0">Atualizar</button></div>
+    ${D.extra ? `<div class="cxt"><span>Dinheiro Extra</span><span><b>${esc(brl(D.usadoExtra))}</b> de ${esc(brl(D.extra))}</span></div>` : ''}
+    ${D.jurAb > 0.009 ? `<div class="cxt red"><span>Juros e IOF nas parcelas</span><b>${esc(brl(D.jurAb))}</b></div>` : ''}
+    <div class="cfat"><div><div class="tiny">Parcelas de ${nm}${doMes.length ? ' · vence' + (doMes.length > 1 ? 'm ' + doMes.map(g => dshort(g.venc)).join(', ') : ' ' + esc(dshort(doMes[0].venc))) : ''}</div><b>${esc(brl(tot))}</b>${pago > 0.009 && pago < tot - 0.009 ? `<div class="tiny">pago ${esc(brl(pago))} · falta <b>${esc(brl(r2(tot - pago)))}</b></div>` : jm > 0.009 && pago < 0.009 ? `<div class="tiny">${esc(brl(jm))} são juros</div>` : ''}</div>${st ? `<span class="selo ${st[1]}">${st[0]}</span>` : '<span class="selo">Sem parcelas</span>'}</div></div>
+  <div class="cat4s">${at('compras', 'list', 'Compras')}${at('pagar', 'credit-card-pay', 'Pagar')}${at('limite', 'chart-donut-3', 'Limite')}${at('venc', 'calendar-event', 'Vencim.')}</div>
+  <div class="card" style="padding:12px 14px 6px"><b>Compras e empréstimos</b>${L.length ? L.map(card).join('') : '<p class="small muted" style="margin:6px 0 10px">Nenhuma compra ou empréstimo.</p>'}</div>
+  <p class="tiny" style="text-align:center">Tocar num contrato abre a tela dele: Pagar, Ligar, Antecipar e Parcelas.</p>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-mc4]'); if (!b || !/^mc:/.test(V.maisSec || '') || V.tab !== 'ajustes') return;
+  const d = V.maisSec.slice(3), k = b.dataset.mc4;
+  if (k === 'compras') { limpaFiltros(); V.voltaPg = { tab: 'ajustes', sec: V.maisSec, nome: 'Mercado Crédito' }; V.fConta = 'mc:' + d; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
+  else if (k === 'pagar') pagarMCSheet(d); else if (k === 'limite') limiteMC(d); else if (k === 'venc') vencMCSheet(d);
+});
+// vencimentos do Mercado Crédito, por dia: a pagar (o próximo aberto) e pagos
+function vencMCSheet(dono) {
+  const G = diasMC(dono), aP = G.filter(g => g.pago < g.tot - 0.009).sort((a, b) => a.venc.localeCompare(b.venc)), pg = G.filter(g => g.pago >= g.tot - 0.009).sort((a, b) => b.venc.localeCompare(a.venc));
+  const dia = (g, ab) => { const s = stDia(g); return `<details class="card" style="padding:10px 14px;margin:0 0 8px" ${ab ? 'open' : ''}><summary class="row between" style="list-style:none;cursor:pointer"><b>${esc(MES[+g.venc.slice(5, 7) - 1])} ${g.venc.slice(0, 4)} · ${esc(dshort(g.venc))}</b><span class="row" style="gap:8px"><b>${esc(brl(g.tot))}</b><span class="selo ${s[1]}">${s[0]}</span></span></summary>
+    ${g.L.map(q => `<div class="cmr" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(q.c.nome)} ${q.x.n}/${q.c.parcelas.length}${q.x.pago ? ' <span style="color:var(--grn)">· paga</span>' : ''}</span><b>${esc(brl(q.x.valor))}</b></div>`).join('')}
+    ${g.pago < g.tot - 0.009 ? `<div class="grid2" style="margin:8px 0 2px"><button class="btn sm pri" data-mvp="${g.venc}">${ti('credit-card-pay', 14)} Pagar</button><button class="btn sm" data-mvl="${g.venc}">${ti('link', 14)} Ligar pagamento</button></div><div class="tiny">O débito do extrato paga todas as parcelas do dia juntas.</div>` : ''}</details>`; };
+  const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Vencimentos · Mercado Crédito</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    ${aP.length ? `<div class="grupo-t">A pagar</div>${aP.map((g, i) => dia(g, i === 0)).join('')}` : ''}${pg.length ? `<div class="grupo-t">Pagos</div>${pg.map(g => dia(g, false)).join('')}` : ''}${G.length ? '' : '<p class="small muted">Nenhum vencimento.</p>'}`);
+  s.querySelectorAll('[data-mvp]').forEach(b => b.onclick = () => { s.remove(); pagarMCSheet(dono, b.dataset.mvp); });
+  s.querySelectorAll('[data-mvl]').forEach(b => b.onclick = () => { s.remove(); ligarMCSheet(dono, b.dataset.mvl); });
+}
+// pagar as parcelas de um dia (a mais antiga em aberto, se nenhum dia foi escolhido)
+function pagarMCSheet(dono, venc) {
+  const aP = diasMC(dono).filter(g => g.pago < g.tot - 0.009).sort((a, b) => a.venc.localeCompare(b.venc)); if (!aP.length) { toast('Nada em aberto no Mercado Crédito'); return; }
+  const g0 = aP.find(g => g.venc === venc) || aP[0], hoje = today(), contas = ativas().filter(x => x.tipo === 'conta').sort((a, z) => (ehMPbanco(z.banco) && z.dono === dono) - (ehMPbanco(a.banco) && a.dono === dono));
+  const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Pagar · Mercado Crédito</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <label class="l">Vencimento</label><select class="f" id="pm-g">${aP.map((g, i) => `<option value="${i}" ${g === g0 ? 'selected' : ''}>${esc(dshort(g.venc))} · ${g.L.filter(q => !q.x.pago).length} parcela(s) · ${esc(brl(r2(g.tot - g.pago)))}</option>`).join('')}</select>
+    <div class="grid2"><div><label class="l">Valor pago (R$)</label><input class="f" id="pm-v" inputmode="decimal"></div><div><label class="l">Data</label><input class="f" id="pm-d" type="date" value="${hoje}"></div></div>
+    <label class="l">Pago com</label><select class="f" id="pm-c">${contas.map(x => `<option value="${x.id}">${esc(x.nome)} · ${esc(pnome(x.dono))}</option>`).join('')}</select>
+    <p class="tiny">Pagou menos antes do vencimento (antecipou): a diferença vira desconto.</p>
+    <div class="grid2" style="margin-top:10px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="pm-ok">Confirmar</button></div>`);
+  const q = x => s.querySelector(x), poe = () => { const g = aP[+q('#pm-g').value]; q('#pm-v').value = r2(g.tot - g.pago).toFixed(2).replace('.', ','); }; poe(); q('#pm-g').onchange = poe;
+  q('#pm-ok').onclick = () => { const g = aP[+q('#pm-g').value], V0 = Math.abs(P.money(q('#pm-v').value)) || 0, D0 = q('#pm-d').value || hoje, cid = q('#pm-c').value; if (!(V0 > 0) || !cid) { toast('Informe o valor e a conta'); return; }
+    const ag = Date.now(), t = { id: 'm:' + uid(), conta: cid, data: D0, desc: 'Pagamento Mercado Crédito', nome: 'Pagamento Mercado Crédito', valor: -r2(V0), tipo: 'pagdivida', cat: '', sub: '', manual: true, travado: true, criado: ag, upd: ag };
+    S.tx.push(t); IDX = null; const r = pagaParcelas(t, g.L.filter(q => !q.x.pago), ag); PAGOS_MC = null; save(); s.remove(); render();
+    toast(r.dif > 0.009 ? 'Pago, com ' + brl(r.dif) + ' de desconto' : r.dif < -0.009 && !r.emDia ? 'Pago, com ' + brl(-r.dif) + ' de juros por atraso' : 'Parcelas pagas'); };
+}
+// ligar um débito do extrato às parcelas de um dia
+function ligarMCSheet(dono, venc) {
+  const g = diasMC(dono).find(x => x.venc === venc); if (!g) return; const falta = r2(g.tot - g.pago), ok = new Set(S.contas.filter(k => k.tipo === 'conta').map(k => k.id));
+  const L = live().filter(t => t.valor < 0 && ok.has(t.conta) && !t.contrato && t.tipo !== 'transf' && t.data >= P.addDays(venc, -40) && t.data <= P.addDays(venc, 15)).sort((a, b) => Math.abs(-a.valor - falta) - Math.abs(-b.valor - falta)).slice(0, 8);
+  const s = sheet(`<div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Ligar pagamento</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 8px">Mercado Crédito · vence ${esc(dshort(venc))} · ${esc(brl(falta))}</p>
+    ${L.length ? `<div class="menu">${L.map(t => `<button class="linha" data-mlg="${esc(t.id)}" style="width:100%;text-align:left"><div class="mid"><div class="t">${esc(t.nome || t.desc)}</div><div class="s">${esc(dshort(t.data))} · ${esc((conta(t.conta) || {}).nome || '')}</div></div><b class="small">${esc(brl(-t.valor))}</b></button>`).join('')}</div>` : '<div class="card empty small">Nenhum pagamento perto dessa data nas contas.</div>'}`);
+  s.querySelectorAll('[data-mlg]').forEach(b => b.onclick = () => { const t = S.tx.find(y => y.id === b.dataset.mlg); pagaParcelas(t, g.L.filter(q => !q.x.pago), Date.now()); PAGOS_MC = null; save(); s.remove(); render(); toast('Pagamento ligado às parcelas de ' + dshort(venc)); });
+}
 // ===== v69.5: Empréstimos e financiamentos (tela própria no Menu) =====
 const quitadoC = c => c.total > 0 && c.pagas >= c.total;
 function abreEmprest(id) { const c = S.contratos.find(k => k.id === id); if (!c) return; document.querySelectorAll('.sheetbg').forEach(x => x.remove());
-  if (ehMC(c)) { detalheContrato(c); return; }
   V.voltaConta = V.tab === 'ajustes' && V.maisSec ? V.maisSec : V.tab; V.tab = 'ajustes'; V.maisSec = 'emprest:' + id; render(); window.scrollTo(0, 0); }
 // o que falta numa parcela (descontando o que já foi pago em partes)
 const faltaParc = x => x.pago ? 0 : r2(x.valor - (x.parcial || 0));
