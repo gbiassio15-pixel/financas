@@ -629,6 +629,22 @@ function conferido(c) {
 }
 const diasSemConf = c => { const d = conferido(c).data; return d ? P.diffDias(today(), d) : 999; };
 const semConferir = () => contasConf().filter(c => (V.quem === 'all' || c.dono === V.quem) && !difSaldo(c) && diasSemConf(c) > 7);
+// V68.7: conta fechada (conferida com o banco) até uma data. Dentro do período fechado, mudar valor, data, conta ou apagar pede para reabrir.
+const fechadaAte = c => (c && c.fechadoAte) || '';
+const emFechado = (cid, data) => { const c = conta(cid), f = fechadaAte(c); return !!(f && data && data <= f); };
+function fechaConta(c, d) { const ant = c.fechadoAte; c.fechadoAte = d; c.upd = Date.now(); return ant; }
+function reabreConta(c, desde) { const d = P.addDays(desde, -1); if (!c.fechadoAte || d >= c.fechadoAte) return; if (inicioDados(c) && d < inicioDados(c)) delete c.fechadoAte; else c.fechadoAte = d; c.upd = Date.now(); }
+// itens: [{ conta, data }]. Sem conta fechada no meio, segue direto; com, pergunta e reabre a partir da data mais antiga.
+function guardaFechado(itens, segue) {
+  const F = new Map(); for (const x of itens) if (x && emFechado(x.conta, x.data)) { const d = F.get(x.conta); if (!d || x.data < d) F.set(x.conta, x.data); }
+  if (!F.size) return segue();
+  const L = [...F.entries()].map(([cid, d]) => [conta(cid), d]), um = L.length === 1;
+  const msg = um ? `${L[0][0].nome} (${pnome(L[0][0].dono)}) foi conferida com o banco até ${dshort(L[0][0].fechadoAte)}. Mudar isso desfaz o saldo que bateu. Reabrir a conta a partir de ${dshort(L[0][1])} e continuar?`
+    : `${L.map(([c]) => c.nome + ' (' + pnome(c.dono) + ')').join(', ')} foram conferidas com o banco. Mudar isso desfaz os saldos que bateram. Reabrir e continuar?`;
+  confirma(msg, () => { for (const [c, d] of L) reabreConta(c, d); segue(); }, 'Reabrir e continuar', false);
+}
+// conferiu e bateu: fecha até a data (com Desfazer)
+function fechaAoConferir(c, d) { const ant = fechaConta(c, d); save(false); toastDesfazer(`${c.nome} fechada até ${dshort(d)}`, () => { if (ant) c.fechadoAte = ant; else delete c.fechadoAte; c.upd = Date.now(); save(false); render(); }); }
 function registraConf(c, valor) {
   const d = today(); c.saldosHist = (c.saldosHist || []).filter(h => h.data !== d).concat([{ data: d, valor: r2(valor), conf: true }]).sort((a, b) => a.data.localeCompare(b.data)).slice(-24); c.upd = Date.now();
 }
@@ -647,12 +663,12 @@ function conferirSheet() {
   const reabre = () => { s.remove(); conferirSheet(); };
   s.addEventListener('click', e => {
     const ok = e.target.closest('[data-cfok]'), nao = e.target.closest('[data-cfnao]'), ver = e.target.closest('[data-cfver]'), dif = e.target.closest('[data-cfdif]');
-    if (ok) { const c = conta(ok.dataset.cfok); registraConf(c, saldoConta(c)); HMOT = 'conferiu o saldo do ' + c.nome + ' ' + pnome(c.dono); save(); reabre(); toast('Conferido'); }
+    if (ok) { const c = conta(ok.dataset.cfok); registraConf(c, saldoConta(c)); HMOT = 'conferiu o saldo do ' + c.nome + ' ' + pnome(c.dono); save(); reabre(); fechaAoConferir(c, today()); }
     if (nao) { const id = nao.dataset.cfnao; s.querySelector(`[data-cfbt="${id}"]`).style.display = 'none'; const w = s.querySelector(`[data-cfin="${id}"]`); w.style.display = 'flex'; w.querySelector('input').focus(); }
     if (ver) { const c = conta(ver.dataset.cfver), tx = s.querySelector(`[data-cfin="${c.id}"] input`).value.trim(), v = tx ? (/^-|^−/.test(tx) ? -1 : 1) * Math.abs(P.money(tx.replace(/^[-−]\s*/, ''))) : NaN;
       if (!isFinite(v)) { toast('Digite o saldo que aparece no banco'); return; }
       registraConf(c, v); HMOT = 'conferiu o saldo do ' + c.nome + ' ' + pnome(c.dono); save();
-      if (difSaldo(c)) { s.remove(); difSaldoSheet(c.id, conferirSheet); } else { reabre(); toast('Bate com o app'); } }
+      if (difSaldo(c)) { s.remove(); difSaldoSheet(c.id, conferirSheet); } else { reabre(); fechaAoConferir(c, today()); } }
     if (dif) { s.remove(); difSaldoSheet(dif.dataset.cfdif, conferirSheet); }
   });
 }
@@ -2120,12 +2136,14 @@ const selTx = () => V.sel ? S.tx.filter(t => !t.del && V.sel.has(t.id)) : [];
 function acaoSel(tipo) {
   const L = selTx(); if (!L.length) return;
   const fim = (msg, snap) => { V.sel = null; IDX = null; save(); render(); toastDesfazer(msg, () => { S.tx = JSON.parse(snap); const ag = Date.now(), ids = new Set(L.map(t => t.id)); S.tx.forEach(t => { if (ids.has(t.id) || ids.has(String(t.id).replace(/^(esp|jr)\|/, ''))) t.upd = ag; }); IDX = null; save(); render(); }); };
+  if (tipo === 'del' && L.some(t => emFechado(t.conta, t.data)) && !acaoSel._ok) { guardaFechado(L.map(t => ({ conta: t.conta, data: t.data })), () => { acaoSel._ok = true; try { acaoSel(tipo); } finally { acaoSel._ok = false; } }); return; }
   if (tipo === 'del') { confirma(`Excluir ${L.length} lançamento${L.length > 1 ? 's' : ''}?`, () => { const snap = JSON.stringify(S.tx); for (const t of L) excluirTx(t); fim(L.length + ' excluído(s)', snap); }, 'Excluir'); return; }
   const s = sheet(`<div class="row between"><h2 style="margin:0">${tipo === 'cat' ? 'Trocar categoria' : 'Trocar conta'}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     <p class="small muted" style="margin:4px 0 10px">${L.length} lançamento(s) selecionado(s).</p>
     ${tipo === 'cat' ? `<select class="f" id="bk-v">${opcoesClass(classVal(L[0]))}</select>` : `<select class="f" id="bk-v">${opcoesContas(L[0].conta)}</select>`}
     <button class="btn pri full" id="bk-ok" style="margin-top:12px;padding:14px">Aplicar</button>`);
-  s.querySelector('#bk-ok').onclick = () => { const v = s.querySelector('#bk-v').value, snap = JSON.stringify(S.tx), ag = Date.now(); let n = 0, pul = 0;
+  s.querySelector('#bk-ok').onclick = function bkOk(ev) { if (tipo === 'conta' && !(ev && ev._fechOk)) { const v0 = s.querySelector('#bk-v').value, it = L.filter(t => t.conta !== v0).flatMap(t => [{ conta: t.conta, data: t.data }, { conta: v0, data: t.data }]); if (it.some(x => emFechado(x.conta, x.data))) { guardaFechado(it, () => bkOk({ _fechOk: true })); return; } }
+    const v = s.querySelector('#bk-v').value, snap = JSON.stringify(S.tx), ag = Date.now(); let n = 0, pul = 0;
     for (const t of L) {
       if (tipo === 'cat') { if (t.tipo === 'transf' && (t.par && t.par !== 'fora' || t.cofre || t.espTransf || /^esp\|/.test(t.id))) { pul++; continue; } aplicaClass(t, v); t.travado = true; }
       else { const c = conta(v); if (!c || /^esp\|/.test(t.id) || t.espTransf) { pul++; continue; } t.conta = v; if (ehCart(c)) t.venc = t.venc || vencDe(c, t.data) || undefined; else delete t.venc; }
@@ -2273,6 +2291,7 @@ function vinculoTransf(t) {
 }
 // excluir pela tela: lançamento do extrato que já está no saldo informado pelo banco pergunta se o saldo fica como o do banco ou muda junto
 function excluirLanc(x, aoFim) {
+  if (!excluirLanc._ok && emFechado(x.conta, x.data)) { guardaFechado([{ conta: x.conta, data: x.data }], () => { excluirLanc._ok = true; try { excluirLanc(x, aoFim); } finally { excluirLanc._ok = false; } }); return; }
   const c = conta(x.conta) || {}, imp = !x.manual && !/^(m:|esp\||tr\|)/.test(x.id) && !x.espTransf;
   const coberto = imp && ['conta', 'beneficio', 'invest'].includes(c.tipo) && !!c.saldoRef && x.data <= c.saldoRef.data;
   const semRef = imp && !c.saldoRef && !c.semSaldo && (c.tipo === 'beneficio' || c.tipo === 'invest');
@@ -2675,7 +2694,13 @@ function editarTx(t, modo) {
     const jr = S.tx.find(x => x.id === 'jr|' + base.id && !x.del); if (jr) { jr.del = true; jr.upd = ag; } if (base.valorOrig != null) { base.valor = base.valorOrig; delete base.valorOrig; }
     delete base.contrato; delete base.contratos; delete base.desconto; base.desligado = true; base.upd = ag; save(); s.remove(); render();
     toastDesfazer('Pagamento desligado da dívida', () => { const o = JSON.parse(snap); S.tx = o.tx; S.contratos = o.ct; const a2 = Date.now(); S.tx.forEach(x => { if (x.id === base.id || x.id === 'jr|' + base.id) x.upd = a2; }); S.contratos.forEach(c => c.upd = a2); IDX = null; save(); render(); }); };
-  s.querySelector('#ed-ok').onclick = () => {
+  // V68.7: conta fechada pede para reabrir antes de mudar valor, data ou conta (ou de lançar dentro do período fechado)
+  const itensFech = () => { const q = x => s.querySelector(x), d = (q('#ed-data') || {}).value || today();
+    if (novo) return sinal === 0 ? [{ conta: (q('#ed-de') || {}).value, data: d }, { conta: (q('#ed-para') || {}).value, data: d }] : [{ conta: (q('#ed-conta') || {}).value, data: d }];
+    const nc = (q('#ed-conta') || {}).value || t.conta, nv = Math.abs(P.money((q('#ed-val') || {}).value || '0'));
+    return Math.abs(nv - Math.abs(t.valor)) > 0.004 || d !== t.data || nc !== t.conta ? [{ conta: t.conta, data: t.data }, { conta: nc, data: d }] : []; };
+  s.querySelector('#ed-ok').onclick = function okTx(ev) {
+    if (!(ev && ev._fechOk)) { const it = itensFech(); if (it.some(x => emFechado(x.conta, x.data))) { guardaFechado(it, () => okTx({ _fechOk: true })); return; } }
     if (novo && sinal === 0) {
       const v = Math.abs(P.money(s.querySelector('#ed-val').value)), de = conta(s.querySelector('#ed-de').value), pa = conta(s.querySelector('#ed-para').value), d = s.querySelector('#ed-data').value || today();
       if (!v) { toast('Preencha o valor'); return; } if (!pa) { toast('Escolha a conta de destino'); return; } if (pa === de) { toast('As contas precisam ser diferentes'); return; }

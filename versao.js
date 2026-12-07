@@ -1,6 +1,11 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.6';
+const VERSAO = '68.7';
 const NOVIDADES = {
+  '68.7': [
+    'Conta fechada: quando você confere o saldo e bate com o banco, a conta fica fechada até aquela data (dá para desfazer na hora). A tela da conta mostra "fechada até" e tem o botão Reabrir.',
+    'Dentro do período fechado, categoria e nome continuam livres. Mudar valor, data ou conta, ou apagar um lançamento, pergunta antes e reabre a conta a partir daquela data.',
+    'Importação: linha nova com data dentro do período já conferido vem desmarcada, com aviso. Se você marcar, a conta reabre.',
+  ],
   '68.6': [
     'Cadastro de conta novo, em linhas: banco (com "trocar"), nome, categoria, de quem, agrupar em e saldo inicial com a data. O que o app preencheu aparece num quadro, e cada campo difícil tem um "?".',
     'Categoria da conta: conta corrente, conta digital, poupança, cotas de capital, investimento ou cartão benefício.',

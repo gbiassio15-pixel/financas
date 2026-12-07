@@ -222,10 +222,12 @@ function rImportar() {
     return;
   }
   const L = I.linhas, c = conta(I.contaId);
+  // V68.7: linha nova dentro do período já conferido vem desmarcada (marcar reabre a conta)
+  if (c && fechadaAte(c)) for (const l of L) if (!l.dup && !l.excluido && !l.fechVisto && l.r && l.r.data && l.r.data <= c.fechadoAte) { l.fechVisto = true; l.fech = true; l.sel = false; }
   const novos = L.filter(l => !l.dup && !l.excluido), sel = L.filter(l => l.sel), rev = novos.filter(l => l.tipo === 'despesa' && !l.cat), exL = L.filter(l => l.excluido);
   const opContas = opcoesContas(I.contaId);
   // v68.3: importação em 2 passos. "Conferir" = o que mexe com contas e pagamentos; "Categorias" = o que ficou sem categoria, uma linha por loja; "Todas" = a lista inteira como antes
-  const especial = l => !!(l.dup || l.excluido || ['transf', 'pagdivida', 'neutro', 'entdivida'].includes(l.tipo) || l.r.confira || l.r.geral || (c && ehCart(c) && I.sit === 'parte' && l.r.valor < 0));
+  const especial = l => !!(l.fech || l.dup || l.excluido || ['transf', 'pagdivida', 'neutro', 'entdivida'].includes(l.tipo) || l.r.confira || l.r.geral || (c && ehCart(c) && I.sit === 'parte' && l.r.valor < 0));
   const precisaCat = l => !l.dup && !l.excluido && l.tipo === 'despesa' && !l.cat;
   const esp = L.filter(especial), nomeK = l => P.norm(l.nome), vistos = new Set();
   const grupoCat = L.filter(l => { if (!precisaCat(l) || vistos.has(nomeK(l))) return false; vistos.add(nomeK(l)); return true; });
@@ -246,14 +248,14 @@ function rImportar() {
     ${exL.length ? `<div class="banner amb" style="margin:10px 0 0;align-items:center">${ti('trash', 18)} <span style="flex:1">${exL.length} lançamento(s) deste arquivo foram excluídos por vocês. Ficam de fora, a não ser que queira de volta.</span><button class="btn sm" id="imp-volta">${exL.every(l => l.sel) ? 'Deixar de fora' : 'Trazer de volta'}</button></div>` : ''}
     ${c && ehCart(c) ? `<div class="grupo-t" style="margin-top:14px">Esta fatura já foi paga?</div><div class="seg" id="imp-sit">${[['aberto', 'Em aberto'], ['tudo', 'Já paguei tudo'], ['parte', 'Parte paga']].map(([k, n]) => `<button data-isit="${k}" class="${I.sit === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="tiny" style="margin-top:6px">${!I.sit ? '<b style="color:var(--amb)">Escolha uma opção para importar.</b> ' : ''}${I.sit === 'tudo' ? 'O app procura o pagamento nos extratos importados (valor e data). Se não achar, a fatura fica paga e você pode lançar o pagamento depois em Faturas.' : I.sit === 'parte' ? (I.sitArq ? 'Marcado como no arquivo. ' : '') + 'Toque em “paga” ou “em aberto” em cada compra para corrigir.' : I.sit === 'aberto' ? 'Tudo fica a pagar até o pagamento aparecer no extrato da conta.' : ''} O vencimento nunca vale como data de pagamento.</div>` : ''}
-    <div class="row wrap" style="gap:6px;margin-top:12px"><span class="tag acc">${novos.length} novos</span>${L.length - novos.length - exL.length ? `<span class="tag">${L.length - novos.length - exL.length} já importados</span>` : ''}${exL.length ? `<span class="tag red">${exL.length} excluídos antes</span>` : ''}${rev.length ? `<span class="tag amb">${rev.length} sem categoria</span>` : ''}</div>
+    <div class="row wrap" style="gap:6px;margin-top:12px"><span class="tag acc">${novos.length} novos</span>${L.some(l => l.fech && !l.dup) ? `<span class="tag amb">${ti('lock', 12, 'style="vertical-align:-1px"')} ${L.filter(l => l.fech && !l.dup).length} no período conferido</span>` : ''}${L.length - novos.length - exL.length ? `<span class="tag">${L.length - novos.length - exL.length} já importados</span>` : ''}${exL.length ? `<span class="tag red">${exL.length} excluídos antes</span>` : ''}${rev.length ? `<span class="tag amb">${rev.length} sem categoria</span>` : ''}</div>
   </div>
   <div class="seg" id="imp-vista" style="margin:12px 0 0">${[['conferir', 'Conferir', esp.length], ['categorias', 'Categorias', grupoCat.length], ['todas', 'Todas', L.length]].map(([k, n, q]) => `<button data-ivista="${k}" class="${vista === k ? 'on' : ''}">${n} (${q})</button>`).join('')}</div>
   ${vista === 'conferir' ? `<div class="tiny" style="margin:6px 2px 0">Passo 1: confira transferências, pagamentos de fatura e itens duplicados ou suspeitos. ${esp.length ? '' : 'Nada para conferir neste arquivo. '}</div>` : vista === 'categorias' ? `<div class="tiny" style="margin:6px 2px 0">Passo 2: uma linha por loja. Ao escolher, o app oferece usar a mesma categoria nas outras compras da loja. ${grupoCat.length ? '' : 'Tudo categorizado. '}</div>` : ''}
   <div class="card" style="padding:6px 14px">${L.map((l, i) => {
     if (!mostra(l)) return '';
     const ci = catInfo(l.tipo, l.cat);
-    return `<div class="prow ${l.dup ? 'dup' : ''}"><div class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" class="chk" data-isel="${i}" ${l.sel ? 'checked' : ''} ${l.dup ? 'disabled' : ''} style="margin-top:2px">
+    return `<div class="prow ${l.dup ? 'dup' : ''}">${l.fech && !l.dup && L.indexOf(l) === L.findIndex(x => x.fech && !x.dup) ? `<div class="banner amb" style="margin:0 0 10px">${ti('lock', 16)} <span>${L.filter(x => x.fech && !x.dup).length} linha(s) com data até ${esc(dshort(c.fechadoAte))}, período já conferido, vieram desmarcadas. Marque só o que faltou no app: a conta reabre a partir dessa data.</span></div>` : ''}<div class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" class="chk" data-isel="${i}" ${l.sel ? 'checked' : ''} ${l.dup ? 'disabled' : ''} style="margin-top:2px">
       <div style="flex:1;min-width:0"><div class="row between" style="gap:8px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px"><span style="color:${ci.cor};display:inline-flex">${ti(ci.i || ICON_CAT[l.cat] || ({ transf: 'arrows-exchange', pagdivida: 'credit-card-pay', neutro: 'player-pause' })[l.tipo] || (l.tipo === 'receita' ? 'coin' : 'help-circle'), 17)}</span>${esc(l.nome)}</b><b class="${l.r.valor > 0 ? 'pos' : ''}" style="white-space:nowrap">${esc(brl(l.r.valor))}</b></div>
       <div class="tiny">${c && ehCart(c) && I.sit === 'parte' && !l.dup && l.r.valor < 0 ? `<button class="tag ${l.pago ? 'acc' : 'amb'}" data-ipago="${L.indexOf(l)}" style="border:0;cursor:pointer;margin-right:4px">${l.pago ? 'paga' : 'em aberto'}</button>` : ''}${dshort(l.r.data)}${l.meio ? ' · ' + esc(l.meio) : ''}${l.r.venc ? ' · vence ' + dshort(l.r.venc) : ''}${l.dup ? (l.r._manual ? ' · <b style="color:var(--acc2)">você já lançou à mão</b>' : ' · já importado') : ''}${!l.dup && l.r._quase && S.tx.find(x => x.id === l.r._quase) ? ` · parece o que você lançou à mão (${esc(brl(S.tx.find(x => x.id === l.r._quase).valor))}) <button class="chip on" data-imesmo="${i}" style="padding:2px 8px">É o mesmo</button>` : ''}${l.excluido ? ' · <b style="color:var(--red)">excluído antes</b>' : ''}${l.auto === 'casal' ? ' · entre vocês' : ''}${l.auto === 'devol' ? ' · Pix devolvido' : ''}${l.auto === 'estorno' ? ' · estornado' : ''}${l.auto === 'limite' ? ' · limite do cartão' : ''}${l.parc ? ' · parcela ' + l.parc : ''}${l.confira ? ' · <b style="color:var(--amb)">confira o que foi</b>' : ''}${!l.dup && l.r.confira ? ' · <b style="color:var(--amb)">entrada ou saída? confira</b>' : ''}${l.ilegivel ? ` · <b style="color:var(--amb)">${l.r.semValor ? 'valor não lido' : 'data ilegível'}: toque em Corrigir</b>` : ''}${l.espelho === 'invest' ? ' · vai para o investimento' : ''}</div>
       ${vista === 'categorias' && iguaisN(l) ? `<div class="tiny" style="margin:2px 0 4px">+ ${iguaisN(l)} compra(s) iguais nesta lista</div>` : ''}
@@ -313,6 +315,7 @@ function confirmaImport() {
   if (ehCart(c) && !I.sit) { toast('Diga se a fatura já foi paga'); const x = $('#imp-sit'); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   const sitDe = l => !ehCart(c) || l.r.valor >= 0 ? null : I.sit === 'tudo' || (I.sit === 'parte' && l.pago) ? 'paga' : 'aberta';
   if (I.res.generico || I.res.cofrinho) { const k = sigLeitor(I.res); if (((S.leitores || {})[k] || {}).conta !== c.id) aprendeLeitor(k, { conta: c.id }); }
+  if (fechadaAte(c)) { const d0 = I.linhas.filter(l => l.sel && !l.dup && l.r && l.r.data && l.r.data <= c.fechadoAte).map(l => l.r.data).sort()[0]; if (d0) reabreConta(c, d0); }
   let n = 0, criouInv = ''; const agora = Date.now();
   for (const l of I.linhas) {
     // já importado: só atualiza a situação (paga / em aberto)
@@ -1784,6 +1787,7 @@ function contaAvisos(c) {
   return A.join('');
 }
 function contaStatus(c) {
+  if (fechadaAte(c) && !difSaldo(c)) return `<span style="color:var(--grn)">${ti('lock', 12, 'style="vertical-align:-1px"')} fechada até ${esc(dshort(c.fechadoAte))}</span>`;
   const cf = conferido(c), dc = cf && cf.data ? P.diffDias(today(), cf.data) : 999;
   return !cf ? '' : cf.dif ? '<span style="color:var(--red)">não bate com o banco</span>' : dc <= 7 ? 'conferido ' + esc(dshort(cf.data)) : `<span style="color:var(--amb)">${dc >= 999 ? 'sem conferir' : 'sem conferir há ' + dc + ' dias'}</span>`;
 }
@@ -1844,6 +1848,7 @@ function telaConta(c) {
     ${m ? linhasMov(m, mk) : `<p class="small muted" style="margin:0">Sem dados de ${nm}: o primeiro extrato ou saldo é de ${esc(dshort(ini0))}.</p>`}
     ${c.saldoRef ? `<div class="tiny" style="margin-top:8px">Saldo inicial: ${esc(brl(c.saldoRef.valor))} em ${esc(dshort(c.saldoRef.data))}, ${c.saldoRef.manual ? 'informado por você' : 'vindo do extrato'}</div>` : ''}</div>
   ${contaAvisos(c)}
+  ${fechadaAte(c) ? `<div class="cav fech"><span>${ti('lock', 14, 'style="vertical-align:-2px"')} Conferida e fechada até ${esc(dshort(c.fechadoAte))}</span><button class="linkbtn" data-reabre="${c.id}">Reabrir</button></div>` : ''}
   <div class="cat4s">${inv ? at('guardar', 'pig-money', 'Guardar') + at('resgatar', 'arrow-up-right', 'Resgatar') + at('extrato', 'list', 'Extrato') + at('conferir', 'scale', 'Conferir') : at('extrato', 'list', 'Extrato') + at('conferir', 'scale', 'Conferir') + at('transf', 'arrows-left-right', 'Transferir') + at('guardar', 'pig-money', 'Guardar')}</div>
   ${cof.length ? `<div class="card" style="padding:4px 14px"><div class="grupo-t" style="margin:10px 0 2px">Guardado nesta conta</div><div class="list">${cof.map(k => `<div class="it" data-contapg="${k.id}">${icBox(k.capital ? 'coins' : 'pig-money', '#6D5FD9', 34)}<div class="mid"><div class="t">${esc(k.nome)}</div><div class="s">${esc(nomeCofre(k))}</div></div><div class="val small">${esc(brl(saldoConta(k) || 0))}</div></div>`).join('')}</div></div>` : ''}
   <div class="card" style="padding:12px 14px 6px"><div class="row between" style="margin-bottom:4px"><b>${hoje ? 'Últimos lançamentos' : 'Lançamentos de ' + nm}</b><button class="linkbtn" data-cat4="extrato">Ver extrato</button></div>
@@ -1857,6 +1862,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-difsaldo],[data-tab],[data-tx],button,a')) return;
   const pg = e.target.closest('[data-contapg]'); if (pg) abreContaPg(pg.dataset.contapg);
 });
+document.addEventListener('click', e => { const r = e.target.closest('[data-reabre]'); if (!r) return; const c = conta(r.dataset.reabre); confirma(`Reabrir ${c.nome}? Os lançamentos até ${dshort(c.fechadoAte)} voltam a poder ser mudados sem pergunta.`, () => { delete c.fechadoAte; c.upd = Date.now(); save(); render(); toast('Conta reaberta'); }, 'Reabrir', false); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-cat4]'); if (!b || !/^conta:/.test(V.maisSec || '') || V.tab !== 'ajustes') return;
   const c = conta(V.maisSec.slice(6)); if (!c) return; const k = b.dataset.cat4, cof = cofrinhosDe(c).filter(ativa);
@@ -2452,8 +2458,9 @@ function baterSaldoSheet(c) {
     if (app == null) { q('#bs-res').innerHTML = '<div class="tiny">Esta conta ainda não tem saldo de referência. Use o botão abaixo para definir o saldo desta data como ponto de partida.</div>'; ac.innerHTML = `<button class="btn pri full" id="bs-ref" style="margin-top:10px">Usar como saldo de ${esc(dshort(d))}</button>`; q('#bs-ref').onclick = () => { c.saldoRef = { valor: v, data: d, manual: true }; delete c.semSaldo; delete c.parcial; c.upd = Date.now(); save(); sh.remove(); render(); toast('Saldo definido'); }; return; }
     const dif = r2(v - app);
     q('#bs-res').innerHTML = `<div class="row between small"><span>No app GeMa</span><b>${esc(brl(app))}</b></div><div class="row between small"><span>No banco</span><b>${esc(brl(v))}</b></div>` + (Math.abs(dif) < 0.01 ? '<div class="small" style="color:var(--grn);margin-top:4px">Bate certinho.</div>' : `<div class="row between small" style="color:var(--red);margin-top:4px"><span>Diferença</span><b>${dif > 0 ? '+' : '−'} ${esc(brl(Math.abs(dif)))}</b></div><div class="tiny">${dif > 0 ? 'O banco tem mais: falta lançar uma entrada, ou há uma saída lançada a mais.' : 'O banco tem menos: falta lançar uma saída, ou há uma entrada lançada a mais.'}${ini && d < ini ? ' Esta data é anterior ao primeiro lançamento da conta.' : ''}</div>`);
-    ac.innerHTML = Math.abs(dif) < 0.01 ? '' : `<button class="btn full" id="bs-aj" style="margin-top:10px">${ti('adjustments-horizontal', 16)} Criar lançamento de ajuste de ${esc(brl(Math.abs(dif)))}</button><button class="btn full" id="bs-ref" style="margin-top:8px">${ti('map-pin', 16)} Usar o saldo do banco como referência de ${esc(dshort(d))}</button><button class="btn full" id="bs-ls" style="margin-top:8px">${ti('list-details', 16)} Ver lançamentos para achar a diferença</button>`;
+    ac.innerHTML = Math.abs(dif) < 0.01 ? (fechadaAte(c) >= d ? `<div class="tiny" style="margin-top:10px">${ti('lock', 13, 'style="vertical-align:-2px"')} Já está fechada até ${esc(dshort(c.fechadoAte))}.</div>` : `<button class="btn pri full" id="bs-fecha" style="margin-top:10px">${ti('lock', 16)} Fechar a conta até ${esc(dshort(d))}</button><div class="tiny" style="margin-top:4px">Depois de fechada, mudar valor, data ou apagar lançamentos até essa data pede para reabrir.</div>`) : `<button class="btn full" id="bs-aj" style="margin-top:10px">${ti('adjustments-horizontal', 16)} Criar lançamento de ajuste de ${esc(brl(Math.abs(dif)))}</button><button class="btn full" id="bs-ref" style="margin-top:8px">${ti('map-pin', 16)} Usar o saldo do banco como referência de ${esc(dshort(d))}</button><button class="btn full" id="bs-ls" style="margin-top:8px">${ti('list-details', 16)} Ver lançamentos para achar a diferença</button>`;
     if (q('#bs-aj')) q('#bs-aj').onclick = () => { const ag = Date.now(); S.tx.push({ id: c.id + '|aj|' + uid(), conta: c.id, data: d, desc: 'Ajuste de saldo', nome: 'Ajuste de saldo', valor: dif, tipo: 'neutro', cat: '', sub: '', manual: true, criado: ag, upd: ag }); save(); sh.remove(); render(); toast('Ajuste lançado: ' + brl(Math.abs(dif))); };
+    if (q('#bs-fecha')) q('#bs-fecha').onclick = () => { if (d === today()) registraConf(c, v); fechaConta(c, d); save(); sh.remove(); render(); toast(c.nome + ' fechada até ' + dshort(d)); };
     if (q('#bs-ref')) q('#bs-ref').onclick = () => { c.saldoRef = { valor: v, data: d, manual: true }; delete c.semSaldo; delete c.parcial; c.upd = Date.now(); save(); sh.remove(); render(); toast('Saldo de referência atualizado'); };
     if (q('#bs-ls')) q('#bs-ls').onclick = () => { sh.remove(); limpaFiltros(); V.fConta = c.id; V.busca = ''; V.mes = mkey(d); V.tab = 'lanc'; render(); window.scrollTo(0, 0); }; };
   q('#bs-v').oninput = calc; q('#bs-d').oninput = calc;
@@ -2610,7 +2617,9 @@ function editarContaNova(c, pre = {}) {
     const n = live().filter(t => t.conta === b.id).length;
     confirma(n ? `Excluir ${b.nome} e os ${n} lançamentos dela?` : `Excluir ${b.nome}?`, () => { S.contas = S.contas.filter(x => x !== c); marcaApagado('contas', c.id); S.tx.forEach(t => { if (t.conta === b.id) { t.del = true; t.upd = Date.now(); } }); save(); s.remove(); render(); }, 'Excluir');
   };
-  const salvar = () => {
+  const saldoCampo0 = q('#cc-saldo').value.trim(), dataCampo0 = q('#cc-sdata').value;
+  const salvar = ev => {
+    if (!novo && fechadaAte(b) && !(ev && ev._fechOk) && (q('#cc-saldo').value.trim() !== saldoCampo0 || q('#cc-sdata').value !== dataCampo0)) { const d1 = [q('#cc-sdata').value, dataCampo0].filter(Boolean).sort()[0] || today(); if (emFechado(b.id, d1)) { guardaFechado([{ conta: b.id, data: d1 }], () => salvar({ _fechOk: true })); return; } }
     const nome = q('#cc-nome').value.trim(); if (!nome) { toast('Dê um nome para a conta'); return; }
     const k = q('#cc-cat').value, tp = CATEG_CONTA.find(x => x[0] === k)[2];
     Object.assign(b, { nome, dono: b._dn || b.dono, tipo: tp, categoria: k, upd: Date.now() }); delete b._dn;
@@ -2638,7 +2647,7 @@ function editarContaNova(c, pre = {}) {
     if (!b.banco) b.banco = nome;
     if (novo) S.contas.push(b); save(); s.remove(); if (pre.aoSalvar) pre.aoSalvar(b.id); else render(); toast(novo ? 'Conta cadastrada' : 'Salvo');
   };
-  q('#cc-ok').onclick = salvar; q('#cc-ok2').onclick = salvar;
+  q('#cc-ok').onclick = () => salvar(); q('#cc-ok2').onclick = () => salvar();
 }
 function editarConta(c, grupo, pre = {}) {
   if ((c ? grupoDe(c) : grupo || 'conta') === 'conta' && !(c && c.arquivada && false)) return editarContaNova(c, pre);
