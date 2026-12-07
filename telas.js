@@ -930,6 +930,7 @@ function avisosInicio(mk, T) {
   if (mk === mkey(today())) { const sc = semConferir(); if (sc.length) A.push(['amb', 'scale', sc.length === 1 ? `Saldo do ${sc[0].nome} (${pnome(sc[0].dono)}) sem conferir ${diasSemConf(sc[0]) >= 999 ? 'ainda' : 'há ' + diasSemConf(sc[0]) + ' dias'}` : `${sc.length} saldos sem conferir há mais de 7 dias`, 'Conferir', 'data-conferir']);
     const sd = saudeItens().A.filter(x => x.inicio); if (sd.length) A.push(['blu', 'heartbeat', sd.length === 1 ? sd[0].t : `${sd.length} itens para olhar na Saúde dos dados`, 'Ver', 'data-saude']); }
   for (const c of S.contratos || []) { const q = c.pagas < c.total && quitacaoSugerida(c); if (q) A.push(['amb', 'help-circle', `O pagamento de ${brl(-q.t.valor)} em ${dshort(q.t.data)} quitou ${c.nome}?`, 'Ver', `data-quitar="${c.id}" data-qtx="${esc(q.t.id)}"`]); }
+  if (mk === mkey(today())) { const sd = saldoDiario(); if (sd && sd.baixo) A.push(['red', 'alert-triangle', `Saldo previsto ${sd.baixo.s < 0 ? 'negativo' : 'abaixo de ' + brl0(sd.lim)} em ${dshort(sd.baixo.d)}: ${brl(sd.baixo.s)}`, 'Ver', 'data-saldodia']); }
   const r = itensRevisar(mk); if (r.total) A.push(['blu', 'help-circle', `${r.total} ${r.total > 1 ? 'itens' : 'item'} para revisar${r.susp ? ` (${r.susp} parece${r.susp > 1 ? 'm' : ''} transferência)` : ''}`, 'Revisar', 'data-revisar']);
   { const Ac = [], Pe = []; // limites: um aviso só (o detalhe fica em Planejamento › Metas)
     const EM = envMes(mk), LIMS = EM ? EM.L.filter(x => !x.fixo).map(x => [x.cat, x.col]) : Object.entries(S.orc || {});
@@ -1239,6 +1240,7 @@ document.addEventListener('click', e => {
   const cv = e.target.closest('[data-catver]'); if (cv && V.tab === 'resumo') { limpaFiltros(); V.fCat = cv.dataset.catver || '(sem)'; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
   const c = e.target.closest('[data-cat]'); if (c && V.tab === 'resumo' && !c.dataset.cat) { limpaFiltros(); V.fCat = '(sem)'; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
   if (c && V.tab === 'resumo') { const k = c.dataset.cat; V.abreCat = V.abreCat === k ? null : k; const y = window.scrollY; render(); window.scrollTo(0, y); }
+  if (e.target.closest('[data-saldodia]')) { saldoDiaSheet(); return; }
   const r = e.target.closest('[data-revisar]'); if (r) { revisaoRapida(V.mes); return; }
   const rc = e.target.closest('[data-reccat]'); if (rc && V.tab === 'resumo') { limpaFiltros(); V.fRec = rc.dataset.reccat || '(sem)'; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
   const ev = e.target.closest('[data-evo]'); if (ev) { V.evo = ev.dataset.evo; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
@@ -1611,7 +1613,45 @@ function pendentes(mk) {
   return out;
 }
 const soma = (L, k = 'valor') => L.reduce((a, x) => a + (x[k] || 0), 0);
+// v68.3: saldo previsto dia a dia (contas correntes) nas próximas semanas, para avisar antes de o saldo ficar negativo ou abaixo do mínimo
+const saldoMin = () => { try { return Math.max(0, +localStorage.getItem('gema-saldomin') || 0); } catch (e) { return 0; } };
+const addDiasIso = (iso, n) => { const [y, m, d] = iso.split('-').map(Number), x = new Date(y, m - 1, d + n); return P.iso(x.getFullYear(), x.getMonth() + 1, x.getDate()); };
+function saldoDiario(dias = 35) {
+  const hoje = today(), hojeMk = mkey(hoje), fim = addDiasIso(hoje, dias);
+  const cs = S.contas.filter(c => !c.arquivada && c.tipo === 'conta' && !c.foraTotal && (V.quem === 'all' || c.dono === V.quem) && inicioDados(c) && inicioDados(c) <= hoje);
+  if (!cs.length) return null;
+  let s0 = 0; for (const c of cs) s0 += saldoEm(c, hoje);
+  const ev = []; // { d, v, nome }
+  for (let m = hojeMk; m <= mkey(fim); m = addMonth(m, 1)) {
+    const pd = pendentes(m);
+    for (const x of pd.receber) if (x.venc >= hoje) ev.push({ d: x.venc, v: x.valor, nome: x.nome });
+    for (const x of pd.pagar) ev.push({ d: x.venc < hoje ? hoje : x.venc, v: -x.valor, nome: x.nome });
+    for (const g of faturasDoMes(m)) if (g.aberto > 0.004) ev.push({ d: (g.venc || hoje) < hoje ? hoje : g.venc, v: -g.aberto, nome: 'Fatura ' + g.c.nome });
+  }
+  ev.sort((a, b) => a.d.localeCompare(b.d));
+  const lim = saldoMin(), D = []; let s = s0, i = 0;
+  for (let d = hoje; d <= fim; d = addDiasIso(d, 1)) {
+    const hoje_ = []; while (i < ev.length && ev[i].d <= d) { s += ev[i].v; if (ev[i].d === d || d === hoje) hoje_.push(ev[i]); i++; }
+    D.push({ d, s: r2(s), ev: hoje_ });
+  }
+  const baixos = D.filter(x => x.s < lim), pior = D.reduce((a, x) => x.s < a.s ? x : a, D[0]);
+  return { s0: r2(s0), D, lim, baixo: baixos[0] || null, baixos, pior };
+}
 // previsto do mês: receitas, despesas, resultado e saldo das contas no fim do mês
+function saldoDiaSheet() {
+  const sd = saldoDiario(); if (!sd) { toast('Sem contas correntes com saldo para prever'); return; }
+  const nomeDia = d => { const [y, m, dd] = d.split('-').map(Number); return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(y, m - 1, dd).getDay()] + ', ' + dshort(d); };
+  const L = sd.baixos.length ? sd.baixos : [sd.pior];
+  const s = sheet(`<div class="row between" style="margin-bottom:6px"><h2 style="margin:0">Saldo previsto dia a dia</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 8px">Parte do saldo de hoje nas contas correntes (${esc(brl(sd.s0))}) e aplica, nas datas, o que está previsto: contas fixas, parcelas de dívidas e faturas em aberto. Só vale para o que está cadastrado.</p>
+    ${sd.baixo ? '' : `<div class="banner acc">Nenhum dia ${sd.lim ? 'abaixo de ' + esc(brl(sd.lim)) : 'com saldo negativo'} nas próximas 5 semanas. O pior dia é ${esc(nomeDia(sd.pior.d))}: ${esc(brl(sd.pior.s))}.</div>`}
+    <div class="menu" style="margin-top:6px">${L.slice(0, 12).map(x => `<div class="linha" style="align-items:flex-start"><div class="mid"><b class="small">${esc(nomeDia(x.d))}</b>${x.ev.map(e => `<div class="tiny">${esc(e.nome)} ${e.v < 0 ? '−' : '+'}${esc(brl(Math.abs(e.v)))}</div>`).join('')}</div><b style="color:${x.s < 0 ? 'var(--red)' : 'var(--amb)'}">${esc(brl(x.s))}</b></div>`).join('')}</div>
+    ${sd.baixos.length > 12 ? `<div class="tiny" style="margin:6px 2px">Mais ${sd.baixos.length - 12} dia(s) abaixo do limite.</div>` : ''}
+    <label class="l">Avisar quando o saldo previsto ficar abaixo de (R$)</label><input class="f" id="sdm" inputmode="decimal" value="${sd.lim ? String(sd.lim).replace('.', ',') : ''}" placeholder="0 = só avisar se ficar negativo">
+    <div class="tiny" style="margin-top:4px">Fica guardado neste aparelho.</div>
+    <div class="grid2" style="margin-top:12px"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="sdm-ok">Salvar limite</button></div>`);
+  s.querySelector('#sdm-ok').onclick = () => { const v = Math.max(0, parseFloat(String(s.querySelector('#sdm').value).replace(/\./g, '').replace(',', '.')) || 0); try { localStorage.setItem('gema-saldomin', String(v)); } catch (e) {} s.remove(); render(); toast(v ? 'Aviso abaixo de ' + brl(v) : 'Aviso só se ficar negativo'); };
+}
 function previsao(mk) {
   const hojeMk = mkey(today()); if (mk < hojeMk) return null;
   const T = totaisMes(mk), pd = pendentes(mk);

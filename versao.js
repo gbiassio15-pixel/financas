@@ -2,6 +2,7 @@
 const VERSAO = '68.3';
 const NOVIDADES = {
   '68.3': [
+    'Saldo previsto dia a dia: o Início avisa quando o saldo das contas correntes deve ficar negativo (ou abaixo de um valor que você define) nas próximas 5 semanas, e mostra o dia e o que pesa. Considera contas fixas, parcelas de dívidas e faturas em aberto.',
     'Importar em 2 passos: "Conferir" mostra só transferências, pagamentos de fatura e itens duplicados ou suspeitos; "Categorias" mostra uma linha por loja sem categoria; "Todas" mostra a lista inteira como antes. O botão Importar grava tudo o que está marcado, em qualquer aba.',
     'Corrigido: "Lançar o pagamento" não cria mais um segundo pagamento quando o extrato já tem um que combina. O app leva para ligar o que já existe, e avisa se você tentar lançar um repetido.',
     'Nova conta ou cartão começa pelo banco: você escolhe o banco, marca o que tem lá (conta, guardado, cartão, crédito) e o app abre um cadastro por vez, já com a logo e o nome.',
