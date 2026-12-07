@@ -1,6 +1,11 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.9';
+const VERSAO = '69.0';
 const NOVIDADES = {
+  '69.0': [
+    'Crédito em app e loja no formato dos cartões: limite, usado e disponível (e quando o limite foi conferido no app), dinheiro emprestado à parte, juros e IOF, e o que vence no mês com o selo. O Mercado Crédito aparece na mesma lista.',
+    'Tocar no app abre a tela dele: Compras, Pagar, Limite e Vencimentos, os próximos vencimentos com a compra de cada um e o empréstimo do app.',
+    'Cadastro do crédito em linhas: como cobra, vencimento ou prazo, limite, limite do empréstimo e conta que paga ("Definir depois").',
+  ],
   '68.9': [
     'Parcelas da mesma compra agora ficam ligadas de verdade (um código da compra em cada parcela). O "em aberto" e o limite do cartão param de contar a mesma compra duas vezes quando a 1ª parcela tem centavos, juros ou IOF diferentes, quando falta a data da fatura ou quando você antecipa.',
     'Mudar ou apagar uma parcela pergunta o alcance: só esta, esta e as próximas, ou todas. Apagar "esta e as próximas" encerra a compra (o app para de contar as que viriam).',
