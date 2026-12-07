@@ -248,9 +248,6 @@ input.f,select.f,textarea.f{min-width:0;max-width:100%}input[type=date].f,input[
 @keyframes pulso{to{transform:scale(1.06)}}
 .app>*{animation:entra .25s ease-out}
 @keyframes entra{from{opacity:0;transform:translateY(6px)}}
-.segp{display:flex;background:var(--soft);border-radius:13px;padding:3px;gap:3px;margin-bottom:14px}
-.segp button{flex:1;border:0;background:none;padding:8px 4px;border-radius:10px;font-size:13px;font-weight:600;color:var(--tx2);cursor:pointer}
-.segp button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .prog{height:7px;border-radius:5px;background:var(--soft);overflow:hidden;margin:7px 0 4px}.prog i{display:block;height:100%;border-radius:5px}
 .grupo-t{font-size:11.5px;font-weight:700;color:var(--tx3);letter-spacing:.05em;text-transform:uppercase;margin:16px 4px 6px}
 .menu{background:var(--card);border-radius:16px;padding:0 13px;box-shadow:var(--sh)}

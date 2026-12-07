@@ -1,6 +1,15 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.4';
+const VERSAO = '69.5';
 const NOVIDADES = {
+  '69.5': [
+    'Menu: o “Planejamento” virou telas próprias. Em Contas e crédito entra “Empréstimos e financiamentos”; em Planejar ficam Contas do mês, O que devemos, Metas e orçamento e Ano.',
+    'Empréstimos: lista com o que falta e as parcelas do mês, e a tela de cada empréstimo com Pagar, Ligar pagamento, Antecipar e Parcelas.',
+    'O que devemos (antes Dívidas): dois grupos, Cartões e crédito e Empréstimos e financiamentos; cada item abre a sua tela.',
+    'Parcela paga em partes (ex.: metade para cada pessoa): os pagamentos para os nomes do empréstimo somam, e a parcela mostra “parte paga · falta R$ …”.',
+    'Empréstimo lançado à mão: vencimento no fim de semana ou feriado vai para o próximo dia útil, e dá para usar os dias 29, 30 e 31.',
+    'Pagamento muito antes do vencimento e maior que a parcela não dá baixa sozinho; crédito sem contrato quitado depois (ex.: Crédito em Parcelas Fixas) pode ser registrado com um toque.',
+    'Contas do mês: tocar na parcela de um empréstimo abre o empréstimo. Ano: “abrir o mês” abre o Extrato e as linhas do patrimônio abrem a tela de cada parte. O + muda conforme a tela.',
+  ],
   '69.4': [
     'Desconto por pagar adiantado que veio no print da fatura (Shopee) entra junto ao ligar o pagamento: a fatura fica paga, sem “faltam R$ …”.',
     'Pagamento menor que a fatura feito antes do vencimento: o app pergunta se foi desconto por adiantar ou se falta pagar (antes decidia sozinho acima de 3%).',

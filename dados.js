@@ -1139,7 +1139,7 @@ function abertoCartao(c) {
   for (const g of grupos.values()) {
     // parcelas que o extrato ainda não trouxe: as que já venceram foram cobradas em faturas passadas (já pagas), só contam as que vêm
     const v0 = g.maxT.venc || vencDe(c, g.maxT.data) || g.maxT.data, fat = cobraDe(c) === 'fatura'; let prim = null, nPrim = 0, nFut = 0;
-    for (let k = g.max + 1; k <= g.de; k++) { const vk = addMeses(v0, k - g.max); if (fat && vk < hoje && !g.prox) continue; add(mkey(vk), g.valor); nFut++; if (!prim) { prim = vk; nPrim = k; } }
+    for (let k = g.max + 1; k <= g.de; k++) { const vk = vencParcFutura(c, v0, g.max, k); if (fat && vk < hoje && !g.prox) continue; add(mkey(vk), g.valor); nFut++; if (!prim) { prim = vk; nPrim = k; } }
     g.faltam = g.prox ? g.de - g.prox + 1 : nFut; if (!g.prox && nFut) { g.prox = nPrim; g.proxVenc = prim; }
   }
   return { total: Math.round(total * 100) / 100, usoLim: Math.round((total - foraLim) * 100) / 100, porMes, parcelas: [...grupos.values()].filter(g => g.faltam > 0).sort((a, b) => (a.proxVenc || '').localeCompare(b.proxVenc || '')) };

@@ -143,6 +143,8 @@ const r2 = v => Math.round(v * 100) / 100;
 const utilMC = iso => { const w = new Date(iso + 'T12:00:00Z').getUTCDay(); if (w === 0 || w === 6) return false; return diaUtil(iso) || ((w === 1 || w === 2) && /-0[23]-/.test(iso)); };
 const utilOuProx = iso => { let d = iso; for (let n = 0; n < 10 && !utilMC(d); n++) d = P.addDays(d, 1); return d; };
 // vencimento da linha: dia fixo do mês (no fim de semana ou feriado, vai para o próximo dia útil)
+// v69.5: vencimento da parcela k de uma compra a partir de outra (n0): no cartão por fatura usa o dia de vencimento do cartão (31 não vira 28)
+const vencParcFutura = (c, v0, n0, k) => { if (c && c.venc && cobraDe(c) === 'fatura') { const b = addMeses(v0.slice(0, 8) + '01', k - n0), [y, m] = b.split('-').map(Number); return P.iso(y, m, Math.min(c.venc, new Date(y, m, 0).getDate())); } return addMeses(v0, k - n0); };
 const vencLinha = (d0, dia, k) => { const b = addMeses(d0.slice(0, 8) + '01', k); const [y, m] = b.split('-').map(Number); return utilOuProx(P.iso(y, m, Math.min(dia, new Date(y, m, 0).getDate()))); };
 // 1ª parcela: o primeiro vencimento com pelo menos 10 dias depois da compra
 const primeiraLinha = (data, dia) => { for (let k = 0; k < 4; k++) { const v = vencLinha(data, dia, k); if (P.diffDias(v, data) >= 10) return v; } return vencLinha(data, dia, 2); };
