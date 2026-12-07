@@ -360,3 +360,6 @@ h1{font-weight:600}h2{font-weight:600;font-size:16px}.topo .ola{font-weight:600;
 
 /* V69.0: crédito em apps */
 .cxt{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;margin-top:8px;background:var(--soft);border-radius:10px;padding:7px 10px}.cxt.red{background:var(--redbg);color:var(--red)}
+
+/* V69.1 */
+.voltapg{display:inline-flex;align-items:center;gap:2px;margin:0 0 6px;padding:4px 0;font-weight:600}

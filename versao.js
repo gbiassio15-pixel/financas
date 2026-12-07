@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.0';
+const VERSAO = '69.1';
 const NOVIDADES = {
+  '69.1': [
+    'Tela da conta: Guardar mostra só os guardados ligados a essa conta (e o botão para criar outro). Conta sem guardado pergunta se você quer abrir um.',
+    'Guardado ligado a uma conta só guarda e resgata nessa conta.',
+    'Ver extrato a partir de uma conta, cartão ou crédito tem o botão “Voltar” para a tela de onde você veio.',
+    'O + muda conforme a tela: na tela de uma conta, oferece novo gasto e nova receita já nessa conta, nova conta e importar extrato.',
+  ],
   '69.0': [
     'Crédito em app e loja no formato dos cartões: limite, usado e disponível (e quando o limite foi conferido no app), dinheiro emprestado à parte, juros e IOF, e o que vence no mês com o selo. O Mercado Crédito aparece na mesma lista.',
     'Tocar no app abre a tela dele: Compras, Pagar, Limite e Vencimentos, os próximos vencimentos com a compra de cada um e o empréstimo do app.',

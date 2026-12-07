@@ -37,6 +37,7 @@ function toastDesfazer(msg, desfaz) { document.querySelectorAll('.toast').forEac
   if (desfaz) d.querySelector('button').onclick = () => { d.remove(); desfaz(); }; setTimeout(() => d.remove(), 4200); }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
+  if (b && b.closest('.nav')) { V.voltaPg = null; V.impConta = null; } // v69.1: navegar pela barra esquece o “voltar”
   if (b) { if (b.closest('.nav') && b.dataset.tab === 'ajustes' || b.hasAttribute('data-irajc')) V.maisSec = b.hasAttribute('data-irajc') ? (b.dataset.irajc || 'g-conta') : null; V.tab = b.dataset.tab; render(); window.scrollTo(0, 0); }
 });
 function render() {
@@ -1285,6 +1286,7 @@ document.addEventListener('click', e => {
 
 // ================= BOTÃO + =================
 function maisSheet() {
+  if (V.tab === 'ajustes' && /^conta:/.test(V.maisSec || '') && conta(V.maisSec.slice(6))) return maisContaSheet(conta(V.maisSec.slice(6)));
   V.maisAberto = true; renderNav();
   const row = (k, ic, t, sub) => `<button class="addrow" data-add="${k}">${icBox(ic, '#3F6B12', 40)}<div style="flex:1"><div class="t">${t}</div><div class="s">${sub}</div></div>${ti('chevron-right', 18)}</button>`;
   const hd = t => `<div class="tiny" style="font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin:14px 2px 6px">${t}</div>`;
@@ -1309,6 +1311,20 @@ function maisSheet() {
     else if (k === 'guardar') guardarSheet(); else if (k === 'importar') { V.tab = 'importar'; render(); window.scrollTo(0, 0); }
     else if (k === 'cartao') compraCartao(); else if (k === 'credapp') credAppSheet(); else if (k === 'pagdiv') editarTx(null, { sinal: -1, pagdiv: true });
     else if (k === 'fixa') { V.tab = 'fixas'; render(); editarFixa(null); } else if (k === 'divida') { V.tab = 'dividas'; render(); novaDividaSheet(); } else if (k === 'meta') { V.tab = 'metas'; render(); editarMeta(null); } });
+}
+// v69.1: o + muda conforme a tela. Na tela de uma conta: gasto e receita já nessa conta, nova conta e importar extrato.
+function maisContaSheet(c) {
+  V.maisAberto = true; renderNav();
+  const row = (k, ic, cor, t, sub) => `<button class="addrow" data-addc="${k}">${icBox(ic, cor, 40)}<div style="flex:1"><div class="t">${t}</div><div class="s">${sub}</div></div>${ti('chevron-right', 18)}</button>`;
+  const s = sheet(`<div class="row between" style="margin-bottom:6px"><b style="font-size:16px">${esc(c.nome)} · ${esc(pnome(c.dono))}</b><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button></div>
+    ${row('gasto', 'arrow-up-right', '#D6404A', 'Novo gasto', 'Sai desta conta')}
+    ${row('receita', 'arrow-down-left', '#3F8A14', 'Nova receita', 'Entra nesta conta')}
+    ${row('conta', 'building-bank', '#2F6DB5', 'Nova conta', 'Conta, guardado ou cartão, começando pelo banco')}
+    ${row('importar', 'file-upload', '#3F6B12', 'Importar extrato', 'OFX, CSV, PDF ou print')}`);
+  new MutationObserver((m, o) => { if (!document.body.contains(s)) { o.disconnect(); V.maisAberto = false; renderNav(); } }).observe(document.body, { childList: true });
+  s.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => { s.remove(); const k = b.dataset.addc;
+    if (k === 'gasto') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'receita') editarTx(null, { sinal: 1, conta: c.id });
+    else if (k === 'conta') novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
 }
 // escolher qual cartão (ou loja que cobra por fatura) e abrir a compra já nele
 function compraCartao() {
@@ -1351,8 +1367,9 @@ function credAppSheet() {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-mais]')) { if (document.querySelector('.sheetbg')) document.querySelectorAll('.sheetbg').forEach(x => x.remove()); else maisSheet(); } });
 // guardar ou resgatar do cofrinho / poupança / cotas
-function guardarSheet(cofreId, resgatar) {
-  const cofres = S.contas.filter(c => c.tipo === 'invest');
+function guardarSheet(cofreId, resgatar, daConta) {
+  // v69.1: aberto pela conta, só os guardados ligados a ela; guardado ligado a uma conta só mexe com ela
+  const cofres = S.contas.filter(c => c.tipo === 'invest' && ativa(c) && (!daConta || c.daConta === daConta));
   if (!cofres.length) { toast('Crie um cofrinho em Menu › Contas'); return; }
   let modo = resgatar ? -1 : 1, sel = cofreId || (cofres.find(c => c.dono === S.eu) || cofres[0]).id;
   const metas = S.metas || [];
@@ -1368,8 +1385,10 @@ function guardarSheet(cofreId, resgatar) {
     s.querySelectorAll('#gd-modo button').forEach(b => b.classList.toggle('on', +b.dataset.m === modo));
     s.querySelector('#gd-l1').textContent = modo > 0 ? 'Guardar em' : 'Resgatar de'; s.querySelector('#gd-l2').textContent = modo > 0 ? 'Saindo de' : 'Voltando para'; s.querySelector('#gd-ok').textContent = modo > 0 ? 'Guardar' : 'Resgatar';
     s.querySelector('#gd-cofres').innerHTML = cofres.map(c => { const sd = saldoConta(c); return `<div class="linha" data-cof="${c.id}" style="cursor:pointer;border:1.5px solid ${c.id === sel ? 'var(--vio)' : 'var(--line)'};border-radius:14px;padding:9px 11px;margin-bottom:6px;background:${c.id === sel ? 'var(--viobg)' : 'var(--card)'}">${icBox(c.capital ? 'coins' : 'pig-money', '#6D5FD9', 34)}<div class="mid"><div class="t">${esc(c.nome)} <span class="tiny">${esc(pnome(c.dono))}</span></div><div class="s">${sd != null ? 'Tem ' + esc(brl(sd)) : 'Saldo não informado'}${rendeuMes(c, mkey(today())) ? ' · rendeu ' + esc(brl(rendeuMes(c, mkey(today())))) + ' no mês' : ''}</div></div>${c.id === sel ? `<span style="color:var(--vio)">${ti('check', 18)}</span>` : ''}</div>`; }).join('');
+    if (daConta && modo > 0) s.querySelector('#gd-cofres').insertAdjacentHTML('beforeend', `<button type="button" class="btn sm full" id="gd-novo" style="margin:0 0 6px">${ti('plus', 15)} Criar outro guardado em ${esc((conta(daConta) || {}).nome || '')}</button>`);
+    if (s.querySelector('#gd-novo')) s.querySelector('#gd-novo').onclick = () => { const ct = conta(daConta); s.remove(); editarConta(null, 'conta', { tipo: 'invest', daConta, dono: ct ? ct.dono : S.eu }); };
     s.querySelectorAll('[data-cof]').forEach(x => x.onclick = () => { sel = x.dataset.cof; pinta(); });
-    const b = conta(sel), cs = S.contas.filter(x => x.tipo === 'conta').sort((a, z) => (a.id === b.daConta ? -1 : z.id === b.daConta ? 1 : 0)), atual = s.querySelector('#gd-c').value;
+    const b = conta(sel), cs = b.daConta && conta(b.daConta) ? [conta(b.daConta)] : S.contas.filter(x => x.tipo === 'conta').sort((a, z) => (a.id === b.daConta ? -1 : z.id === b.daConta ? 1 : 0)), atual = s.querySelector('#gd-c').value;
     s.querySelector('#gd-c').innerHTML = cs.map(x => `<option value="${x.id}" ${x.id === atual ? 'selected' : ''}>${esc(x.nome)} · ${esc(pnome(x.dono))}</option>`).join('');
     const m = metas.find(m => m.cofre === sel); s.querySelector('#gd-meta').innerHTML = m ? (() => { const g = progressoMeta(m); return `<div class="orig" style="background:var(--viobg);color:var(--vio)">${ti('target', 14, 'style="vertical-align:-2px"')} Meta “${esc(m.nome)}”: ${esc(brl(g.tem))} de ${esc(brl(m.alvo))}<div class="prog" style="background:#fff8"><i style="width:${Math.min(100, g.pct)}%;background:var(--vio)"></i></div></div>`; })() : '';
   };
@@ -2002,7 +2021,7 @@ function rLanc() {
   const rv = itensRevisar(V.mes);
   if (V.simples === undefined) { try { V.simples = !!localStorage.getItem('gema-simples'); } catch (x) { V.simples = false; } }
   const filtros = [/^mc:/.test(V.fConta) ? ['conta', 'Mercado Crédito ' + pnome(V.fConta.slice(3))] : /^g:/.test(V.fConta) ? ['conta', GRUPOS[V.fConta.slice(2)].nome] : V.fConta && conta(V.fConta) ? ['conta', conta(V.fConta).nome + ' ' + pnome(conta(V.fConta).dono)] : null, V.fCat ? ['cat', (V.fCat === '(sem)' ? 'Sem categoria' : V.fCat) + (V.fSub ? ' › ' + (V.fSub === '(sem)' ? 'sem subcategoria' : V.fSub) : '')] : null, V.fRec ? ['rec', V.fRec === '(sem)' ? 'Receita sem categoria' : V.fRec] : null].filter(Boolean);
-  $('#app').innerHTML = marcaTopo() + `<div class="topo"><div class="ola">Extrato</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-simples aria-label="Lista simples" style="box-shadow:none;background:${V.simples ? 'var(--soft)' : 'none'}">${ti('list-details', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
+  $('#app').innerHTML = marcaTopo() + `${V.voltaPg && V.fConta ? `<button class="linkbtn voltapg" data-voltapg>${ti('chevron-left', 16)} Voltar para ${esc(V.voltaPg.nome)}</button>` : ''}<div class="topo"><div class="ola">Extrato</div><div class="row" style="gap:6px"><button class="iconbtn" data-selab aria-label="Selecionar vários" style="box-shadow:none;background:${V.sel ? 'var(--soft)' : 'none'}">${ti('list-check', 20)}</button><button class="iconbtn" data-buscaab aria-label="Buscar" style="box-shadow:none;background:${V.buscaAb || V.busca ? 'var(--soft)' : 'none'}">${ti('search', 20)}</button><button class="iconbtn" data-simples aria-label="Lista simples" style="box-shadow:none;background:${V.simples ? 'var(--soft)' : 'none'}">${ti('list-details', 20)}</button><button class="iconbtn" data-filtros aria-label="Filtros" style="box-shadow:none;background:${V.fConta ? 'var(--soft)' : 'none'}">${ti('adjustments-horizontal', 20)}</button></div></div>
   ${V.buscaAb || V.busca ? `<div style="position:relative;margin-bottom:10px"><input class="f" id="busca" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar em todos os meses" value="${esc(V.busca)}" style="padding-left:36px;border-radius:99px"><span style="position:absolute;left:12px;top:11px;color:var(--tx3)">${ti('search', 17)}</span></div>` : ''}
   ${navMes()}
   ${resumoContaMes()}
@@ -2152,6 +2171,7 @@ function acaoSel(tipo) {
       t.upd = ag; n++; }
     s.remove(); fim(n + ' atualizado(s)' + (pul ? ` · ${pul} transferência(s) ligada(s) ficaram como estavam` : ''), snap); };
 }
+document.addEventListener('click', e => { if (!e.target.closest('[data-voltapg]') || !V.voltaPg) return; const v = V.voltaPg; V.voltaPg = null; limpaFiltros(); V.tab = v.tab; V.maisSec = v.sec; render(); window.scrollTo(0, 0); });
 document.addEventListener('click', e => {
   if (e.target.closest('[data-simples]')) { V.simples = !V.simples; try { localStorage.setItem('gema-simples', V.simples ? '1' : ''); } catch (x) {} render(); return; }
   if (e.target.closest('[data-selab]')) { V.sel = V.sel ? null : new Set(); render(); return; }

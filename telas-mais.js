@@ -1190,7 +1190,7 @@ P.parsePrint = function (texto, refYear, nomeArq, hoje) {
 // extrato sem movimento: o mês conta como importado (com o saldo do extrato)
 function extratoVazio(res, nome) {
   if (!res.inicio || res.formato !== 'OFX') return false;
-  const c = conta(adivinhaConta(res, nome)); if (!c || !['conta', 'beneficio', 'invest'].includes(c.tipo)) return false;
+  const c = conta((adivinhaConta(res, nome) || (V.impConta && conta(V.impConta) ? V.impConta : null))); if (!c || !['conta', 'beneficio', 'invest'].includes(c.tipo)) return false;
   if (!c.desde || res.inicio < c.desde) c.desde = res.inicio;
   if (res.saldo != null && !isNaN(res.saldo) && res.saldoData && (!c.saldoRef || res.saldoData >= c.saldoRef.data)) c.saldoRef = { valor: res.saldo, data: res.saldoData };
   c.upd = Date.now(); save(); toast(`${nome}: sem movimento no período. Mês registrado em ${c.nome}.`); return true;
@@ -1199,7 +1199,7 @@ function extratoVazio(res, nome) {
 function extratoVazioPrevia(res, nome) {
   const temSaldo = res.saldo != null && !isNaN(res.saldo);
   if (res.tipo === 'cartao' || !(temSaldo || (res.formato === 'OFX' && res.inicio))) return false;
-  V.imp = montaPrevia(res, adivinhaConta(res, nome), nome); V.imp.vazio = true; rImportar(); window.scrollTo(0, 0); return true;
+  V.imp = montaPrevia(res, (adivinhaConta(res, nome) || (V.impConta && conta(V.impConta) ? V.impConta : null)), nome); V.imp.vazio = true; rImportar(); window.scrollTo(0, 0); return true;
 }
 async function proximoDaFila() {
   const f = V.fila.shift(); if (!f) return;
@@ -1214,7 +1214,7 @@ async function proximoDaFila() {
     if (!res.rows.length && extratoVazio(res, f.name)) { V.imp = null; return V.fila.length ? proximoDaFila() : rImportar(); }
     if (!res.rows.length && extratoVazioPrevia(res, f.name)) return;
     if (!res.rows.length) { toast('Sem lançamentos em ' + f.name + '. Se o extrato estava zerado, está certo; se tinha movimento, o formato não foi reconhecido.'); V.imp = null; return V.fila.length ? proximoDaFila() : rImportar(); }
-    V.imp = montaPrevia(res, adivinhaConta(res, f.name), f.name);
+    V.imp = montaPrevia(res, (adivinhaConta(res, f.name) || (V.impConta && conta(V.impConta) ? V.impConta : null)), f.name);
   } catch (e) { console.error(e); toast('Não consegui ler ' + f.name + ': ' + (e.message || e)); V.imp = null; }
   rImportar(); window.scrollTo(0, 0);
 }
@@ -1234,7 +1234,7 @@ function mapearCSV(f, res) {
     s.remove();
     const sig = P.sigCSV(cols); aprendeLeitor('csv:' + sig, { csv: map, sig });
     const text = await f.text(); const r2 = P.parseCSV(text, map);
-    V.imp = montaPrevia(r2, adivinhaConta(r2, f.name), f.name); rImportar();
+    V.imp = montaPrevia(r2, (adivinhaConta(r2, f.name) || (V.impConta && conta(V.impConta) ? V.impConta : null)), f.name); rImportar();
   };
 }
 $('#fileIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; V.tab = 'importar'; renderNav(); V.fila = await preparaPrints(fs); proximoDaFila(); };
@@ -1911,7 +1911,7 @@ document.addEventListener('click', e => {
   const fm = e.target.closest('[data-cfmk]'); if (fm && /^cartao:/.test(V.maisSec || '')) { V.mes = fm.dataset.cfmk; render(); window.scrollTo(0, 0); return; }
   const b = e.target.closest('[data-ck4]'); if (!b || !/^cartao:/.test(V.maisSec || '') || V.tab !== 'ajustes') return;
   const c = conta(V.maisSec.slice(7)); if (!c) return; const k = b.dataset.ck4;
-  if (k === 'extrato') { limpaFiltros(); V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
+  if (k === 'extrato') { limpaFiltros(); V.voltaPg = { tab: 'ajustes', sec: V.maisSec, nome: c.nome }; V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
   else if (k === 'pagar') lancarPagamento(c, V.mes);
   else if (k === 'conc') detalheCartaoSheet(c, V.mes, 'con');
   else if (k === 'fat') faturasAntigasSheet(c);
@@ -2115,7 +2115,7 @@ function vencimentosSheet(c) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-cr4]'); if (!b || !/^credito:/.test(V.maisSec || '') || V.tab !== 'ajustes') return;
   const c = conta(V.maisSec.slice(8)); if (!c) return; const k = b.dataset.cr4;
-  if (k === 'compras') { limpaFiltros(); V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
+  if (k === 'compras') { limpaFiltros(); V.voltaPg = { tab: 'ajustes', sec: V.maisSec, nome: c.nome }; V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
   else if (k === 'pagar') lancarPagamento(c, V.mes);
   else if (k === 'limite') limiteLoja(c);
   else if (k === 'venc') vencimentosSheet(c);
@@ -2242,7 +2242,7 @@ function telaConta(c) {
 function abreContaPg(id) { const c = conta(id); if (!c) return; if (ehCart(c) && c.tipo !== 'cartao' && c.tipo !== 'loja') { detalheCartaoSheet(c); return; } document.querySelectorAll('.sheetbg').forEach(x => x.remove()); V.voltaConta = V.tab === 'ajustes' && V.maisSec ? V.maisSec : V.tab; V.tab = 'ajustes'; V.maisSec = (c.tipo === 'cartao' ? 'cartao:' : c.tipo === 'loja' ? 'credito:' : 'conta:') + id; render(); window.scrollTo(0, 0); }
 document.addEventListener('click', e => {
   const l = e.target.closest('[data-clanc]'); if (l) { e.stopPropagation(); editarTx(null, { sinal: -1, conta: l.dataset.clanc }); return; }
-  const x = e.target.closest('[data-cext]'); if (x) { e.stopPropagation(); limpaFiltros(); V.fConta = x.dataset.cext; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
+  const x = e.target.closest('[data-cext]'); if (x) { e.stopPropagation(); limpaFiltros(); V.voltaPg = V.tab === 'ajustes' && V.maisSec ? { tab: 'ajustes', sec: V.maisSec, nome: /^g-/.test(V.maisSec) ? ({ 'g-conta': 'Contas', 'g-cartao': 'Cartões', 'g-credito': 'Crédito em app e loja' })[V.maisSec] || 'Menu' : (conta(x.dataset.cext) || {}).nome } : null; V.fConta = x.dataset.cext; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); return; }
   if (e.target.closest('[data-difsaldo],[data-tab],[data-tx],button,a')) return;
   const pg = e.target.closest('[data-contapg]'); if (pg) abreContaPg(pg.dataset.contapg);
 });
@@ -2250,11 +2250,11 @@ document.addEventListener('click', e => { const r = e.target.closest('[data-reab
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-cat4]'); if (!b || !/^conta:/.test(V.maisSec || '') || V.tab !== 'ajustes') return;
   const c = conta(V.maisSec.slice(6)); if (!c) return; const k = b.dataset.cat4, cof = cofrinhosDe(c).filter(ativa);
-  if (k === 'extrato') { limpaFiltros(); V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
+  if (k === 'extrato') { limpaFiltros(); V.voltaPg = { tab: 'ajustes', sec: V.maisSec, nome: c.nome }; V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
   else if (k === 'conferir') baterSaldoSheet(c);
   else if (k === 'transf') editarTx(null, { sinal: 0, conta: c.id });
-  else if (k === 'resgatar') guardarSheet(c.id, true);
-  else if (k === 'guardar') { if (c.tipo === 'invest') guardarSheet(c.id); else if (cof.length) guardarSheet(cof[0].id); else editarConta(null, 'conta', { tipo: 'invest', daConta: c.id, dono: c.dono }); }
+  else if (k === 'resgatar') guardarSheet(c.id, true, c.daConta || undefined);
+  else if (k === 'guardar') { if (c.tipo === 'invest') guardarSheet(c.id, false, c.daConta || undefined); else if (cof.length) guardarSheet(cof[0].id, false, c.id); else confirma(`${c.nome} (${pnome(c.dono)}) ainda não tem onde guardar. Abrir um guardado (poupança, cofrinho, investimento) nesta conta?`, () => editarConta(null, 'conta', { tipo: 'invest', daConta: c.id, dono: c.dono }), 'Abrir guardado', false); }
 });
 // ---- Menu › Crédito em app e loja: um cartão para cada crédito (o Mercado Crédito entra aqui); tocar abre limite, vencimento, melhor dia, juros e próximos vencimentos
 function listaCredito(L) {
@@ -2485,7 +2485,7 @@ function menuSheet() {
 }
 // ir para uma tela a partir do Menu (ou de um aviso do Início): sec = seção do Mais; tab = tela; act = ação
 function menuIr(ir) {
-  const [k, v] = ir.split(':');
+  const [k, v] = ir.split(':'); V.voltaPg = null;
   document.querySelectorAll('.sheetbg').forEach(x => x.remove());
   if (k === 'act') { if (v === 'zerar') apagarDados(); else if (v === 'recomecar') recomecarSheet(); return; }
   if (k === 'sec') { V.tab = 'ajustes'; V.maisSec = v; }
