@@ -1287,6 +1287,7 @@ document.addEventListener('click', e => {
 // ================= BOTÃO + =================
 function maisSheet() {
   if (V.tab === 'ajustes' && /^conta:/.test(V.maisSec || '') && conta(V.maisSec.slice(6))) return maisContaSheet(conta(V.maisSec.slice(6)));
+  if (V.tab === 'ajustes' && /^cartao:/.test(V.maisSec || '') && conta(V.maisSec.slice(7))) return maisCartaoSheet(conta(V.maisSec.slice(7)));
   V.maisAberto = true; renderNav();
   const row = (k, ic, t, sub) => `<button class="addrow" data-add="${k}">${icBox(ic, '#3F6B12', 40)}<div style="flex:1"><div class="t">${t}</div><div class="s">${sub}</div></div>${ti('chevron-right', 18)}</button>`;
   const hd = t => `<div class="tiny" style="font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin:14px 2px 6px">${t}</div>`;
@@ -1325,6 +1326,21 @@ function maisContaSheet(c) {
   s.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => { s.remove(); const k = b.dataset.addc;
     if (k === 'gasto') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'receita') editarTx(null, { sinal: 1, conta: c.id });
     else if (k === 'conta') novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
+}
+// v69.2: o + na tela do cartão: compra já no cartão, pagar fatura, importar fatura e novo cartão
+function maisCartaoSheet(c) {
+  V.maisAberto = true; renderNav();
+  const d = dadosCartao(c, V.mes), nm = MES[+V.mes.slice(5) - 1].toLowerCase(), f = d.f;
+  const row = (k, ic, cor, t, sub) => `<button class="addrow" data-addk="${k}">${icBox(ic, cor, 40)}<div style="flex:1"><div class="t">${t}</div><div class="s">${sub}</div></div>${ti('chevron-right', 18)}</button>`;
+  const s = sheet(`<div class="row between" style="margin-bottom:6px"><b style="font-size:16px">${esc(c.nome)} · ${esc(pnome(c.dono))}</b><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button></div>
+    ${row('compra', 'shopping-cart', '#D6404A', 'Nova compra', 'Já neste cartão, na fatura certa')}
+    ${row('pagar', 'credit-card-pay', '#3F8A14', 'Pagar fatura', f && f.falta > 0.009 ? 'Fatura de ' + nm + ' · falta ' + esc(brl(f.falta)) : 'Escolher a fatura')}
+    ${row('importar', 'file-upload', '#3F6B12', 'Importar fatura', 'OFX, CSV, PDF ou print')}
+    ${row('novo', 'building-bank', '#2F6DB5', 'Novo cartão', 'Começando pelo banco')}`);
+  new MutationObserver((m, o) => { if (!document.body.contains(s)) { o.disconnect(); V.maisAberto = false; renderNav(); } }).observe(document.body, { childList: true });
+  s.querySelectorAll('[data-addk]').forEach(b => b.onclick = () => { s.remove(); const k = b.dataset.addk;
+    if (k === 'compra') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'pagar') lancarPagamento(c, V.mes);
+    else if (k === 'novo') novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
 }
 // escolher qual cartão (ou loja que cobra por fatura) e abrir a compra já nele
 function compraCartao() {

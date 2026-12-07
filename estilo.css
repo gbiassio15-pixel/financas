@@ -363,3 +363,5 @@ h1{font-weight:600}h2{font-weight:600;font-size:16px}.topo .ola{font-weight:600;
 
 /* V69.1 */
 .voltapg{display:inline-flex;align-items:center;gap:2px;margin:0 0 6px;padding:4px 0;font-weight:600}
+.cfl{width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.cfl svg{color:var(--tx3);flex:none}

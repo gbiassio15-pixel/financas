@@ -1,6 +1,13 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.1';
+const VERSAO = '69.2';
 const NOVIDADES = {
+  '69.2': [
+    'Tela do cartão: “Conciliar” virou “Ligar pagamentos”, só com os pagamentos para ligar, os já ligados e as faturas pagas sem pagamento no app.',
+    'Tocar num mês do histórico abre a fatura daquele mês: pagamentos, juros, conferir com o banco, ver compras e pagar o que falta.',
+    'Botão Limite no lugar de Faturas: quanto está usado e o que ocupa o limite. O aviso “Passou do limite · Ver” abre essa tela.',
+    'Histórico de faturas mostra os juros e multa do ano e o “Refazer a situação”.',
+    'O + na tela do cartão: nova compra, pagar fatura, importar fatura e novo cartão.',
+  ],
   '69.1': [
     'Tela da conta: Guardar mostra só os guardados ligados a essa conta (e o botão para criar outro). Conta sem guardado pergunta se você quer abrir um.',
     'Guardado ligado a uma conta só guarda e resgata nessa conta.',

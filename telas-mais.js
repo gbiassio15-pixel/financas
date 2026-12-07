@@ -1862,9 +1862,9 @@ function linhaFatura(c, d, mk) {
   const pago = r2(f.total - f.falta);
   return `<div class="cfat"><div><div class="tiny">Fatura de ${nm}${f.venc ? ' · vence ' + esc(dshort(f.venc)) : ''}</div><b>${esc(brl(f.total))}</b>${f.st === 'parcial' ? `<div class="tiny">pago ${esc(brl(pago))} · falta <b>${esc(brl(f.falta))}</b></div>` : ''}</div>${seloFat(f)}</div>`;
 }
-function avisosCartao(c, d) {
+function avisosCartao(c, d, naTela) {
   const A = [];
-  if (d.lim && d.disp < -0.004) A.push(`<div class="cav red" data-contapg="${c.id}"><span>Passou ${esc(brl(-d.disp))} do limite</span><b>Ver</b></div>`);
+  if (d.lim && d.disp < -0.004) A.push(`<div class="cav red" ${naTela ? 'data-ck4="limite"' : `data-contapg="${c.id}"`}><span>Passou ${esc(brl(-d.disp))} do limite</span><b>Ver</b></div>`);
   if (!d.pag) A.push(`<div class="cav amb" data-editconta="${c.id}"><span>Conta que paga: a definir</span><b>Escolher</b></div>`);
   return A.join('');
 }
@@ -1896,25 +1896,28 @@ function telaCartao(c) {
   return `${navMes(false)}
   <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc(pnome(c.dono))}${c.final ? ' · final ' + esc(c.final) : ''}</div><div class="s">${bandeiraMini(c) || 'cartão de crédito'}${c.fech ? ' · fecha dia ' + c.fech : ''}${c.venc ? ' · vence dia ' + c.venc : ''}</div></div></div>
     ${quadroLimite(d)}${linhaFatura(c, d, mk)}</div>
-  ${avisosCartao(c, d)}
-  <div class="cat4s c5">${at('extrato', 'list', 'Extrato')}${at('pagar', 'credit-card-pay', 'Pagar')}${at('conc', 'link', 'Conciliar')}${at('fat', 'file-invoice', 'Faturas')}${at('antec', 'bolt', 'Antecipar')}</div>
+  ${avisosCartao(c, d, true)}
+  <div class="cat4s c5">${at('extrato', 'list', 'Extrato')}${at('pagar', 'credit-card-pay', 'Pagar')}${at('ligar', 'link', 'Ligar pagam.')}${at('limite', 'chart-donut-3', 'Limite')}${at('antec', 'bolt', 'Antecipar')}</div>
   ${d.A.parcelas.length ? `<div class="card" style="padding:12px 14px 6px"><b>Parcelas que vêm</b>${d.A.parcelas.slice(0, 6).map(g => `<div class="cmr" style="padding:8px 0;border-top:1px solid var(--line)"><span><span style="color:var(--tx);font-weight:500">${esc(g.nome)}</span><br><span class="tiny">${g.prox ? g.prox + ' de ' + g.de : ''}${g.proxVenc ? ' · próxima ' + esc(dshort(g.proxVenc)) : ''} · faltam ${g.faltam}</span></span><span style="text-align:right"><b>${esc(brl(g.valor))}</b><br><button class="linkbtn" data-antec="${esc(g.compra || 'u:' + g.maxT.id)}" style="font-size:12px">antecipar</button></span></div>`).join('')}
     <div class="tiny" style="padding:8px 0">Próximos meses: ${Object.entries(d.A.porMes).filter(([m]) => m > mkey(today())).sort().slice(0, 4).map(([m, v]) => MESC[+m.slice(5) - 1] + ' ' + brl(v)).join(' · ') || '—'}</div></div>` : ''}
   <div class="card" style="padding:12px 14px 6px"><div class="row between"><b>Compras de ${nm}</b><button class="linkbtn" data-ck4="extrato">Ver extrato</button></div>
     ${compras.length ? compras.slice(0, 8).map(t => itemTx(t)).join('') + (compras.length > 8 ? `<div class="tiny" style="padding:8px 0">e mais ${compras.length - 8} no extrato</div>` : '') : `<p class="small muted" style="margin:6px 0 10px">Nenhuma compra na fatura de ${nm}.</p>`}</div>
   ${anos.length ? `<div class="card" style="padding:12px 14px 6px"><div class="row between"><b>Faturas de ${ano}</b><div class="row" style="gap:6px">${anos.map(a => `<button class="chip ${a === ano ? 'on' : ''}" data-cano="${a}">${a}</button>`).join('')}</div></div>
-    ${d.F.filter(f => f.mk.slice(0, 4) === ano).map(f => `<div class="cfl" data-cfmk="${f.mk}"><span>${MES[+f.mk.slice(5) - 1]}</span><b>${esc(brl(f.total))}</b>${seloFat(f)}</div>`).join('')}</div>` : ''}
+    ${(j => j > 0.004 ? `<div class="tiny" style="padding:2px 0 6px">Juros e multa em ${ano}: <b style="color:var(--red)">${esc(brl(j))}</b></div>` : '')(r2(d.F.filter(f => f.mk.slice(0, 4) === ano).reduce((a, f) => a + f.jur, 0)))}
+    ${d.F.filter(f => f.mk.slice(0, 4) === ano).map(f => `<button class="cfl" data-cfmk="${f.mk}"><span>${MES[+f.mk.slice(5) - 1]}</span><b>${esc(brl(f.total))}</b>${seloFat(f)}${ti('chevron-right', 16)}</button>`).join('')}
+    <button class="linkbtn" data-ck4="refaz" style="padding:10px 0 8px">Refazer a situação (paga ou em aberto)</button></div>` : ''}
   <p class="tiny" style="text-align:center">Limite, datas, bandeira e conta que paga: no lápis.</p>`;
 }
 document.addEventListener('click', e => {
   const ca = e.target.closest('[data-cano]'); if (ca) { V.cAno = ca.dataset.cano; render(); return; }
-  const fm = e.target.closest('[data-cfmk]'); if (fm && /^cartao:/.test(V.maisSec || '')) { V.mes = fm.dataset.cfmk; render(); window.scrollTo(0, 0); return; }
+  const fm = e.target.closest('[data-cfmk]'); if (fm && /^cartao:/.test(V.maisSec || '')) { const c = conta(V.maisSec.slice(7)); if (c) faturaMesSheet(c, fm.dataset.cfmk); return; }
   const b = e.target.closest('[data-ck4]'); if (!b || !/^cartao:/.test(V.maisSec || '') || V.tab !== 'ajustes') return;
   const c = conta(V.maisSec.slice(7)); if (!c) return; const k = b.dataset.ck4;
   if (k === 'extrato') { limpaFiltros(); V.voltaPg = { tab: 'ajustes', sec: V.maisSec, nome: c.nome }; V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); }
   else if (k === 'pagar') lancarPagamento(c, V.mes);
-  else if (k === 'conc') detalheCartaoSheet(c, V.mes, 'con');
-  else if (k === 'fat') faturasAntigasSheet(c);
+  else if (k === 'ligar') ligarPagSheet(c);
+  else if (k === 'limite') limiteSheet(c);
+  else if (k === 'refaz') refazSituacaoSheet(c);
   else if (k === 'antec') { const G = abertoCartao(c).parcelas.filter(g => g.faltam > 0); if (!G.length) { toast('Nenhuma compra parcelada com parcelas para vir'); return; } if (G.length === 1) antecipaSheet(c, G[0]); else escolheAntecipar(c, G); }
 });
 document.addEventListener('click', e => { const b = e.target.closest('[data-antec]'); if (!b || !/^cartao:/.test(V.maisSec || '')) return; e.stopPropagation(); const c = conta(V.maisSec.slice(7)), k = b.dataset.antec; const g = abertoCartao(c).parcelas.find(g => (g.compra || 'u:' + g.maxT.id) === k); if (g) antecipaSheet(c, g); });
@@ -2679,7 +2682,7 @@ function jurosSheet(c, mk) {
   const sh = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Juros · ${esc(c.nome)} · ${esc(nmMes(mk))}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     ${L.map(bloco).join('')}<div class="tiny">O juros é a parte do pagamento que não corresponde a nenhuma compra. Nada é lançado sem você tocar.</div>
     <button class="btn full" data-fechar style="margin-top:12px">Fechar</button>`);
-  const volta = () => { sh.remove(); save(); render(); faturasAntigasSheet(c); };
+  const volta = () => { sh.remove(); save(); render(); faturaMesSheet(c, mk); };
   const novo = (x, tipo) => { const ag = Date.now(), pg = x.pg, atraso = !!(f.venc && pg.data > f.venc), nm = x.meses.length ? ' – fatura de ' + x.meses.map(m => nmMes(m).toLowerCase()).join(' e ') : '';
     S.tx.push(tipo === 'j' ? { id: c.id + '|juros|' + pg.id + '|' + uid(), conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: (atraso ? 'Juros e multa por atraso – ' : 'Juros e multa – ') + c.nome, nome: (atraso ? 'Juros e multa por atraso' : 'Juros e multa') + nm, valor: -x.dif, tipo: 'despesa', cat: cn('div'), sub: 'Juros e multas', juros: pg.id, manual: true, criado: ag, upd: ag }
       : { id: c.id + '|desc|' + pg.id + '|' + uid(), conta: c.id, data: pg.data, pagoEm: pg.data, pagoPor: pg.id, desc: 'Desconto por pagar adiantado – ' + c.nome, nome: 'Desconto por pagar adiantado', valor: -x.dif, tipo: 'neutro', cat: 'Descontos e cashback', sub: '', manual: true, criado: ag, upd: ag }); };
@@ -2692,7 +2695,7 @@ function jurosSheet(c, mk) {
 function ligarVariasSheet(pg, c, mk0) {
   const nomeMes = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== today().slice(0, 4) ? ' ' + m.slice(0, 4) : '');
   const F = resumoFaturas(c).filter(f => f.st !== 'paga').sort((a, b) => a.mk.localeCompare(b.mk)), V = r2(-pg.valor);
-  if (!F.length) { toast('Nenhuma fatura em aberto neste cartão'); faturasAntigasSheet(c); return; }
+  if (!F.length) { toast('Nenhuma fatura em aberto neste cartão'); ligarPagSheet(c); return; }
   const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Ligar pagamento · ${esc(c.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
     <div class="small"><b>${esc(brl(V))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div>
     <p class="tiny">Marque todas as faturas que este pagamento cobre. Se sobrar, vira juros e multa; se faltar um pouco, vira desconto. Você confirma antes.</p>
@@ -2705,12 +2708,12 @@ function ligarVariasSheet(pg, c, mk0) {
       (!n ? '<div class="tiny">Marque ao menos uma fatura.</div>' : dif > 0.009 ? `<div class="row between small" style="color:var(--red)"><span>Sobra: vira juros e multa</span><b>${esc(brl(dif))}</b></div>` : dif < -0.009 && -dif <= tolDesc(T) ? `<div class="row between small" style="color:var(--grn)"><span>Falta: vira desconto</span><b>${esc(brl(-dif))}</b></div>` : dif < -0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Pagamento parcial, faltam</span><b>${esc(brl(-dif))}</b></div>` : '<div class="tiny" style="color:var(--grn)">Valor exato.</div>'); };
   s.addEventListener('change', calc); calc();
   s.querySelector('#lv-ok').onclick = () => { const m = sel().map(x => x.dataset.lvm); if (!m.length) { toast('Marque ao menos uma fatura'); return; }
-    const r = ligaPagamento(pg, c, m); s.remove(); render(); toast(avisoLigacao(r)); faturasAntigasSheet(c); };
+    const r = ligaPagamento(pg, c, m); s.remove(); render(); toast(avisoLigacao(r)); ligarPagSheet(c); };
 }
 // v68.3: "Lançar o pagamento" não cria um segundo pagamento quando o extrato já tem um que combina: leva para ligar o que já existe
 function lancarPagamento(c, mk) {
   const cand = sugestoesLigar(c).find(x => x.f && x.f.mk === mk);
-  if (cand) { toast('O extrato já tem esse pagamento de ' + brl(-cand.pg.valor) + ' (' + dshort(cand.pg.data) + '). Ligue-o em vez de lançar outro.'); faturasAntigasSheet(c); return; }
+  if (cand) { toast('O extrato já tem esse pagamento de ' + brl(-cand.pg.valor) + ' (' + dshort(cand.pg.data) + '). Ligue-o em vez de lançar outro.'); ligarPagSheet(c); return; }
   pagarFaturaSheet(c, mk);
 }
 function desligaPagamento(pg) {
@@ -2720,13 +2723,15 @@ function desligaPagamento(pg) {
   save();
 }
 function avisoLigacao(r) { return r.falta > 0.009 ? 'Ligado. O total do banco bate com o pagamento: faltam ' + brl(r.falta) + ' em compras no app (não foi lançado como juros).' : r.desc > 0.009 ? 'Ligado. Diferença de ' + brl(r.desc) + ' virou desconto. Se não foi, toque no pagamento para corrigir.' : r.juros > 0.009 ? 'Ligado. Diferença de ' + brl(r.juros) + ' virou juros e multa. Se não foi, toque no pagamento para corrigir.' : r.parcial > 0.009 ? 'Ligado como pagamento parcial: faltam ' + brl(r.parcial) + '.' : 'Pagamento ligado à fatura.'; }
-function faturasAntigasSheet(c) {
-  const hoje = today(), F = resumoFaturas(c), sug = sugestoesLigar(c), nomeMes = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== hoje.slice(0, 4) ? ' ' + m.slice(0, 4) : '');
+// v69.2: a fatura de um mês (tocar no histórico da tela do cartão): o que antes ficava, de todos os meses, no botão Faturas
+const nomeMesF = m => MES[+m.slice(5) - 1] + (m.slice(0, 4) !== today().slice(0, 4) ? ' ' + m.slice(0, 4) : '');
+function faturaMesSheet(c, mk) {
+  const F = resumoFaturas(c), f = F.find(x => x.mk === mk), nomeMes = nomeMesF;
+  if (!f) { toast('Sem fatura em ' + nomeMes(mk).toLowerCase()); return; }
   const cor = { paga: 'var(--grn)', parcial: 'var(--amb)', atrasada: 'var(--red)', aberta: 'var(--tx3)' }, rot = { paga: 'Paga', parcial: 'Parcial', atrasada: 'Atrasada', aberta: 'Em aberto' };
-  const totJur = r2(F.reduce((a, f) => a + f.jur, 0)), ano = hoje.slice(0, 4), jurAno = r2(F.filter(f => f.mk.startsWith(ano)).reduce((a, f) => a + f.jur, 0));
   const conf = c.confere || {};
   const linha = f => { const cv = conf[f.mk], dc = cv != null ? r2(f.total - f.desc + f.jur - cv) : null;
-    return `<div class="card" style="margin:8px 0;padding:10px 12px" data-fmes="${f.mk}"><div class="row between"><b>${esc(nomeMes(f.mk))}</b><span class="small" style="font-weight:700;color:${cor[f.st]}">${rot[f.st]}</span></div>
+    return `<div class="card" style="margin:8px 0;padding:10px 12px"><div class="row between"><b>${esc(nomeMes(f.mk))}</b><span class="small" style="font-weight:700;color:${cor[f.st]}">${rot[f.st]}</span></div>
       <div class="row between small" style="margin-top:4px"><span>Fatura</span><b>${esc(brl(f.total))}</b></div>
       ${f.pgs.map(p => { const v = f.pv[p.id] || 0, cp = conta(p.conta) || {}, tot = Math.abs(p.valor); return `<div class="row between small"><span>Pago em ${esc(dshort(p.data))} · ${esc(ehCart(cp) ? 'crédito na fatura' : cp.nome || '')}${f.venc && p.data < f.venc && f.pgs.length > 1 && p !== f.pgs[f.pgs.length - 1] ? ' (adiantado)' : ''}${tot - v > 0.009 ? ' · parte de ' + esc(brl(tot)) : ''}</span><b>${esc(brl(v))}</b></div>${p.fatura && p.fatura.compras > 0 && !p.fatura.juros && Math.abs(tot - p.fatura.compras) > 0.009 && live().filter(t => t.pagoPor === p.id).map(mesDe).sort().pop() === f.mk ? `<div class="tiny" style="color:var(--amb)">Do pagamento de ${esc(brl(tot))}, ${esc(brl(p.fatura.compras))} bate com compras; ${esc(brl(r2(tot - p.fatura.compras)))} sem compra correspondente (juros, tarifa ou compra que faltou importar?).</div>` : ''}`; }).join('')}
       ${f.st !== 'paga' && f.pagoBanco > 0.009 ? `<div class="row between small" style="color:var(--amb)"><span>Falta pagar</span><b>${esc(brl(Math.max(0, f.total - f.pagoBanco)))}</b></div>` : ''}
@@ -2736,20 +2741,47 @@ function faturasAntigasSheet(c) {
       <div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="tiny" style="flex:1">Total no app do banco</span><input class="f" data-conf="${f.mk}" inputmode="decimal" placeholder="R$" value="${cv != null ? String(cv).replace('.', ',') : ''}" style="width:110px;padding:6px 8px;margin:0"></div>
       ${dc != null ? (Math.abs(dc) < 0.01 ? `<div class="tiny" style="color:var(--grn)">Bate com o banco.</div>` : `<div class="tiny" style="color:var(--red)">Diferença de ${esc(brl(Math.abs(dc)))}: ${dc > 0 ? 'o app tem a mais (compra repetida?)' : 'falta lançar compra'}.</div>`) : ''}
       <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${f.pgs.length ? `<button class="btn sm" data-fjur="${f.mk}">${ti('adjustments-horizontal', 15)} Calcular juros</button>` : ''}<button class="btn sm" data-fver="${f.mk}">${ti('list-details', 15)} Ver compras</button>${f.pgs.length ? `<button class="btn sm" data-fdes="${f.pgs[0].id}">Desligar pagamento</button>` : ''}</div></div>`; };
-  const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Faturas · ${esc(c.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
-    <div class="grid2"><div class="mini2"><div class="k">Juros e multa no ano</div><div class="v">${esc(brl(jurAno))}</div></div><div class="mini2"><div class="k">Juros e multa total</div><div class="v">${esc(brl(totJur))}</div></div></div>
-    ${sug.length ? `<div class="grupo-t">Pagamentos para ligar</div>${sug.map(({ pg, f }, i) => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small"><b>${esc(brl(-pg.valor))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div>${f ? `<div class="tiny">Parece a fatura de ${esc(nomeMes(f.mk))} (${esc(brl(f.total))})</div>` : '<div class="tiny">Escolha a(s) fatura(s) que este pagamento cobre.</div>'}<div class="row" style="gap:8px;margin-top:6px">${f ? `<button class="btn sm pri" data-flig="${i}">Ligar</button>` : ''}<button class="btn sm ${f ? '' : 'pri'}" data-fmult="${i}">${f ? 'Várias faturas' : 'Escolher faturas'}</button></div></div>`).join('')}` : ''}
-    <button class="btn sm full" id="f-refaz" style="margin-top:10px">${ti('refresh', 15)} Refazer a situação (paga ou em aberto)</button>
-    <div class="grupo-t">Faturas</div>${F.length ? F.map(linha).join('') : '<div class="card empty small">Sem faturas neste cartão.</div>'}
-    <button class="btn full" data-fechar style="margin-top:10px">Fechar</button>`);
-  s.querySelectorAll('[data-conf]').forEach(i => i.onchange = () => { const v = i.value.trim() ? Math.abs(P.money(i.value)) : null; c.confere = Object.assign({}, c.confere || {}); if (v == null) delete c.confere[i.dataset.conf]; else c.confere[i.dataset.conf] = v; c.upd = Date.now(); save(); s.remove(); faturasAntigasSheet(c); });
-  s.querySelectorAll('[data-flig]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.flig]; const r = ligaPagamento(pg, c, f.mk); s.remove(); render(); toast(avisoLigacao(r)); faturasAntigasSheet(c); });
-  s.querySelectorAll('[data-fmult]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.fmult]; s.remove(); ligarVariasSheet(pg, c, f && f.mk); });
+  const s = sheet(`<div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Fatura de ${esc(nomeMes(mk).toLowerCase())}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0">${esc(c.nome)} · ${esc(pnome(c.dono))}${f.venc ? ' · vence ' + esc(dshort(f.venc)) : ''}</p>
+    ${linha(f)}
+    ${f.st !== 'paga' && f.falta > 0.009 ? `<button class="btn pri full" id="fm-pagar" style="padding:14px">${ti('credit-card-pay', 16)} Pagar o que falta (${esc(brl(f.falta))})</button>` : ''}`);
+  const reabre = () => { s.remove(); render(); faturaMesSheet(c, mk); };
+  s.querySelectorAll('[data-conf]').forEach(i => i.onchange = () => { const v = i.value.trim() ? Math.abs(P.money(i.value)) : null; c.confere = Object.assign({}, c.confere || {}); if (v == null) delete c.confere[i.dataset.conf]; else c.confere[i.dataset.conf] = v; c.upd = Date.now(); save(); reabre(); });
   s.querySelectorAll('[data-fjur]').forEach(b => b.onclick = () => { s.remove(); jurosSheet(c, b.dataset.fjur); });
-  s.querySelectorAll('[data-fdes]').forEach(b => b.onclick = () => { const pg = S.tx.find(x => x.id === b.dataset.fdes); if (pg) desligaPagamento(pg); s.remove(); render(); toast('Pagamento desligado da fatura'); faturasAntigasSheet(c); });
+  s.querySelectorAll('[data-fdes]').forEach(b => b.onclick = () => { const pg = S.tx.find(x => x.id === b.dataset.fdes); if (pg) desligaPagamento(pg); reabre(); toast('Pagamento desligado da fatura'); });
   s.querySelectorAll('[data-flanc]').forEach(b => b.onclick = () => { s.remove(); lancarPagamento(c, b.dataset.flanc); });
-  s.querySelector('#f-refaz').onclick = () => { s.remove(); refazSituacaoSheet(c); };
-  s.querySelectorAll('[data-fver]').forEach(b => b.onclick = () => { const mk = b.dataset.fver; s.remove(); limpaFiltros(); V.fConta = c.id; V.mes = mk; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); });
+  if (s.querySelector('#fm-pagar')) s.querySelector('#fm-pagar').onclick = () => { s.remove(); lancarPagamento(c, mk); };
+  s.querySelectorAll('[data-fver]').forEach(b => b.onclick = () => { s.remove(); limpaFiltros(); V.voltaPg = V.tab === 'ajustes' && V.maisSec ? { tab: 'ajustes', sec: V.maisSec, nome: c.nome } : null; V.fConta = c.id; V.mes = mk; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); });
+}
+// v69.2: Ligar pagamentos (era Conciliar): os pagamentos dos extratos que faltam ligar, os já ligados e as faturas pagas sem pagamento no app
+function ligarPagSheet(c) {
+  const F = resumoFaturas(c), sug = sugestoesLigar(c), nomeMes = nomeMesF, lig = F.filter(f => f.pgs.length).sort((a, b) => b.mk.localeCompare(a.mk)), sem = F.filter(f => f.semLanc);
+  const s = sheet(`<div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Ligar pagamentos</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 4px">${esc(c.nome)} · ${esc(pnome(c.dono))}. Pagamentos dos extratos que ainda não estão ligados a uma fatura; o app sugere a fatura pelo valor e pela data.</p>
+    <div class="grupo-t">Para ligar</div>${sug.length ? sug.map(({ pg, f }, i) => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small"><b>${esc(brl(-pg.valor))}</b> em ${esc(dshort(pg.data))} · ${esc((conta(pg.conta) || {}).nome || '')}</div>${f ? `<div class="tiny">Sugestão: fatura de ${esc(nomeMes(f.mk).toLowerCase())} (${esc(brl(f.total))})</div>` : '<div class="tiny">Escolha a(s) fatura(s) que este pagamento cobre.</div>'}<div class="row" style="gap:8px;margin-top:6px">${f ? `<button class="btn sm pri" data-flig="${i}">${ti('link', 14)} Ligar a ${esc(nomeMes(f.mk).toLowerCase())}</button>` : ''}<button class="btn sm ${f ? '' : 'pri'}" data-fmult="${i}">${f ? 'Outra ou várias faturas' : 'Escolher faturas'}</button></div></div>`).join('') : '<div class="card empty small" style="margin:6px 0">Nenhum pagamento esperando para ligar.</div>'}
+    ${lig.length ? `<div class="grupo-t">Já ligados</div><div class="menu">${lig.slice(0, 12).map(f => `<button class="linha" data-lpf="${f.mk}" style="width:100%;text-align:left"><div class="mid"><div class="t">${esc(nomeMes(f.mk))} · pago ${esc(f.pgs.map(p => dshort(p.data)).join(', '))}</div><div class="s">${esc([...new Set(f.pgs.map(p => { const cp = conta(p.conta) || {}; return ehCart(cp) ? 'crédito na fatura' : cp.nome || ''; }))].join(', '))}</div></div><b class="small">${esc(brl(r2(f.pgs.reduce((a, p) => a + (f.pv[p.id] || 0), 0))))}</b>${ti('chevron-right', 16)}</button>`).join('')}</div>` : ''}
+    ${sem.length ? `<div class="grupo-t">Pagas sem pagamento no app</div>${sem.map(f => `<div class="card" style="margin:6px 0;padding:10px 12px"><div class="small">${esc(nomeMes(f.mk))} · ${esc(brl(f.total))}</div><div class="tiny">${f.semLanc === f.n ? 'Paga' : f.semLanc + ' compra(s) pagas'}, mas o pagamento saiu antes dos extratos importados ou de conta não cadastrada.</div><button class="btn sm" data-flanc="${f.mk}" style="margin-top:6px">${ti('plus', 14)} Lançar pagamento</button></div>`).join('')}` : ''}`);
+  s.querySelectorAll('[data-flig]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.flig]; const r = ligaPagamento(pg, c, f.mk); s.remove(); render(); toast(avisoLigacao(r)); ligarPagSheet(c); });
+  s.querySelectorAll('[data-fmult]').forEach(b => b.onclick = () => { const { pg, f } = sug[+b.dataset.fmult]; s.remove(); ligarVariasSheet(pg, c, f && f.mk); });
+  s.querySelectorAll('[data-lpf]').forEach(b => b.onclick = () => { s.remove(); faturaMesSheet(c, b.dataset.lpf); });
+  s.querySelectorAll('[data-flanc]').forEach(b => b.onclick = () => { s.remove(); lancarPagamento(c, b.dataset.flanc); });
+}
+// v69.2: Limite (botão da tela do cartão e o aviso “Passou do limite”): quanto está usado e o que ocupa o limite
+function limiteSheet(c) {
+  const d = dadosCartao(c, V.mes), hm = mkey(today()), M = Object.entries(d.A.porMes).filter(([, v]) => Math.abs(v) > 0.004).sort(), aj = r2(d.us - d.A.total);
+  const s = sheet(`<div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Limite</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 8px">${esc(c.nome)} · ${esc(pnome(c.dono))}</p>
+    <div class="card" style="padding:14px 16px;margin:0"><div class="ctri"><div><span>Limite</span><b>${d.lim ? esc(brl(d.lim)) : '—'}</b></div><div style="text-align:center"><span>Usado</span><b>${esc(brl(d.us))}</b></div><div style="text-align:right"><span>Disponível</span><b class="${d.lim && d.disp < 0 ? 'neg' : 'pos'}">${d.lim ? (d.disp < 0 ? '− ' : '') + esc(brl(Math.abs(d.disp))) : '—'}</b></div></div>
+      ${d.lim ? `<div class="limbar ${d.pc >= 100 ? 'cheio' : d.pc >= 80 ? 'alto' : ''}" style="margin:10px 0 4px"><i style="width:${Math.min(100, d.pc)}%"></i></div>` : '<div class="tiny" style="margin-top:6px">Sem limite anotado: anote no lápis para o app avisar quando passar.</div>'}
+      ${d.lim && d.disp < -0.004 ? `<div class="small" style="color:var(--red);margin-top:6px">Passou ${esc(brl(-d.disp))}. Compras novas podem ser recusadas até o pagamento entrar.</div>` : ''}</div>
+    <div class="grupo-t">O que está ocupando o limite</div>
+    <div class="menu">${M.length ? M.map(([m, v]) => { const f = d.F.find(x => x.mk === m); return `<div class="linha"><div class="mid small">${m <= hm || (f && f.n) ? (f && f.st === 'parcial' ? 'Falta pagar da fatura de ' : 'Fatura de ') : 'Parcelas de '}${esc(nomeMesF(m).toLowerCase())}</div><b class="small">${esc(brl(v))}</b></div>`; }).join('') : '<div class="linha"><div class="mid small">Nada em aberto</div></div>'}
+      ${Math.abs(aj) > 0.004 ? `<div class="linha"><div class="mid small">${aj < 0 ? 'Não conta no limite (juros futuros, compras fora do limite)' : 'Dinheiro emprestado pelo app'}</div><b class="small">${aj < 0 ? '− ' : ''}${esc(brl(Math.abs(aj)))}</b></div>` : ''}
+      <div class="linha"><div class="mid small"><b>Total usado</b></div><b class="small">${esc(brl(d.us))}</b></div></div>
+    <p class="tiny">O limite volta quando o pagamento da fatura entra. Parcelas futuras ocupam o limite desde a compra.</p>
+    <div class="grid2"><button class="btn pri" id="lm-pagar">${ti('credit-card-pay', 16)} Pagar fatura</button><button class="btn" id="lm-mudar">${ti('pencil', 16)} Mudar limite</button></div>`);
+  s.querySelector('#lm-pagar').onclick = () => { s.remove(); lancarPagamento(c, V.mes); };
+  s.querySelector('#lm-mudar').onclick = () => { s.remove(); editarConta(c); };
 }
 // v67.6: refazer a situação das compras já importadas: em aberto, tudo pago ou escolher mês a mês. Os pagamentos do banco são ligados de novo.
 function aplicaSituacao(itens, modo, pagosMk) {
@@ -2773,7 +2805,7 @@ function refazSituacaoSheet(c) {
     const pm = new Set([...s.querySelectorAll('[data-rsm]')].filter(x => x.checked).map(x => x.dataset.rsm));
     aplicaSituacao(live().filter(t => t.conta === c.id && naFatura(t) && t.valor < 0 && !t.juros && t.venc), modo, pm);
     s.remove(); render(); const sem = resumoFaturas(c).filter(f => f.semLanc).length;
-    toast(sem ? 'Pronto. ' + sem + ' fatura(s) pagas sem o pagamento no app: dá para lançar em Faturas.' : 'Pronto. Pagamentos ligados às faturas.'); faturasAntigasSheet(c); };
+    toast(sem ? 'Pronto. ' + sem + ' fatura(s) pagas sem o pagamento no app: dá para lançar em Ligar pagamentos.' : 'Pronto. Pagamentos ligados às faturas.'); ligarPagSheet(c); };
 }
 // v67.6: tela do cartão (resumo, mês a mês, Extrato / Conciliar / Faturas)
 const ST_FAT = { paga: ['Paga', 'grn'], parcial: ['Parte paga', 'amb'], atrasada: ['Atrasada', 'red'], aberta: ['Em aberto', 'amb'] };
@@ -2821,7 +2853,7 @@ function detalheCartaoSheet(c, mk0, aba0) {
     if (q('#dk-pagar')) q('#dk-pagar').onclick = () => { s.remove(); pagarFaturaSheet(c, mk); };
     if (q('#dk-lanc')) q('#dk-lanc').onclick = () => { s.remove(); limpaFiltros(); V.fConta = c.id; V.busca = ''; V.tab = 'lanc'; render(); window.scrollTo(0, 0); };
     if (q('#dk-reab')) q('#dk-reab').onclick = () => { s.remove(); refazSituacaoSheet(c); };
-    if (q('#dk-fat')) q('#dk-fat').onclick = () => { s.remove(); faturasAntigasSheet(c); };
+    if (q('#dk-fat')) q('#dk-fat').onclick = () => { s.remove(); faturaMesSheet(c, mk); };
     const ed = () => { s.remove(); editarConta(c); };
     if (q('#dk-ed2')) q('#dk-ed2').onclick = ed; if (q('#dk-lim')) q('#dk-lim').onclick = ed;
   };
@@ -2830,7 +2862,7 @@ function detalheCartaoSheet(c, mk0, aba0) {
   s.querySelector('#dk-edit').onclick = () => { s.remove(); editarConta(c); };
   pinta();
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-lfat]'); if (!b) return; const pg = S.tx.find(x => x.id === b.dataset.lfat); if (!pg) return; const sel = document.querySelector('#ed-lfat-c'), cid = (sel && sel.value) || pg.cartao; const c = conta(cid); if (!c) return; if (pg.cartao !== c.id) { pg.cartao = c.id; pg.cartaoFixo = c.id; pg.upd = Date.now(); save(); } document.querySelectorAll('.sheetbg').forEach(x => x.remove()); faturasAntigasSheet(c); }, true);
+document.addEventListener('click', e => { const b = e.target.closest('[data-lfat]'); if (!b) return; const pg = S.tx.find(x => x.id === b.dataset.lfat); if (!pg) return; const sel = document.querySelector('#ed-lfat-c'), cid = (sel && sel.value) || pg.cartao; const c = conta(cid); if (!c) return; if (pg.cartao !== c.id) { pg.cartao = c.id; pg.cartaoFixo = c.id; pg.upd = Date.now(); save(); } document.querySelectorAll('.sheetbg').forEach(x => x.remove()); ligarPagSheet(c); }, true);
 document.addEventListener('click', e => { const x = e.target.closest('[data-cartaod]'); if (!x) return; e.stopPropagation(); const c = conta(x.dataset.cartaod); if (c && (c.tipo === 'cartao' || c.tipo === 'loja') && !e.target.closest('.sheetbg')) abreContaPg(c.id); else detalheCartaoSheet(c); }, true);
 
 // "Bate com o banco?": você informa o saldo que o banco mostra num dia; o app compara e deixa corrigir sem apagar nada
