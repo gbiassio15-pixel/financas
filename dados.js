@@ -242,6 +242,7 @@ function migra() {
   if (S.mig < 26) migra26();
   if (S.mig < 27) migra27();
   if (S.mig < 28) migra28();
+  if (S.mig < 29) { try { ligaParcelas(); } catch (e) { console.warn(e); } S.mig = 29; salvaLocal(); } // v68.9: parcelas da mesma compra ficam ligadas (código da compra)
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
   try { if (!SNAP) snapTudo(); } catch (e) { console.warn(e); }
 }
@@ -1083,6 +1084,42 @@ function usoLimite(c, A) { A = A || abertoCartao(c); const J = jurosLojas().cont
 function usoEmpApp(c) {
   return r2((S.contratos || []).filter(k => k.appConta === c.id).reduce((a, k) => { const r = restoContrato(k); if (!(r > 0.004)) return a; const raz = k.liberado > 0 && k.totalPagar > 0 ? Math.min(1, k.liberado / k.totalPagar) : 1; return a + r * raz; }, 0));
 }
+// ---- v68.9: parcelas da mesma compra ficam ligadas por um código (t.compra), guardado na parcela.
+// Ligação: mesmo cartão, mesmo nº de parcelas, posição livre no grupo, mês da compra com folga de 1 mês, valor parecido (até R$ 1 ou 3%;
+// a 1ª parcela pode ter centavos, juros ou IOF diferentes) e, havendo mais de uma compra possível, o nome desempata. Sem certeza, não liga (Saúde dos dados).
+const parcDe = t => { const m = /^(\d+)\/(\d+)$/.exec(t.parc || ''); return m ? { k: +m[1], n: +m[2] } : null; };
+function mesCompra(t, c) { const p = parcDe(t), v = t.venc || vencDe(c, t.data) || t.data; return mkey(addMeses(v, -(p.k - 1))); }
+const palavras = x => new Set(P.norm(x || '').split(/[^A-Z0-9]+/).filter(w => w.length >= 4));
+function ligaParcelas(contaId) {
+  const ag = Date.now(); let n = 0;
+  const contas = S.contas.filter(c => ehCart(c) && (!contaId || c.id === contaId));
+  for (const c of contas) {
+    const L = live().filter(t => t.conta === c.id && t.valor < 0 && parcDe(t));
+    const G = new Map();
+    const gr = id => { let g = G.get(id); if (!g) G.set(id, g = { id, n: 0, idx: new Set(), vals: [], v1: [], mes: [], nomes: new Set() }); return g; };
+    const poe = (g, t) => { const p = parcDe(t); g.n = p.n; g.idx.add(p.k); (p.k === 1 ? g.v1 : g.vals).push(-t.valor); g.mes.push(mesCompra(t, c)); for (const w of palavras(t.nome || t.desc)) g.nomes.add(w); };
+    for (const t of L) if (t.compra) poe(gr(t.compra), t);
+    const soltos = L.filter(t => !t.compra).sort((a, b) => parcDe(a).k - parcDe(b).k || a.data.localeCompare(b.data) || String(a.id).localeCompare(String(b.id)));
+    for (const t of soltos) {
+      const p = parcDe(t), v = -t.valor, mc = mesCompra(t, c), dm = (a, b) => Math.abs((+a.slice(0, 4) * 12 + +a.slice(5)) - (+b.slice(0, 4) * 12 + +b.slice(5)));
+      const perto = (ref, x, solta) => Math.abs(ref - x) <= Math.max(solta ? 2 : 1, ref * (solta ? 0.06 : 0.03));
+      const cands = [...G.values()].filter(g => g.n === p.n && !g.idx.has(p.k) && g.mes.some(m => dm(m, mc) <= 1) && (
+        g.vals.length && p.k !== 1 ? g.vals.some(x => perto(x, v)) : (g.vals.concat(g.v1)).some(x => perto(x, v, true))));
+      let alvo = null;
+      if (cands.length === 1) alvo = cands[0];
+      else if (cands.length > 1) {
+        const nm = palavras(t.nome || t.desc), pc = cands.map(g => [g, [...nm].filter(w => g.nomes.has(w)).length]), mx = Math.max(...pc.map(x => x[1])), top = pc.filter(x => x[1] === mx && mx > 0).map(x => x[0]);
+        if (top.length === 1) alvo = top[0];
+        else { const T = top.length ? top : cands, igual = T.every(g => [...g.nomes].sort().join() === [...T[0].nomes].sort().join() && g.mes.join() === T[0].mes.join()); if (igual) alvo = T[0]; } // compras gêmeas: tanto faz qual
+      }
+      if (!alvo && cands.length > 1) { if (!t.compraDuvida) { t.compraDuvida = true; t.upd = ag; n++; } continue; }
+      if (!alvo) alvo = gr('cp:' + uid());
+      t.compra = alvo.id; delete t.compraDuvida; t.upd = ag; poe(alvo, t); n++;
+    }
+  }
+  if (n) IDX = null;
+  return n;
+}
 function abertoCartao(c) {
   const hoje = today(), hojeMk = mkey(hoje), porMes = {}, grupos = new Map(); let total = 0, foraLim = 0;
   const add = (m, v) => { if (m < hojeMk) m = hojeMk; porMes[m] = (porMes[m] || 0) + v; total += v; };
@@ -1092,8 +1129,10 @@ function abertoCartao(c) {
     if (aberto) { add(mkey(t.venc), -t.valor); if (semLimite(c, t)) foraLim -= t.valor; }
     const p = /^(\d+)\/(\d+)$/.exec(t.parc || ''); if (!p || t.valor >= 0) continue;
     // mesma compra: nº de parcelas, mês da 1ª e valor (o nome pode vir diferente de um extrato/print para outro)
-    const v0p = t.venc || vencDe(c, t.data) || t.data, k = p[2] + '|' + mkey(addMeses(v0p, -(+p[1] - 1))) + '|' + Math.round(-t.valor * 10);
-    let g = grupos.get(k); if (!g) grupos.set(k, g = { nome: t.nome || t.desc, de: +p[2], valor: -t.valor, max: 0, maxT: t, prox: null, proxVenc: null });
+    const k = t.compra ? 'c|' + t.compra : 'u|' + t.id; // v68.9: ligação guardada (antes: nº de parcelas + mês + valor, que quebrava com centavos, juros e antecipação)
+    let g = grupos.get(k); if (!g) grupos.set(k, g = { compra: t.compra || null, nome: t.nome || t.desc, de: +p[2], valor: -t.valor, max: 0, maxT: t, prox: null, proxVenc: null });
+    if (t.compraAte != null && t.compraAte < g.de) g.de = t.compraAte; // compra encerrada (apagou “esta e as próximas”)
+    if (+p[1] > 1 && (g.max <= 1 || +p[1] > g.max)) g.valor = -t.valor; // valor das próximas: o de uma parcela que não é a 1ª
     if (+p[1] > g.max) { g.max = +p[1]; g.maxT = t; }
     if (aberto && (!g.prox || +p[1] < g.prox)) { g.prox = +p[1]; g.proxVenc = t.venc; }
   }

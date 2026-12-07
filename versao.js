@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.8';
+const VERSAO = '68.9';
 const NOVIDADES = {
+  '68.9': [
+    'Parcelas da mesma compra agora ficam ligadas de verdade (um código da compra em cada parcela). O "em aberto" e o limite do cartão param de contar a mesma compra duas vezes quando a 1ª parcela tem centavos, juros ou IOF diferentes, quando falta a data da fatura ou quando você antecipa.',
+    'Mudar ou apagar uma parcela pergunta o alcance: só esta, esta e as próximas, ou todas. Apagar "esta e as próximas" encerra a compra (o app para de contar as que viriam).',
+    'Antecipar: na tela do cartão (ou em "Parcelas que vêm"), traga as parcelas que faltam para a fatura aberta, com o desconto do banco se houver.',
+    'Quando o app não tem certeza de qual compra é uma parcela, ela aparece em Saúde dos dados para você decidir.',
+  ],
   '68.8': [
     'Cartões com o mês de cada um: limite, em aberto e disponível com a barra e a %, fecha e vence, e a fatura do mês com o selo Paga, Parte paga, Em aberto ou Atrasada. Avisos no cartão: passou do limite e conta que paga a definir.',
     'Tocar no cartão abre a tela do cartão: resumo, Extrato, Pagar, Conciliar e Faturas, parcelas que vêm, compras do mês e o histórico de faturas por ano.',

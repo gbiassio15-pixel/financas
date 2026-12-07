@@ -539,6 +539,7 @@ function conciliaFaturaMensal(c, agora) {
 }
 function conciliaFaturas() {
   const agora = Date.now(); let mudou = false;
+  try { if (ligaParcelas()) mudou = true; } catch (e) { console.warn(e); } // v68.9: parcelas novas entram na compra certa
   const pags = live().filter(t => t.valor < 0 && !t.contrato && (t.tipo === 'pagdivida' || t.cartao)).sort((a, b) => a.data.localeCompare(b.data));
   for (const t of pags) { const c = cartaoDoPagamento(t); const id = c ? c.id : undefined;
     if (t.cartao !== id) { t.cartao = id; if (c && !t.travado) { t.tipo = 'pagdivida'; t.cat = ''; t.sub = ''; } t.upd = agora; mudou = true; }
@@ -1893,8 +1894,8 @@ function telaCartao(c) {
   <div class="card" style="padding:16px"><div class="row" style="gap:12px">${logoBanco(c)}<div class="mid" style="flex:1"><div class="t" style="font-weight:600">${esc(pnome(c.dono))}${c.final ? ' · final ' + esc(c.final) : ''}</div><div class="s">${bandeiraMini(c) || 'cartão de crédito'}${c.fech ? ' · fecha dia ' + c.fech : ''}${c.venc ? ' · vence dia ' + c.venc : ''}</div></div></div>
     ${quadroLimite(d)}${linhaFatura(c, d, mk)}</div>
   ${avisosCartao(c, d)}
-  <div class="cat4s">${at('extrato', 'list', 'Extrato')}${at('pagar', 'credit-card-pay', 'Pagar')}${at('conc', 'link', 'Conciliar')}${at('fat', 'file-invoice', 'Faturas')}</div>
-  ${d.A.parcelas.length ? `<div class="card" style="padding:12px 14px 6px"><b>Parcelas que vêm</b>${d.A.parcelas.slice(0, 6).map(g => `<div class="cmr" style="padding:8px 0;border-top:1px solid var(--line)"><span><span style="color:var(--tx);font-weight:500">${esc(g.nome)}</span><br><span class="tiny">${g.prox ? g.prox + ' de ' + g.de : ''}${g.proxVenc ? ' · próxima ' + esc(dshort(g.proxVenc)) : ''} · faltam ${g.faltam}</span></span><b>${esc(brl(g.valor))}</b></div>`).join('')}
+  <div class="cat4s c5">${at('extrato', 'list', 'Extrato')}${at('pagar', 'credit-card-pay', 'Pagar')}${at('conc', 'link', 'Conciliar')}${at('fat', 'file-invoice', 'Faturas')}${at('antec', 'bolt', 'Antecipar')}</div>
+  ${d.A.parcelas.length ? `<div class="card" style="padding:12px 14px 6px"><b>Parcelas que vêm</b>${d.A.parcelas.slice(0, 6).map(g => `<div class="cmr" style="padding:8px 0;border-top:1px solid var(--line)"><span><span style="color:var(--tx);font-weight:500">${esc(g.nome)}</span><br><span class="tiny">${g.prox ? g.prox + ' de ' + g.de : ''}${g.proxVenc ? ' · próxima ' + esc(dshort(g.proxVenc)) : ''} · faltam ${g.faltam}</span></span><span style="text-align:right"><b>${esc(brl(g.valor))}</b><br><button class="linkbtn" data-antec="${esc(g.compra || 'u:' + g.maxT.id)}" style="font-size:12px">antecipar</button></span></div>`).join('')}
     <div class="tiny" style="padding:8px 0">Próximos meses: ${Object.entries(d.A.porMes).filter(([m]) => m > mkey(today())).sort().slice(0, 4).map(([m, v]) => MESC[+m.slice(5) - 1] + ' ' + brl(v)).join(' · ') || '—'}</div></div>` : ''}
   <div class="card" style="padding:12px 14px 6px"><div class="row between"><b>Compras de ${nm}</b><button class="linkbtn" data-ck4="extrato">Ver extrato</button></div>
     ${compras.length ? compras.slice(0, 8).map(t => itemTx(t)).join('') + (compras.length > 8 ? `<div class="tiny" style="padding:8px 0">e mais ${compras.length - 8} no extrato</div>` : '') : `<p class="small muted" style="margin:6px 0 10px">Nenhuma compra na fatura de ${nm}.</p>`}</div>
@@ -1911,7 +1912,41 @@ document.addEventListener('click', e => {
   else if (k === 'pagar') lancarPagamento(c, V.mes);
   else if (k === 'conc') detalheCartaoSheet(c, V.mes, 'con');
   else if (k === 'fat') faturasAntigasSheet(c);
+  else if (k === 'antec') { const G = abertoCartao(c).parcelas.filter(g => g.faltam > 0); if (!G.length) { toast('Nenhuma compra parcelada com parcelas para vir'); return; } if (G.length === 1) antecipaSheet(c, G[0]); else escolheAntecipar(c, G); }
 });
+document.addEventListener('click', e => { const b = e.target.closest('[data-antec]'); if (!b || !/^cartao:/.test(V.maisSec || '')) return; e.stopPropagation(); const c = conta(V.maisSec.slice(7)), k = b.dataset.antec; const g = abertoCartao(c).parcelas.find(g => (g.compra || 'u:' + g.maxT.id) === k); if (g) antecipaSheet(c, g); });
+// v68.9: antecipar as parcelas que faltam de uma compra: entram na fatura aberta agora; o desconto do banco reduz o valor delas
+function escolheAntecipar(c, G) {
+  const sh = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Antecipar qual compra?</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <div class="escopos">${G.map((g, i) => `<button class="escopo" data-ag="${i}"><b>${esc(g.nome)}</b><span>${g.faltam} parcela(s) de ${esc(brl(g.valor))} · ${g.prox}/${g.de} em diante</span></button>`).join('')}</div>`);
+  sh.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { sh.remove(); antecipaSheet(c, G[+b.dataset.ag]); });
+}
+function antecipaSheet(c, g) {
+  const hoje = today(), alvo = vencDe(c, hoje) || hoje, mkA = mkey(alvo), nmA = MES[+mkA.slice(5) - 1].toLowerCase();
+  const membros = g.compra ? live().filter(t => t.compra === g.compra) : [g.maxT];
+  const reais = membros.filter(t => !pagaT(t) && t.venc && t.venc > alvo), tem = new Set(membros.map(t => parcDe(t).k)), novos = []; for (let k = g.max + 1; k <= g.de; k++) if (!tem.has(k)) novos.push(k);
+  const N = (parcDe(g.maxT) || {}).n || g.de;
+  const n = reais.length + novos.length, cheio = r2(reais.reduce((a, t) => a - t.valor, 0) + novos.length * g.valor);
+  if (!n) { toast('As parcelas que faltam já estão na fatura de ' + nmA); return; }
+  const sh = sheet(`<div class="row between" style="margin-bottom:4px"><h2 style="margin:0">Antecipar · ${esc(g.nome)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 10px">${esc(c.nome)} · ${esc(pnome(c.dono))}</p>
+    <div class="card" style="padding:12px 14px;margin:0">
+      <div class="cmr"><span>Parcelas que faltam</span><b>${n} (${[...reais.map(t => parcDe(t).k), ...novos].sort((a, b) => a - b).join(', ')} de ${N})</b></div>
+      <div class="cmr"><span>Valor cheio</span><b>${esc(brl(cheio))}</b></div>
+      <div class="cmr" style="align-items:center"><span>Desconto do banco</span><input class="f" id="an-desc" inputmode="decimal" placeholder="R$ 0,00" style="width:110px;margin:0;height:36px;text-align:right"></div>
+      <div class="cmr" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><b>Entra na fatura de ${nmA}</b><b id="an-tot">${esc(brl(cheio))}</b></div></div>
+    <button class="btn pri full" id="an-ok" style="margin-top:12px;padding:14px">${ti('bolt', 16)} Antecipar para ${nmA}</button>
+    <p class="tiny" style="text-align:center;margin:8px 0 0">As parcelas ficam na fatura que vence em ${esc(dshort(alvo))}. O valor cheio fica guardado em cada parcela.</p>`);
+  const q = x => sh.querySelector(x), dsc = () => Math.min(cheio, Math.abs(P.money(q('#an-desc').value || '0')) || 0);
+  q('#an-desc').oninput = () => { q('#an-tot').textContent = brl(r2(cheio - dsc())); };
+  q('#an-ok').onclick = () => {
+    const d = dsc(), fat = cheio ? (cheio - d) / cheio : 1, ag = Date.now(), compra = g.compra || 'cp:' + uid(), base = g.maxT;
+    if (!g.compra) { base.compra = compra; base.upd = ag; }
+    for (const t of reais) { t.valorCheio = t.valorCheio || -t.valor; t.valor = -r2(-t.valor * fat); t.venc = alvo; t.antecipada = hoje; t.upd = ag; }
+    for (const k of novos) S.tx.push({ id: 'm:' + uid(), conta: c.id, data: hoje, venc: alvo, desc: base.desc || base.nome, nome: base.nome || base.desc, parc: k + '/' + N, compra, valor: -r2(g.valor * fat), valorCheio: g.valor, tipo: base.tipo, cat: base.cat, sub: base.sub, manual: true, travado: true, antecipada: hoje, criado: ag, upd: ag });
+    IDX = null; conciliaFaturas(); save(); sh.remove(); render(); toast(n + ' parcela(s) antecipada(s) para ' + nmA + (d > 0.004 ? ' · desconto de ' + brl(d) : ''));
+  };
+}
 // ---- cadastro do cartão em linhas (mesmo estilo da conta)
 function editarCartaoNovo(c, pre = {}) {
   HIST_ALVO = c && c.id ? ['contas', c.id] : null;

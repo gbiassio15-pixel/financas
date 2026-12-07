@@ -694,6 +694,7 @@ function saudeItens() {
   const X = extratosAtrasados();
   if (X.length) al('ext', 'Extratos atrasados', X.map(x => `${x.c.nome} ${pnome(x.c.dono)} (${dshort(x.u)})`).join(' · '), [['Importar', 'data-tab="importar"', 1]]);
   else bom('Extratos em dia', 'Nenhuma conta sem extrato há mais de 15 dias');
+  { const D = live().filter(t => t.compraDuvida && !t.compra); if (D.length) al('compra', `${D.length} ${D.length > 1 ? 'parcelas' : 'parcela'} sem compra definida`, 'O app achou mais de uma compra possível: ' + [...new Set(D.map(t => t.nome || t.desc))].slice(0, 3).join(', '), [['Decidir', 'data-sd="compra"', 1]], 1); }
   const R = repetidos();
   if (R.length) al('dup', `${R.length} ${R.length > 1 ? 'possíveis repetidos' : 'possível repetido'}`, R.slice(0, 3).map(g => `${g[0].nome || g[0].desc} ${brl(g[0].valor)} (${dshort(g[0].data)}, ${g.length}×)`).join(' · '), [['Ver', 'data-sd="dupver"'], ['Estão certos', 'data-sd="dupok"']], 1);
   else bom('Sem lançamentos repetidos', '');
@@ -747,6 +748,7 @@ document.addEventListener('click', e => {
   if (a === 'dupok') { for (const g of repetidos()) for (const t of g) { t.dispensaDup = true; t.upd = ag; } HMOT = 'marcou repetidos como certos'; save(); render(); }
   if (a === 'mortos') confirma('Apagar os lançamentos de contas que não existem mais?', () => { for (const t of live()) if (!conta(t.conta)) { t.del = true; t.apagadoMao = true; t.upd = ag; } HMOT = 'apagou lançamentos de conta apagada'; save(); render(); toast('Apagados'); }, 'Apagar');
   if (a === 'soltas') { const vivos = new Set(live().map(t => t.id)); for (const c of S.contratos || []) { let m = 0; for (const x of c.parcelas || []) if (x.pago && x.pagoTx && !vivos.has(x.pagoTx)) { delete x.pagoTx; m++; } if (m) c.upd = ag; } save(); render(); }
+  if (a === 'compra') { const t = live().find(o => o.compraDuvida && !o.compra); if (t) { const bg = b.closest('.sheetbg'); if (bg) bg.remove(); juntarParcelaSheet(t); } return; }
   if (a === 'semcat') { limpaFiltros(); V.tab = 'lanc'; V.revisar = true; render(); window.scrollTo(0, 0); }
   if (a === 'atrver') { V.tab = 'dividas'; render(); const c = (S.contratos || []).find(x => x.id === k); if (c) detalheContrato(c); }
   if (a === 'sal') editarFixa(null, { tipo: 'receita', nome: 'Salário', cat: 'Salário', sub: '', dono: S.eu, valor: 0, dia: 5 });
@@ -2291,6 +2293,13 @@ function vinculoTransf(t) {
 }
 // excluir pela tela: lançamento do extrato que já está no saldo informado pelo banco pergunta se o saldo fica como o do banco ou muda junto
 function excluirLanc(x, aoFim) {
+  if (!excluirLanc._esc && x.compra && parcDe(x)) { return escopoParcela(x, 'apagar', esc => {
+    if (esc === 'so') { excluirLanc._esc = true; try { excluirLanc(x, aoFim); } finally { excluirLanc._esc = false; } return; }
+    const k0 = parcDe(x).k, L = live().filter(o => o.compra === x.compra && (esc === 'todas' || parcDe(o).k >= k0)), it = L.map(o => ({ conta: o.conta, data: o.data }));
+    guardaFechado(it, () => { const snap = JSON.stringify(S.tx), ag = Date.now(); for (const o of L) excluirTx(o);
+      if (esc === 'prox') for (const o of live()) if (o.compra === x.compra) { o.compraAte = k0 - 1; o.upd = ag; }
+      IDX = null; save(); if (aoFim) aoFim(); render(); toastDesfazer(L.length + ' parcela(s) apagada(s)', () => { S.tx = JSON.parse(snap); const a2 = Date.now(); S.tx.forEach(t => { if (L.some(o => o.id === t.id) || t.compra === x.compra) t.upd = a2; }); IDX = null; save(); render(); }); });
+  }); }
   if (!excluirLanc._ok && emFechado(x.conta, x.data)) { guardaFechado([{ conta: x.conta, data: x.data }], () => { excluirLanc._ok = true; try { excluirLanc(x, aoFim); } finally { excluirLanc._ok = false; } }); return; }
   const c = conta(x.conta) || {}, imp = !x.manual && !/^(m:|esp\||tr\|)/.test(x.id) && !x.espTransf;
   const coberto = imp && ['conta', 'beneficio', 'invest'].includes(c.tipo) && !!c.saldoRef && x.data <= c.saldoRef.data;
@@ -2577,7 +2586,7 @@ function editarTx(t, modo) {
     ${!novo && !base.contrato && base.valor < 0 && base.tipo !== 'transf' && CONTA_TR.includes(c0.tipo) && (S.contratos || []).some(k => k.tipo !== 'fgts' && (k.parcelas || []).some(x => !x.pago)) ? `<button class="btn full" id="ed-pdiv" style="margin-top:8px">${ti('file-invoice', 16)} Pagou parcela de dívida(s)</button>` : ''}
     ${!novo && CONTA_TR.includes(c0.tipo) ? `<button class="btn full" id="ed-par" data-txt-tr="${base.par || base.cofre ? 'Trocar a outra conta (conta, cofrinho, poupança)' : 'Escolher a outra conta (conta, cofrinho, poupança)'}" style="margin-top:8px;color:var(--blu);${['transf', 'receita', 'despesa'].includes(base.tipo) ? '' : 'display:none'}">${ti('arrows-left-right', 16)} <span>${base.tipo === 'transf' ? (base.par || base.cofre ? 'Trocar a outra conta (conta, cofrinho, poupança)' : 'Escolher a outra conta (conta, cofrinho, poupança)') : 'Virar transferência entre contas'}</span></button>` : ''}
     ${novo ? `<details id="ed-mais" style="margin-top:8px"${modo && modo.pagdiv ? ' open' : ''}><summary class="small" style="cursor:pointer;font-weight:600;color:var(--acc2);list-style:none">${ti('chevron-down', 14, 'style="vertical-align:-2px"')} Mais opções</summary>
-      <div class="campo"><span class="k">${ti('circle-check', 18)}</span><div class="v"><div>Pago</div><div class="tiny">Desligado, fica em "a pagar"</div></div><button class="tg ${ehCt && cobraDe(c0) === 'prazo' ? '' : 'on'}" id="ed-pago" type="button" aria-label="Pago"></button></div>
+      <div class="campo"><span class="k">${ti('circle-check', 18)}</span><div class="v"><div>Pago</div><div class="tiny">Desligado, fica em "a pagar"</div></div><button class="tg ${ehCt ? '' : 'on'}" id="ed-pago" type="button" aria-label="Pago"></button></div>
       <label class="l">Depois de salvar</label>
       <div class="chips" id="ed-pos" style="flex-wrap:wrap;margin:2px 0 4px;padding:0"><button type="button" class="chip ${modo && modo.pagdiv ? '' : 'on'}" data-pos="">Nada</button><button type="button" class="chip" data-pos="reemb">Vão me devolver</button><button type="button" class="chip" data-pos="fixa">Repetir todo mês</button><button type="button" class="chip ${modo && modo.pagdiv ? 'on' : ''}" data-pos="div">Pagou parcela de dívida</button></div>
       <div class="tiny" id="ed-pos-t" style="margin:0 2px 6px"></div></details>` : ''}
@@ -2649,7 +2658,7 @@ function editarTx(t, modo) {
   s.querySelectorAll('[data-vtx]').forEach(el => el.onclick = () => { const o = S.tx.find(x => x.id === el.dataset.vtx); if (!o) return; s.remove(); editarTx(o); });
   if (s.querySelector('#ed-inv')) s.querySelector('#ed-inv').onclick = () => { const d = s.querySelector('#ed-de'), p = s.querySelector('#ed-para'); if (!p.value) return; const x = d.value; d.value = p.value; p.value = x; };
   if (s.querySelector('#ed-pago')) { const pg = s.querySelector('#ed-pago'); let tocou = false; pg.onclick = () => { tocou = true; pg.classList.toggle('on'); };
-    if (novo) s.querySelector('#ed-conta').addEventListener('change', e => { if (tocou) return; const c = conta(e.target.value); pg.classList.toggle('on', !(c && ehCart(c) && cobraDe(c) === 'prazo')); }); }
+    if (novo) s.querySelector('#ed-conta').addEventListener('change', e => { if (tocou) return; const c = conta(e.target.value); pg.classList.toggle('on', !(c && ehCart(c))); }); } // v68.9: compra no cartão nasce “a pagar” (só fica paga quando a fatura é paga)
   if (novo && s.querySelector('#ed-pos')) { const pt = s.querySelector('#ed-pos-t'), TXT = { reemb: 'Depois de salvar, escolha quem vai devolver e quando.', fixa: 'Depois de salvar, cria a conta fixa com este valor e dia.', div: 'Depois de salvar, marque as dívidas que este pagamento quitou.' };
     s.querySelectorAll('[data-pos]').forEach(x => x.onclick = () => { s.querySelectorAll('[data-pos]').forEach(y => y.classList.toggle('on', y === x)); pt.textContent = TXT[x.dataset.pos] || ''; });
     pt.textContent = modo && modo.pagdiv ? TXT.div : ''; }
@@ -2744,9 +2753,10 @@ function editarTx(t, modo) {
     const np = novo ? Math.max(1, Math.min(48, parseInt((s.querySelector('#ed-np') || {}).value) || 1)) : 1;
     if (novo && np > 1 && c && (c.tipo === 'cartao' || c.tipo === 'loja')) {
       const ehParc = !!s.querySelector('[data-npv="parc"].on'), tot = ehParc ? Math.round(Math.abs(t2.valor) * np * 100) / 100 : Math.abs(t2.valor), cada = ehParc ? Math.abs(t2.valor) : Math.floor(tot / np * 100) / 100, v0 = t2.venc || t2.data;
+      const compra = 'cp:' + uid();
       for (let i = 0; i < np; i++) {
         const vi = i === np - 1 ? Math.round((tot - cada * (np - 1)) * 100) / 100 : cada;
-        S.tx.push(Object.assign({}, t2, { id: 'm:' + uid(), valor: -vi, data: addMeses(t2.data, i), venc: addMeses(v0, i), parc: (i + 1) + '/' + np, partes: undefined, criado: Date.now(), upd: Date.now(), travado: true }));
+        S.tx.push(Object.assign({}, t2, { id: 'm:' + uid(), valor: -vi, data: addMeses(t2.data, i), venc: addMeses(v0, i), parc: (i + 1) + '/' + np, compra, partes: undefined, criado: Date.now(), upd: Date.now(), travado: true }, i > 0 || addMeses(v0, i) >= today() ? { quitada: undefined, aberto: true } : {})); // parcela que ainda vai vencer não nasce paga
       }
       save(); s.remove(); render(); toast(np + ' parcelas criadas'); return;
     }
@@ -2766,6 +2776,40 @@ function editarTx(t, modo) {
       else if (pos === 'div') { if (t2.valor < 0 && (S.contratos || []).some(k => k.tipo !== 'fgts' && (k.parcelas || []).some(x => !x.pago))) pagarDividasSheet(t2); else toast('Não há parcela de dívida em aberto para ligar'); }
     }, 350);
   };
+  // v68.9: parcela de uma compra: perguntar o alcance (só esta, esta e as próximas, todas) quando muda nome, categoria ou valor
+  if (!novo && t && t.compra) { const corpo = s.querySelector('#ed-ok').onclick;
+    s.querySelector('#ed-ok').onclick = function (ev) {
+      const irmas = live().filter(o => o.compra === t.compra && o.id !== t.id), q = x => s.querySelector(x);
+      const nv = Math.abs(P.money((q('#ed-val') || {}).value || '0')), mudouV = Math.abs(nv - Math.abs(t.valor)) > 0.004, mudouN = ((q('#ed-nome') || {}).value || '').trim() !== (t.nome || ''), mudouC = q('#ed-class') && q('#ed-class').value !== classVal(t);
+      if (!irmas.length || !(mudouV || mudouN || mudouC)) return corpo.call(this, ev);
+      escopoParcela(t, 'mudar', esc => { corpo.call(this, ev); if (esc === 'so') return; const k0 = parcDe(t).k, ag = Date.now(); let n = 0;
+        for (const o of irmas) { const k = parcDe(o) ? parcDe(o).k : 0; if (esc === 'prox' && k < k0) continue; if (pagaT(o) && mudouV) continue;
+          if (mudouN) o.nome = t.nome; if (mudouC) { o.tipo = t.tipo; o.cat = t.cat; o.sub = t.sub; o.travado = true; } if (mudouV && k !== 1) o.valor = t.valor; o.upd = ag; n++; }
+        save(); render(); toast('Também mudou ' + n + ' parcela' + (n === 1 ? '' : 's')); });
+    }; }
+}
+// v68.9: alcance numa compra parcelada
+function escopoParcela(t, acao, ok) {
+  const p = parcDe(t), irmas = live().filter(o => o.compra === t.compra), ks = irmas.map(o => parcDe(o).k).sort((a, b) => a - b);
+  const prox = ks.filter(k => k >= p.k), todas = ks;
+  const lista = L => L.length === 1 ? 'a ' + L[0] + 'ª' : (L.length <= 4 ? L.join(', ') : L[0] + ' a ' + L[L.length - 1]);
+  const sh = sheet(`<div class="row between" style="margin-bottom:4px"><h2 style="margin:0">${esc(t.nome || t.desc)} · parcela ${p.k} de ${p.n}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 10px">${acao === 'apagar' ? 'Apagar' : 'Mudar'} quais parcelas desta compra?</p>
+    <div class="escopos"><button class="escopo" data-esc="so"><b>Só esta parcela</b><span>A ${p.k}ª de ${p.n}</span></button>
+    ${prox.length > 1 || acao === 'apagar' ? `<button class="escopo" data-esc="prox"><b>Esta e as próximas</b><span>${acao === 'apagar' ? 'Parcelas ' + lista(prox) + ' e as que ainda não vieram (a compra para aqui)' : 'Parcelas ' + lista(prox)}</span></button>` : ''}
+    ${todas.length > 1 ? `<button class="escopo" data-esc="todas"><b>Todas as parcelas</b><span>Parcelas ${lista(todas)}${acao === 'apagar' ? ' e as que ainda não vieram' : ''}</span></button>` : ''}</div>`);
+  sh.querySelectorAll('[data-esc]').forEach(b => b.onclick = () => { sh.remove(); ok(b.dataset.esc); });
+}
+// v68.9: parcelas que o app não soube juntar (duas compras possíveis): você decide
+function juntarParcelaSheet(t) {
+  const c = conta(t.conta), p = parcDe(t); if (!c || !p) return;
+  const G = new Map(); for (const o of live()) if (o.conta === c.id && o.compra && parcDe(o) && parcDe(o).n === p.n) { const g = G.get(o.compra) || { id: o.compra, L: [] }; g.L.push(o); G.set(o.compra, g); }
+  const cands = [...G.values()].filter(g => !g.L.some(o => parcDe(o).k === p.k));
+  const sh = sheet(`<div class="row between" style="margin-bottom:4px"><h2 style="margin:0">De qual compra é esta parcela?</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <p class="small muted" style="margin:0 0 10px">${esc(t.nome || t.desc)} · ${p.k}/${p.n} · ${esc(brl(-t.valor))} · ${esc(c.nome)}</p>
+    <div class="escopos">${cands.map(g => `<button class="escopo" data-jc="${esc(g.id)}"><b>${esc(g.L[0].nome || g.L[0].desc)}</b><span>${g.L.map(o => parcDe(o).k + '/' + p.n + ' ' + brl(-o.valor)).join(' · ')}</span></button>`).join('')}
+    <button class="escopo" data-jc=""><b>É outra compra</b><span>Fica separada das outras</span></button></div>`);
+  sh.querySelectorAll('[data-jc]').forEach(b => b.onclick = () => { sh.remove(); t.compra = b.dataset.jc || 'cp:' + uid(); delete t.compraDuvida; t.upd = Date.now(); IDX = null; save(); render(); toast('Parcela ligada'); const prox = live().find(o => o.compraDuvida && !o.compra); if (prox) setTimeout(() => juntarParcelaSheet(prox), 300); });
 }
 
 // lugares já usados (pelo nome): a categoria, a conta e o valor mais comuns, para o autocomplete
