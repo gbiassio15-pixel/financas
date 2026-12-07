@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '68.7';
+const VERSAO = '68.8';
 const NOVIDADES = {
+  '68.8': [
+    'Cartões com o mês de cada um: limite, em aberto e disponível com a barra e a %, fecha e vence, e a fatura do mês com o selo Paga, Parte paga, Em aberto ou Atrasada. Avisos no cartão: passou do limite e conta que paga a definir.',
+    'Tocar no cartão abre a tela do cartão: resumo, Extrato, Pagar, Conciliar e Faturas, parcelas que vêm, compras do mês e o histórico de faturas por ano.',
+    'Cadastro do cartão em linhas: bandeira e final, limite, fatura atual (cria o saldo anterior na fatura aberta), fecha e vence dia e conta que paga ("Definir depois").',
+    'Pagamento adiantado: um Pix menor que a fatura, feito antes do vencimento, agora aparece para ligar. E o valor inteiro pago abate a fatura (antes, o que não cobria uma compra inteira se perdia).',
+  ],
   '68.7': [
     'Conta fechada: quando você confere o saldo e bate com o banco, a conta fica fechada até aquela data (dá para desfazer na hora). A tela da conta mostra "fechada até" e tem o botão Reabrir.',
     'Dentro do período fechado, categoria e nome continuam livres. Mudar valor, data ou conta, ou apagar um lançamento, pergunta antes e reabre a conta a partir daquela data.',
