@@ -635,6 +635,7 @@ function save(conta = true) {
   if (conta) S.mud = (S.mud || 0) + 1;
   if (conta && S.tx && S.tx.length) try { pareiaTransf(); } catch (e) { console.warn(e); }
   try { histRegistra('local'); } catch (e) { console.warn(e); }
+  if (conta && typeof garanteContasMC === 'function') try { garanteContasMC(); } catch (e) { console.warn(e); }
   salvaLocal(); agendaPush();
 }
 let _cm = null, _cmArr = null, _cmLen = -1;
@@ -687,7 +688,7 @@ const BANCOS = [
 ];
 // biblioteca de logos (fotos que vêm com o app) e catálogo: o que cada instituição já preenche no cadastro
 const LOGOS = ['nubank', 'inter', 'sicredi', 'mercado-pago', 'caju', 'flash', 'bonuscred', 'shopee', 'riachuelo'];
-const LOGO_NOME = { nubank: 'Nubank', inter: 'Inter', sicredi: 'Sicredi', 'mercado-pago': 'Mercado Pago', caju: 'Caju', flash: 'Flash', bonuscred: 'BônusCred', shopee: 'Shopee', riachuelo: 'Riachuelo' };
+const LOGO_NOME = { nubank: 'Nubank', inter: 'Inter', sicredi: 'Sicredi', 'mercado-pago': 'Mercado Pago', caju: 'Caju', flash: 'Flash', bonuscred: 'BônusCred', shopee: 'Shopee', riachuelo: 'Riachuelo', 'mercado-credito': 'Mercado Crédito' };
 const CATALOGO = {
   nubank: { conta: { tipo: 'conta' }, cartao: { nome: 'Cartão Nubank', fechNu: true } },
   inter: { conta: { tipo: 'conta' }, cartao: { nome: 'Cartão Inter' } },
@@ -699,7 +700,7 @@ const CATALOGO = {
   riachuelo: { credito: { nome: 'Riachuelo', cobra: 'fatura', pagChaves: ['MIDWAY'] }, cartao: { nome: 'Cartão Riachuelo', pagChaves: ['MIDWAY'] } },
 };
 // grupos: contas (conta, benefício, cofrinho), cartões de crédito e crédito em app e loja
-const grupoDe = c => !c ? null : c.tipo === 'cartao' ? 'cartao' : c.tipo === 'loja' ? 'credito' : 'conta';
+const grupoDe = c => !c ? null : c.tipo === 'cartao' ? 'cartao' : c.tipo === 'loja' || c.tipo === 'mc' ? 'credito' : 'conta';
 const GRUPOS = { conta: { nome: 'Contas', um: 'conta', ic: 'building-bank', cor: '#5E8A22' }, cartao: { nome: 'Cartões de crédito', um: 'cartão de crédito', ic: 'credit-card', cor: '#2F6DB5' }, credito: { nome: 'Crédito em app e loja', um: 'crédito em app ou loja', ic: 'shopping-bag', cor: '#B8860B' } };
 const ativa = c => !!c && !c.arquivada;
 const ativas = () => S.contas.filter(ativa);
@@ -879,7 +880,6 @@ const CFG = {
   apelidos: () => ({ itens: S.apelidos || {} }),
   leitores: () => ({ itens: S.leitores || {} }),
   recign: () => ({ itens: S.recIgn || [], upd: S.recIgnUpd || 0 }),
-  mclim: () => ({ itens: S.mcLimite || {} }),
   saude: () => ({ itens: S.saudeOk || {}, upd: S.saudeOkUpd || 0 }),
   env: () => ({ itens: S.env || {} }),
   meta: () => Object.assign({ mei: S.meiChaves || [], meiUpd: (S.cfgUpd || {}).mei || 0, apagados: S.apagados || {} }, S.recomeco && S.recomeco.rid ? { recomeco: { rid: S.recomeco.rid, em: S.recomeco.em || 0, por: S.recomeco.por || '', conf: S.recomeco.conf || {}, lib: !!S.recomeco.lib } } : {}),
@@ -904,7 +904,6 @@ function recebeCfg(snap) {
   }
   if (docs.recign && ((docs.recign.upd || 0) > (S.recIgnUpd || 0) || ((docs.recign.upd || 0) === (S.recIgnUpd || 0) && ganhaEmpate(docs.recign.itens || [], S.recIgn || [])))) { S.recIgn = docs.recign.itens || []; S.recIgnUpd = docs.recign.upd; }
   if (docs.leitores) { S.leitores = S.leitores || {}; for (const k in docs.leitores.itens || {}) { const r = docs.leitores.itens[k]; if (r && ((r.upd || 0) > ((S.leitores[k] || {}).upd || 0) || ((r.upd || 0) === ((S.leitores[k] || {}).upd || 0) && S.leitores[k] && ganhaEmpate(r, S.leitores[k])))) S.leitores[k] = r; } P.leitores = S.leitores; }
-  if (docs.mclim) { S.mcLimite = S.mcLimite || {}; for (const k in docs.mclim.itens || {}) { const r = docs.mclim.itens[k]; if (r && ((r.upd || 0) > ((S.mcLimite[k] || {}).upd || 0) || ((r.upd || 0) === ((S.mcLimite[k] || {}).upd || 0) && S.mcLimite[k] && ganhaEmpate(r, S.mcLimite[k])))) S.mcLimite[k] = r; } }
   if (docs.apelidos) { S.apelidos = S.apelidos || {}; for (const k in docs.apelidos.itens || {}) { const r = docs.apelidos.itens[k]; if (r && ((r.upd || 0) > ((S.apelidos[k] || {}).upd || 0) || ((r.upd || 0) === ((S.apelidos[k] || {}).upd || 0) && S.apelidos[k] && ganhaEmpate(r, S.apelidos[k])))) S.apelidos[k] = r; } }
   if (docs.cats && ((docs.cats.upd || 0) > (S.catsUpd || 0) || ((docs.cats.upd || 0) === (S.catsUpd || 0) && ganhaEmpate(docs.cats.cats, S.cats)))) { S.cats = docs.cats.cats; S.catsUpd = docs.cats.upd; }
   if (docs.pessoas && ((docs.pessoas.upd || 0) > (S.pessoasUpd || 0) || ((docs.pessoas.upd || 0) === (S.pessoasUpd || 0) && ganhaEmpate(docs.pessoas.pessoas, S.pessoas)))) { S.pessoas = docs.pessoas.pessoas; S.pessoasUpd = docs.pessoas.upd; }

@@ -933,9 +933,11 @@ function ultimoExtrato(c) {
   const h = (c.saldosHist || []).filter(h => !h.conf).slice(-1)[0]; if (h && h.data > u) u = h.data;
   return u || null;
 }
+// conferiu o saldo (ou o extrato trouxe o saldo) nos últimos 15 dias: não cobra extrato atrasado
+const conferiuRecente = c => { const cf = conferido(c); return !!(cf && cf.data && !cf.dif && P.diffDias(today(), cf.data) <= 15); };
 function extratosAtrasados() {
   const hoje = today();
-  return ativas().filter(c => ['conta', 'beneficio'].includes(c.tipo) && (V.quem === 'all' || c.dono === V.quem)).map(c => ({ c, u: ultimoExtrato(c) })).filter(x => x.u && P.diffDias(hoje, x.u) > 15).sort((a, b) => a.u.localeCompare(b.u));
+  return ativas().filter(c => ['conta', 'beneficio'].includes(c.tipo) && (V.quem === 'all' || c.dono === V.quem)).map(c => ({ c, u: ultimoExtrato(c) })).filter(x => x.u && P.diffDias(hoje, x.u) > 15 && !conferiuRecente(x.c)).sort((a, b) => a.u.localeCompare(b.u));
 }
 function atrasadosSheet() {
   const L = extratosAtrasados(), hoje = today();
@@ -1298,9 +1300,12 @@ const vaiImportar = () => { V.voltaPg = null; V.tab = 'importar'; V.imp = null; 
 function maisSheet() {
   if (V.tab === 'contas' || V.tab === 'fixas') return maisOpcoesSheet('Contas do mês', [['repeat', '#6D5FD9', 'Nova conta fixa', 'Aluguel, luz, internet, escola…', () => editarFixa(null)], ['arrow-up-right', '#D6404A', 'Novo gasto', 'Gasto do mês', () => editarTx(null, { sinal: -1 })], ['arrow-down-left', '#3F8A14', 'Nova receita', 'Salário, Pix recebido…', () => editarTx(null, { sinal: 1 })]]);
   if (V.tab === 'dividas' || V.tab === 'ajustes' && /^(g-emprest|emprest:)/.test(V.maisSec || '')) { const c0 = /^emprest:/.test(V.maisSec || '') && S.contratos.find(k => k.id === V.maisSec.slice(8));
-    return maisOpcoesSheet(V.tab === 'dividas' ? 'O que devemos' : 'Empréstimos', [['building-bank', '#8D6E63', 'Nova dívida', 'Empréstimo, financiamento ou com pessoa', () => novaDividaSheet()], ['file-upload', '#3F6B12', 'Importar contrato', 'PDF do banco (Nubank, Mercado Pago…)', vaiImportar], ['credit-card-pay', '#3F8A14', 'Pagar parcela', c0 ? c0.nome : 'A mais antiga em aberto primeiro', () => pagarParcelaSheet(c0 || null)]]); }
+    return maisOpcoesSheet(V.tab === 'dividas' ? 'O que devemos' : 'Empréstimos', [['building-bank', '#8D6E63', 'Nova dívida', 'Empréstimo, financiamento ou com pessoa', () => editarContrato(null, { tipo: 'emprestimo' })], ['file-upload', '#3F6B12', 'Importar contrato', 'PDF do banco (Nubank, Mercado Pago…)', vaiImportar], ['credit-card-pay', '#3F8A14', 'Pagar parcela', c0 ? c0.nome : 'A mais antiga em aberto primeiro', () => pagarParcelaSheet(c0 || null)]]); }
   if (V.tab === 'ajustes' && /^mc:/.test(V.maisSec || '')) { const d = V.maisSec.slice(3), aP = diasMC(d).filter(g => g.pago < g.tot - 0.009).sort((a, b) => a.venc.localeCompare(b.venc));
     return maisOpcoesSheet('Mercado Crédito · ' + pnome(d), [['shopping-cart', '#D6404A', 'Nova compra ou empréstimo', 'Compra no Mercado Livre, dinheiro na conta ou extra', () => mcTipoSheet(d)], ['file-upload', '#3F6B12', 'Importar contrato', 'PDF do Mercado Pago', vaiImportar], ['credit-card-pay', '#3F8A14', 'Pagar', aP.length ? 'Vence ' + dshort(aP[0].venc) + ' · ' + brl(r2(aP[0].tot - aP[0].pago)) : 'Nada em aberto', () => pagarMCSheet(d)]]); }
+  if (V.tab === 'ajustes' && V.maisSec === 'g-conta') return maisOpcoesSheet('Contas', [['arrow-up-right', '#D6404A', 'Novo gasto', 'Sai de uma conta', () => editarTx(null, { sinal: -1 })], ['arrow-down-left', '#3F8A14', 'Nova receita', 'Entra numa conta', () => editarTx(null, { sinal: 1 })], ['arrows-left-right', '#2F6DB5', 'Entre contas', 'Transferir de uma conta para outra', () => editarTx(null, { sinal: 0 })], ['pig-money', '#6D5FD9', 'Guardar', 'Poupança, cofrinho ou investimento', () => guardarSheet()], ['building-bank', '#2F6DB5', 'Nova conta', 'Conta, benefício ou guardado', () => editarConta(null, 'conta')], ['file-upload', '#3F6B12', 'Importar extrato', 'OFX, CSV, PDF ou print', vaiImportar]]);
+  if (V.tab === 'ajustes' && V.maisSec === 'g-cartao') return maisOpcoesSheet('Cartões de crédito', [['shopping-cart', '#D6404A', 'Nova compra no cartão', 'Cai na fatura certa', compraCartao], ['credit-card-pay', '#3F8A14', 'Pagar fatura', 'A mais antiga em aberto primeiro', () => escolheCredito('cartao', 'Pagar a fatura de qual cartão?', c => lancarPagamento(c, null))], ['link', '#2F6DB5', 'Ligar pagamento', 'Pagamento do extrato que é de uma fatura', () => escolheCredito('cartao', 'Ligar pagamento de qual cartão?', ligarPagSheet)], ['credit-card', '#2F6DB5', 'Novo cartão', 'Cadastro do cartão', () => editarConta(null, 'cartao')], ['file-upload', '#3F6B12', 'Importar fatura', 'OFX, CSV, PDF ou print', vaiImportar]]);
+  if (V.tab === 'ajustes' && V.maisSec === 'g-credito') return maisOpcoesSheet('Crédito em app e loja', [['shopping-cart', '#D6404A', 'Nova compra no crédito', 'Shopee, BônusCred, Mercado Crédito…', credAppSheet], ['credit-card-pay', '#3F8A14', 'Pagar', 'A mais antiga em aberto primeiro', () => escolheCredito('loja', 'Pagar qual crédito?', c => lancarPagamento(c, null))], ['link', '#2F6DB5', 'Ligar pagamento', 'Pagamento do extrato que é de uma compra', () => escolheCredito('loja', 'Ligar pagamento de qual crédito?', ligarPagSheet)], ['shopping-bag', '#2F6DB5', 'Novo crédito', 'App ou loja que vende a prazo', () => editarConta(null, 'credito')], ['file-upload', '#3F6B12', 'Importar', 'Extrato, PDF ou print do app', vaiImportar]]);
   if (V.tab === 'metas') return maisOpcoesSheet('Metas e orçamento', [['target', '#D2487A', 'Nova meta', 'Juntar dinheiro até uma data', () => editarMeta(null)], ['chart-bar', '#6D5FD9', 'Novo limite', 'Teto de gasto numa categoria', () => editarLimite(null)], ['mail', '#2F6DB5', 'Distribuir o mês', 'Dividir o que entrou em envelopes', () => distribuirSheet(V.mes)]]);
   if (V.tab === 'ajustes' && /^conta:/.test(V.maisSec || '') && conta(V.maisSec.slice(6))) return maisContaSheet(conta(V.maisSec.slice(6)));
   if (V.tab === 'ajustes' && /^cartao:/.test(V.maisSec || '') && conta(V.maisSec.slice(7))) return maisCartaoSheet(conta(V.maisSec.slice(7)));
@@ -1328,7 +1333,7 @@ function maisSheet() {
     if (k === 'gasto') editarTx(null, { sinal: -1 }); else if (k === 'receita') editarTx(null, { sinal: 1 }); else if (k === 'transf') editarTx(null, { sinal: 0 });
     else if (k === 'guardar') guardarSheet(); else if (k === 'importar') { V.tab = 'importar'; render(); window.scrollTo(0, 0); }
     else if (k === 'cartao') compraCartao(); else if (k === 'credapp') credAppSheet(); else if (k === 'pagdiv') editarTx(null, { sinal: -1, pagdiv: true });
-    else if (k === 'fixa') { V.tab = 'fixas'; render(); editarFixa(null); } else if (k === 'divida') { V.tab = 'dividas'; render(); novaDividaSheet(); } else if (k === 'meta') { V.tab = 'metas'; render(); editarMeta(null); } });
+    else if (k === 'fixa') { V.tab = 'fixas'; render(); editarFixa(null); } else if (k === 'divida') { V.tab = 'dividas'; render(); editarContrato(null, { tipo: 'emprestimo' }); } else if (k === 'meta') { V.tab = 'metas'; render(); editarMeta(null); } });
 }
 // v69.1: o + muda conforme a tela. Na tela de uma conta: gasto e receita já nessa conta, nova conta e importar extrato.
 function maisContaSheet(c) {
@@ -1337,12 +1342,12 @@ function maisContaSheet(c) {
   const s = sheet(`<div class="row between" style="margin-bottom:6px"><b style="font-size:16px">${esc(c.nome)} · ${esc(pnome(c.dono))}</b><button class="iconbtn" data-fechar aria-label="Fechar" style="box-shadow:none;background:var(--soft)">${ti('x', 18)}</button></div>
     ${row('gasto', 'arrow-up-right', '#D6404A', 'Novo gasto', 'Sai desta conta')}
     ${row('receita', 'arrow-down-left', '#3F8A14', 'Nova receita', 'Entra nesta conta')}
-    ${row('conta', 'building-bank', '#2F6DB5', 'Nova conta', 'Conta, guardado ou cartão, começando pelo banco')}
+    ${row('conta', 'building-bank', '#2F6DB5', 'Nova conta', 'Conta, benefício ou guardado')}
     ${row('importar', 'file-upload', '#3F6B12', 'Importar extrato', 'OFX, CSV, PDF ou print')}`);
   new MutationObserver((m, o) => { if (!document.body.contains(s)) { o.disconnect(); V.maisAberto = false; renderNav(); } }).observe(document.body, { childList: true });
   s.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => { s.remove(); const k = b.dataset.addc;
     if (k === 'gasto') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'receita') editarTx(null, { sinal: 1, conta: c.id });
-    else if (k === 'conta') novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
+    else if (k === 'conta') editarConta(null, 'conta'); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
 }
 // v69.2: o + na tela do cartão (e, v69.3, do crédito): compra já nele, pagar, importar e novo
 function maisCartaoSheet(c) {
@@ -1353,11 +1358,20 @@ function maisCartaoSheet(c) {
     ${row('compra', 'shopping-cart', '#D6404A', 'Nova compra', loja ? 'Já neste crédito' : 'Já neste cartão, na fatura certa')}
     ${row('pagar', 'credit-card-pay', '#3F8A14', loja ? 'Pagar' : 'Pagar fatura', 'A mais antiga em aberto primeiro')}
     ${row('importar', 'file-upload', '#3F6B12', loja ? 'Importar extrato' : 'Importar fatura', 'OFX, CSV, PDF ou print')}
-    ${row('novo', 'building-bank', '#2F6DB5', loja ? 'Novo crédito' : 'Novo cartão', loja ? 'App ou loja que vende a prazo' : 'Começando pelo banco')}`);
+    ${row('novo', 'building-bank', '#2F6DB5', loja ? 'Novo crédito' : 'Novo cartão', loja ? 'App ou loja que vende a prazo' : 'Cadastro do cartão')}`);
   new MutationObserver((m, o) => { if (!document.body.contains(s)) { o.disconnect(); V.maisAberto = false; renderNav(); } }).observe(document.body, { childList: true });
   s.querySelectorAll('[data-addk]').forEach(b => b.onclick = () => { s.remove(); const k = b.dataset.addk;
     if (k === 'compra') editarTx(null, { sinal: -1, conta: c.id }); else if (k === 'pagar') lancarPagamento(c, null);
-    else if (k === 'novo') loja ? editarConta(null, 'credito') : novoPorBancoSheet(); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
+    else if (k === 'novo') editarConta(null, loja ? 'credito' : 'cartao'); else if (k === 'importar') { V.voltaPg = null; V.impConta = c.id; V.tab = 'importar'; V.imp = null; render(); window.scrollTo(0, 0); } });
+}
+// escolher qual cartão ou crédito (um só: vai direto)
+function escolheCredito(tipo, titulo, fn) {
+  const L = ordemContas(ativas().filter(c => c.tipo === tipo && !c.oculta && (V.quem === 'all' || c.dono === V.quem)));
+  if (!L.length) { toast(tipo === 'cartao' ? 'Nenhum cartão cadastrado' : 'Nenhum crédito cadastrado'); return; }
+  if (L.length === 1) return fn(L[0]);
+  const s = sheet(`<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">${esc(titulo)}</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x', 18)}</button></div>
+    <div class="menu">${L.map(c => `<div class="linha" data-esc="${c.id}" style="cursor:pointer">${logoBanco(c)}<div class="mid"><div class="t">${esc(c.nome)}</div><div class="s">${esc(pnome(c.dono))}${c.venc ? ' · vence dia ' + c.venc : ''}</div></div>${ti('chevron-right', 16)}</div>`).join('')}</div>`);
+  s.querySelectorAll('[data-esc]').forEach(x => x.onclick = () => { s.remove(); fn(conta(x.dataset.esc)); });
 }
 // escolher qual cartão (ou loja que cobra por fatura) e abrir a compra já nele
 function compraCartao() {
@@ -2647,7 +2661,7 @@ function editarTx(t, modo) {
   let sinal = sel0;
   const marcaSinal = v => { sinal = v; s.querySelectorAll('#ed-sinal button').forEach(x => x.classList.toggle('on', +x.dataset.s === v)); s.querySelector('#ed-val').style.color = `var(--${v === 0 ? 'blu' : v > 0 ? 'grn' : 'red'})`; const ok = s.querySelector('#ed-ok'); if (novo) ok.textContent = v === 0 ? 'Transferir' : 'Salvar'; };
   // entrou/saiu e a classificação andam juntas: entrada vira "Entrada", saída vira "Despesa"
-  const modoTr = on => { s.querySelector('#ed-tr').style.display = on ? '' : 'none'; s.querySelector('#ed-clw').style.display = on ? 'none' : ''; s.querySelector('#ed-cw').style.display = on ? 'none' : ''; const vw = s.querySelector('#ed-venc-w'); if (on && vw) vw.style.display = 'none'; };
+  const modoTr = on => { s.querySelector('#ed-tr').style.display = on ? '' : 'none'; const rc = s.querySelector('#ed-rcat'); if (rc) rc.style.display = on ? 'none' : ''; s.querySelector('#ed-clw').style.display = on ? 'none' : ''; s.querySelector('#ed-cw').style.display = on ? 'none' : ''; const vw = s.querySelector('#ed-venc-w'); if (on && vw) vw.style.display = 'none'; };
   s.querySelectorAll('#ed-sinal button').forEach(b => b.onclick = () => { marcaSinal(+b.dataset.s); modoTr(sinal === 0); if (sinal === 0) return; const c = s.querySelector('#ed-class');
     if (sinal > 0 && /^despesa\|/.test(c.value)) c.value = 'receita||'; else if (sinal < 0 && /^(receita|entdivida)\|/.test(c.value)) c.value = 'despesa||';
     c.dispatchEvent(new Event('change')); });

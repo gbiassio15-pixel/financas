@@ -182,7 +182,7 @@ function campoCatDesp(sel, nome) {
 }
 // dia do vencimento da linha: o das outras dívidas do Mercado Crédito da mesma pessoa
 function diaLinhaDe(b) {
-  const dp = ((S.mcLimite || {})[b.dono] || {}).dia; if (dp) return dp; // um dia só por pessoa (muda no app do Mercado Pago em "Alterar data")
+  const cm = S.contas.find(c => c.tipo === 'mc' && c.dono === b.dono), dp = cm && cm.venc; if (dp) return dp; // um dia só por pessoa (muda no app do Mercado Pago em "Alterar data")
   const C = (S.contratos || []).filter(k => ehMC(k) && k !== b && k.dono === b.dono && k.modo !== 'extra');
   const d = C.map(k => k.diaLinha).find(Boolean); if (d) return d;
   const n = {}; for (const k of C) for (const x of k.parcelas || []) if (x.venc) { const dd = +x.venc.slice(8); n[dd] = (n[dd] || 0) + 1; }

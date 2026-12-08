@@ -1,6 +1,15 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.8';
+const VERSAO = '69.9';
 const NOVIDADES = {
+  '69.9': [
+    'Contas, Cartões e Crédito: o + de cada lista segue o padrão (lançar, pagar, ligar, cadastrar e importar) e saíram os botões repetidos do topo.',
+    'Nova conta abre direto no cadastro: a logo fica em “Selecionar logo” (só as logos) e o nome vem preenchido. Poupança e investimento ficam no mesmo cadastro, já na conta do mesmo banco. Tem cartão no banco? Ligue a linha e o cadastro do cartão abre em seguida.',
+    'Novo cartão e Novo crédito abrem direto, com a mesma escolha de logo; a conta que paga vem sugerida pelo banco.',
+    'Mercado Crédito agora é um crédito como Shopee e BônusCred: cadastro em Novo crédito (Parcelas com juros), um por pessoa, com limite, Dinheiro Extra, dia do vencimento e conta que paga no próprio cadastro (lápis na tela dele). Os contratos não mudam.',
+    'Arquivadas sem nada arquivado não trava mais.',
+    'Nova dívida abre direto, com o Tipo no cadastro e a logo em “Selecionar logo”.',
+    'Transferir entre contas sem sugestões de categoria; o aviso de extrato atrasado não aparece se o saldo foi conferido nos últimos 15 dias.',
+  ],
   '69.8': [
     'Importar print do Caju: a tela “Benefícios” (com “Caiu benefícios” e “Caiu saldo”) agora é reconhecida; as entradas entram como entrada e não como compra. Avisa quando o nome vem cortado ou o print começa sem a data.',
   ],
