@@ -213,7 +213,21 @@ P.parseCSV = function (text, map) {
 // Mercado Crédito: modalidade a partir do "Tipo da operação" do PDF
 function modoDoTipoOp(t) { const n = P.norm(t || ''); return /DINHEIRO EXTRA/.test(n) ? 'extra' : /LINHA DE CREDITO|COMPRA|PARCELAD/.test(n) ? 'produto' : 'dinheiro'; }
 P.parsePDF = function (lines, refYear) {
-  const all = lines.map(l => l.text);
+  // v69.7: extrato com a descrição quebrada em duas linhas (ex.: Sicredi): a data e o valor ficam numa linha do meio, sem texto.
+  // Junta a linha de cima (e a continuação de baixo) à linha da data, para o lançamento não se perder.
+  const ehData = t => /^\s*\d{2}\/\d{2}(?:\/\d{2,4})?\s/.test(t);
+  const soDataValor = t => /^\s*\d{2}\/\d{2}\/\d{4}\s+[+\-−–]?\s*R\$\s*[\d.]+,\d{2}\s*$/.test(t);
+  const naoTexto = t => /^\s*(SALDO|FIM DESSE|CHEQUE ESPECIAL|CENTRAL DE|LAN[CÇ]AMENTOS|MOVIMENTA)/i.test(t);
+  const all = [];
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].text, ant = all[all.length - 1];
+    if (soDataValor(t) && ant !== undefined && !ehData(ant) && !naoTexto(ant) && !/R\$\s*[\d.]+,\d{2}/.test(ant) && ant.trim().length > 2) {
+      let desc = all.pop(), j = i + 1;
+      while (j < lines.length && j <= i + 2 && !ehData(lines[j].text) && !naoTexto(lines[j].text) && !/R\$\s*[\d.]+,\d{2}/.test(lines[j].text) && Math.abs(lines[j].y - lines[i].y) < 12) { desc += ' ' + lines[j].text.trim(); j++; }
+      const m = t.match(/^(\s*\d{2}\/\d{2}\/\d{4})\s+(.*)$/);
+      all.push(m[1] + '   ' + desc.trim() + '   ' + m[2]); i = j - 1;
+    } else all.push(t);
+  }
   const T = P.norm(all.join('\n'));
   const MONEY = /-?\s*R?\$?\s*-?\d{1,3}(?:\.\d{3})*,\d{2}/g;
 
