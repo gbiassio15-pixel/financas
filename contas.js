@@ -53,14 +53,14 @@ function gasto(t) {
   if (t.tipo !== 'pagdivida' || t.valor >= 0) return null;
   const c = conta(t.conta); if (!c) return null;
   const N = P.norm((t.desc || '') + ' ' + (t.nome || ''));
-  if (ehCart(c)) return { cat: cn('div'), sub: t.cat === 'Limite do cartão' || /LIMITE/.test(N) ? 'Limite do cartão' : /\bPIX\b/.test(N) || pistaPix(t).dono ? 'Pix no crédito' : (t.nome || 'Parcelas na fatura') };
+  if (ehCart(c)) return { cat: cn('div'), sub: t.cat === 'Limite do cartão' || /LIMITE/.test(N) || /\bPIX\b/.test(N) || pistaPix(t).dono ? 'Cartão e Pix no crédito' : (t.nome || 'Parcelas na fatura') };
   if (t.contrato) { const k = (S.contratos || []).find(x => x.id === t.contrato); if (!k || k.tipo === 'fgts') return null;
-    if (ehFinanc(k)) return (k.bem || 'casa') === 'casa' ? { cat: cn('moradia'), sub: 'Financiamento / aluguel' } : { cat: cn('div'), sub: 'Financiamentos' };
+    if (ehFinanc(k)) return (k.bem || 'casa') === 'casa' ? { cat: cn('moradia'), sub: 'Financiamento' } : { cat: cn('div'), sub: 'Financiamentos' };
     return { cat: cn('div'), sub: k.nome || 'Empréstimo' }; }
   const m = t.data.slice(0, 7), cc = (t.cartao && conta(t.cartao)) || cartaoDoCrediario(t, c);
   if (cc) return temCompras(cc.id, m) ? null : { cat: 'Crediários', sub: cc.nome };
-  if (t.cat === 'Limite do cartão') return { cat: cn('div'), sub: 'Limite do cartão' };
-  if (/FINANCIAMENTO/.test(N)) return { cat: cn('moradia'), sub: 'Financiamento / aluguel' };
+  if (t.cat === 'Limite do cartão') return { cat: cn('div'), sub: 'Cartão e Pix no crédito' };
+  if (/FINANCIAMENTO/.test(N)) return { cat: cn('moradia'), sub: 'Financiamento' };
   if (t.cat === 'Empréstimo' || /EMPRESTIMO/.test(N)) return { cat: cn('div'), sub: 'Empréstimos' };
   if (/FATURA/.test(N) && S.contas.some(x => ehCart(x) && temCompras(x.id, m))) return null; // fatura de cartão que já tem as compras
   return { cat: 'Crediários', sub: t.nome || 'Outros pagamentos' };
@@ -128,14 +128,14 @@ function partesGasto(t, g) {
   if (temPartes(t)) return t.partes.map(p => ({ cat: p.cat || '', sub: p.sub || '', v: +p.valor || 0 }));
   const pc = t.contrato && t.tipo === 'pagdivida' ? partesContr(t, g) : null; if (pc) return pc;
   const jl = t.parc && t.valor < 0 && t.tipo === 'despesa' ? jurosLojas().tx[t.id] || 0 : 0;
-  if (jl > 0.004) return [{ cat: g.cat, sub: g.sub, v: r2(valorGasto(t) + jl) }, { cat: cn('div'), sub: 'Juros de empréstimo e parcelamento', v: -jl }];
+  if (jl > 0.004) return [{ cat: g.cat, sub: g.sub, v: r2(valorGasto(t) + jl) }, { cat: cn('div'), sub: SUB_JUROS_EMP, v: -jl }];
   if (t.pixJuros > 0.004 && t.valor < 0) return [{ cat: g.cat, sub: g.sub, v: Math.round((valorGasto(t) + t.pixJuros) * 100) / 100 }, { cat: cn('div'), sub: JUROS_PIX, v: -t.pixJuros }];
   const vg = valorGasto(t); return reembAtivo(t) && vg > -0.004 ? [] : [{ cat: g.cat, sub: g.sub, v: vg }];
 }
 // ===================== Mercado Crédito =====================
 // três modalidades: compra parcelada no Mercado Livre (o empréstimo paga a loja), dinheiro na conta e Dinheiro Extra (paga de uma vez em até 28 dias)
 const MODOS_MC = { produto: 'Compra no Mercado Livre', dinheiro: 'Dinheiro na conta', extra: 'Dinheiro Extra' };
-const SUB_JUROS_EMP = 'Juros de empréstimo e parcelamento';
+const SUB_JUROS_EMP = 'Juros e multas';
 const ehMPbanco = b => /MERCADO ?PAGO|MERCADO ?CREDITO|MERCADO ?LIVRE/.test(P.norm(b || ''));
 const ehMC = c => !!(c && c.mc);
 const r2 = v => Math.round(v * 100) / 100;

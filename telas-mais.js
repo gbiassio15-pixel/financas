@@ -3250,20 +3250,32 @@ function editarConta(c, grupo, pre = {}) {
   return editarContaNova(c, pre);
 }
 function escolheIcone(atual, cor, aoEscolher, comCor = true) {
-  let ic = atual || 'tag', co = cor || CORES_IC[1];
-  const grade = q => { const Q = P.norm(q || ''); const porTag = !Q || LIB_IC.some(([, L]) => L.some(([n, tg]) => P.norm(tg + ' ' + n.replace(/-/g, ' ')).includes(Q)));
+  let ic = atual || 'tag', co = cor || CORES_IC[1], aba = -1; // aba -1 = sugeridos; 0.. = categoria do catálogo
+  const bt = (n, lab) => `<button class="icpick${n === ic ? ' on' : ''}" data-icp="${esc(n)}" aria-label="${esc(lab || n)}" title="${esc(lab || '')}" style="color:${co};background:${co}1f">${ti(n, 22)}</button>`;
+  const sug = Q => { const porTag = !Q || LIB_IC.some(([, L]) => L.some(([n, tg]) => P.norm(tg + ' ' + n.replace(/-/g, ' ')).includes(Q)));
     return LIB_IC.map(([g, L]) => { const X = L.filter(([n, tg]) => !Q || P.norm((porTag ? '' : g + ' ') + tg + ' ' + n.replace(/-/g, ' ')).includes(Q)); if (!X.length) return '';
-    return `<div class="tiny" style="font-weight:600;margin:12px 0 6px">${esc(g)}</div><div class="row wrap" style="gap:8px">${X.map(([n]) => `<button class="icpick${n === ic ? ' on' : ''}" data-icp="${n}" aria-label="${esc(n)}" style="color:${co};background:${co}1f">${ti(n, 22)}</button>`).join('')}</div>`; }).join('') || '<div class="small muted" style="margin-top:12px">Nada com esse nome. Tente outra palavra.</div>'; };
+      return `<div class="tiny" style="font-weight:600;margin:12px 0 6px">${esc(g)}</div><div class="row wrap" style="gap:8px">${X.map(([n]) => bt(n)).join('')}</div>`; }).join(''); };
+  const cat = Q => { const C = window.PHCAT; if (!C) return `<div class="small muted" style="margin:12px 0">${ti('hourglass', 16, 'style="vertical-align:-3px"')} Carregando todos os ícones…</div>`;
+    if (Q) { const X = C.icons.filter(x => x[4].includes(Q) || x[3].includes(Q)).slice(0, 240); return X.length ? `<div class="tiny" style="font-weight:600;margin:12px 0 6px">Todos os ícones · ${X.length}${X.length === 240 ? '+' : ''}</div><div class="row wrap" style="gap:8px">${X.map(x => bt('ph:' + x[0], x[3])).join('')}</div>` : ''; }
+    if (aba < 0) return '';
+    const X = C.icons.filter(x => x[1].includes(aba)); return `<div class="tiny" style="font-weight:600;margin:12px 0 6px">${esc(C.cats[aba])} · ${X.length}</div><div class="row wrap" style="gap:8px">${X.map(x => bt('ph:' + x[0], x[3])).join('')}</div>`; };
+  const grade = q => { const Q = P.norm(q || ''); const h = (Q || aba < 0 ? sug(Q) : '') + cat(Q.toLowerCase()); return h || '<div class="small muted" style="margin-top:12px">Nada com esse nome. Tente outra palavra.</div>'; };
+  const chips = () => `<div class="row" id="icp-ab" style="gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:2px"><button class="chip${aba < 0 ? ' on' : ''}" data-icab="-1">Sugeridos</button>${(window.PHCAT ? window.PHCAT.cats : []).map((c, i) => `<button class="chip${aba === i ? ' on' : ''}" data-icab="${i}" style="white-space:nowrap">${esc(c)}</button>`).join('')}</div>`;
   const s = sheet(`<div class="row between"><h2 style="margin:0">Escolher ícone</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x')}</button></div>
-    <div class="row" style="gap:12px;margin-top:12px"><span id="icp-prev">${icBox(ic, co, 52)}</span><input class="f" id="icp-q" placeholder="Buscar: pet, carro, comida…" style="flex:1;margin:0"></div>
+    <div class="row" style="gap:12px;margin-top:12px"><span id="icp-prev">${icBox(ic, co, 52)}</span><input class="f" id="icp-q" placeholder="Buscar: pet, carro, remédio…" style="flex:1;margin:0"></div>
     ${comCor ? `<div class="row wrap" style="gap:8px;margin-top:12px">${CORES_IC.map(c => `<button class="corpick${c === co ? ' on' : ''}" data-cor="${c}" aria-label="Cor" style="background:${c}"></button>`).join('')}</div>` : ''}
+    <div id="icp-abw">${chips()}</div>
     <div id="icp-g" style="max-height:46vh;overflow:auto;margin-top:4px">${grade('')}</div>
     <button class="btn pri full" id="icp-ok" style="margin-top:14px">Usar este ícone</button>`);
-  const liga = () => { s.querySelector('#icp-prev').innerHTML = icBox(ic, co, 52); s.querySelectorAll('[data-icp]').forEach(b => { b.classList.toggle('on', b.dataset.icp === ic); b.style.color = co; b.style.background = co + '1f'; b.onclick = () => { ic = b.dataset.icp; liga(); }; }); };
-  s.querySelector('#icp-q').oninput = e => { s.querySelector('#icp-g').innerHTML = grade(e.target.value); liga(); };
+  const q = () => s.querySelector('#icp-q').value;
+  const pinta = () => { s.querySelector('#icp-abw').innerHTML = chips(); s.querySelector('#icp-g').innerHTML = grade(q()); liga(); };
+  const liga = () => { s.querySelector('#icp-prev').innerHTML = icBox(ic, co, 52); s.querySelectorAll('[data-icp]').forEach(b => { b.classList.toggle('on', b.dataset.icp === ic); b.style.color = co; b.style.background = co + '1f'; b.onclick = () => { ic = b.dataset.icp; liga(); }; });
+    s.querySelectorAll('[data-icab]').forEach(b => b.onclick = () => { aba = +b.dataset.icab; s.querySelector('#icp-q').value = ''; pinta(); s.querySelector('#icp-g').scrollTop = 0; }); };
+  s.querySelector('#icp-q').oninput = () => { s.querySelector('#icp-g').innerHTML = grade(q()); liga(); };
   s.querySelectorAll('[data-cor]').forEach(b => b.onclick = () => { co = b.dataset.cor; s.querySelectorAll('[data-cor]').forEach(x => x.classList.toggle('on', x === b)); liga(); });
-  s.querySelector('#icp-ok').onclick = () => { s.remove(); aoEscolher(ic, co); };
+  s.querySelector('#icp-ok').onclick = () => { if (/^ph:/.test(ic) && window.PHCAT) { const x = window.PHCAT.icons.find(i => i[0] === ic.slice(3)); if (x) guardaIcx(x[0], x[2]); } s.remove(); aoEscolher(ic, co); };
   liga();
+  carregaCatalogo().then(() => { if (document.body.contains(s)) pinta(); }).catch(() => { if (document.body.contains(s)) s.querySelector('#icp-g').insertAdjacentHTML('beforeend', '<div class="small muted" style="margin-top:12px">Sem internet: o catálogo completo aparece quando conectar.</div>'); });
 }
 // troca o nome de uma categoria em tudo que a usa (lançamentos, partes, regras, contas fixas, limites, contratos)
 function renomeiaCat(tipo, de, para) {
@@ -3417,7 +3429,7 @@ $('#bkIn').onchange = async e => {
       S.orcUpd = S.orcUpd || {};
       for (const k in B.orcUpd) if (B.orcUpd[k] > (S.orcUpd[k] || 0)) { if (B.orc[k] > 0) S.orc[k] = B.orc[k]; else delete S.orc[k]; S.orcUpd[k] = B.orcUpd[k]; }
       for (const k in B.orc) if (!B.orcUpd[k] && !S.orc[k]) S.orc[k] = B.orc[k];
-      if ((S.mig || 0) >= 25) { const guarda = S.cats.despesa, cu = S.catsUpd; normalizaCats21(); S.cats.despesa = guarda; S.catsUpd = cu; if (catsAntigas(B.cats && B.cats.despesa)) normalizaCats67(false); if ((S.mig || 0) >= 27) { const m0 = S.mig; migra27(); S.mig = m0; } garanteSubs(); }
+      if ((S.mig || 0) >= 25) { const guarda = S.cats.despesa, cu = S.catsUpd; normalizaCats21(); S.cats.despesa = guarda; S.catsUpd = cu; if (catsAntigas(B.cats && B.cats.despesa)) normalizaCats67(false); if ((S.mig || 0) >= 27) { const m0 = S.mig; migra27(); S.mig = m0; } if ((S.mig || 0) >= 30) normalizaCats70(false); garanteSubs(); }
       else if ((S.mig || 0) >= 21) normalizaCats21();
       HMOT = 'juntou um backup'; save(); render();
       sheet(`<div style="text-align:center"><div style="color:var(--acc2);display:flex;justify-content:center">${ti('circle-check', 44)}</div><h2>Backup juntado</h2><p class="muted">${novos} lançamento(s) novo(s) de ${esc(donoNome(B.de) || 'outro celular')}${atual ? ` e ${atual} atualizado(s)` : ''}.</p><button class="btn pri full" data-fechar>Ok</button></div>`);

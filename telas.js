@@ -2,7 +2,6 @@
 (window.GEMA_PARTES = window.GEMA_PARTES || {}).telas = VERSAO;
 // ================= navegação =================
 // V68.4: barra com Início, Extrato e Menu; o + flutua acima da barra; o resto fica no Menu (abre de baixo)
-TI['menu-2'] = '<path d="M4 6l16 0" /> <path d="M4 12l16 0" /> <path d="M4 18l16 0" />';
 const TABS = [['resumo', 'home-2', 'Início'], ['lanc', 'receipt', 'Extrato'], ['menu', 'menu-2', 'Menu']];
 const PLANO = ['contas', 'dividas', 'metas', 'ano', 'fixas', 'agenda'];
 // algo urgente para o ponto vermelho do Menu: cartão acima do limite, conta vencida sem pagar ou saldo previsto negativo
@@ -15,8 +14,8 @@ function temUrgente() {
 function renderNav() {
   const at = V.tab === 'resumo' || V.tab === 'lanc' ? V.tab : 'menu';
   $('#nav').innerHTML = TABS.map(([k, i, n]) => k === 'menu'
-    ? `<button class="${at === k ? 'on' : ''}" data-menu aria-label="Menu${V.urg ? ', tem aviso' : ''}">${ti(i, 23)}<span>${n}</span>${V.urg ? '<i class="ndot"></i>' : ''}</button>`
-    : `<button class="${at === k ? 'on' : ''}" data-tab="${k}">${ti(i, 23)}<span>${n}</span></button>`).join('')
+    ? `<button class="${at === k ? 'on' : ''}" data-menu aria-label="Menu${V.urg ? ', tem aviso' : ''}">${(at === k ? tiF : ti)(i, 23)}<span>${n}</span>${V.urg ? '<i class="ndot"></i>' : ''}</button>`
+    : `<button class="${at === k ? 'on' : ''}" data-tab="${k}">${(at === k ? tiF : ti)(i, 23)}<span>${n}</span></button>`).join('')
     + `<button class="fab ${V.maisAberto ? 'aberto' : ''}" data-mais aria-label="Adicionar">${ti(V.maisAberto ? 'x' : 'plus', 26)}</button>`;
 }
 // escrita GEMA (GE verde-abacate, MA amarelo do caroço)
@@ -333,7 +332,6 @@ function difSaldoSheet(cid, depois) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-difsaldo]'); if (!b || e.target.closest('[data-avok]')) return; e.stopPropagation(); const bg = b.closest('.sheetbg'); if (bg) bg.remove(); difSaldoSheet(b.dataset.difsaldo); }, true);
 // ================= v62: orçamento por envelope (família toda) =================
-TI['mail-opened'] = '<path d="M3 9l9 6l9 -6l-9 -6l-9 6" /> <path d="M21 9v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" /> <path d="M3 19l6 -6" /> <path d="M15 13l6 6" />';
 const ENV_FIXO = { includes: c => c === cn('div') };
 const totFam = mk => { const q = V.quem; V.quem = 'all'; try { return totaisMes(mk); } finally { V.quem = q; } };
 const envDe = mk => (S.env || {})[mk] || null;
@@ -621,7 +619,6 @@ function avisoVersao() {
   d.onclick = () => location.reload(); document.body.appendChild(d);
 }
 // ================= v59: conferência de saldo, saúde dos dados e histórico =================
-TI['arrow-back-up'] = '<path d="M9 14l-4 -4l4 -4" /> <path d="M5 10h11a4 4 0 1 1 0 8h-1" />';
 // ---- conferência: o saldo vale como conferido quando o último extrato ou a última conferência bateu (ou você informou o saldo)
 const contasConf = () => ordemContas(S.contas.filter(c => ativa(c) && !c.oculta && ['conta', 'beneficio', 'invest'].includes(c.tipo) && saldoConta(c) != null));
 function conferido(c) {
@@ -1930,8 +1927,8 @@ function dadosIR(ano) {
   }).filter(x => x.v > 0.004);
   const L = live().filter(t => t.data.slice(0, 4) === String(ano) && filtraQuem(t));
   const somaG = f => { const o = {}; for (const t of L) { const g = gasto(t); if (!g) continue; for (const p of partesGasto(t, g)) if (f(p) && -p.v > 0.004) o[p.sub || 'Outros'] = (o[p.sub || 'Outros'] || 0) - p.v; } for (const k in o) if (o[k] < 0.005) delete o[k]; return o; };
-  const saude = somaG(p => p.cat === cn('saude') && p.sub !== 'Medicamentos');
-  const farm = Object.values(somaG(p => p.cat === cn('saude') && p.sub === 'Medicamentos')).reduce((a, b) => a + b, 0);
+  const saude = somaG(p => p.cat === cn('saude') && p.sub !== 'Farmácia e remédios');
+  const farm = Object.values(somaG(p => p.cat === cn('saude') && p.sub === 'Farmácia e remédios')).reduce((a, b) => a + b, 0);
   const educ = somaG(p => /EDUCA|ESCOLA|CURSO|FACULDADE|MENSALIDADE ESCOLAR/.test(P.norm((p.cat || '') + ' ' + (p.sub || ''))));
   const rend = L.filter(t => t.tipo === 'receita' && t.cat === 'Rendimentos').reduce((a, t) => a + t.valor, 0);
   return { ref, passou, contas, dividas, saude, farm, educ, rend };
@@ -2450,7 +2447,7 @@ const PALAVRAS_CAT = [[/MERCAD|MERCEARIA|HORTIFRUT|SACOLAO|EMPORIO/, 'despesa|Me
   [/POSTO|COMBUST|PETRO/, 'despesa|Carro|Gasolina'], [/OFICINA|MECANIC|AUTO ?PECA|BORRACHAR/, 'despesa|Carro|Consertos'], [/SORVE|GELATO|ACAI|LANCH|BURG|DOG|PASTEL|SALGAD/, 'despesa|Comer fora|Lanches e sorvete'],
   [/RESTAURANT|CHURRASC|PIZZ|SUSHI|BAR E |BOTEC/, 'despesa|Comer fora|Restaurante'], [/FARMA|DROGA/, 'despesa|Saúde|Farmácia'], [/ODONTO|DENTIS/, 'despesa|Saúde|Dentista'], [/MODA|CONFEC|ROUPA|BOUTIQ/, 'despesa|Vestuário|Roupas'],
   [/CALCAD|SAPAT/, 'despesa|Vestuário|Calçados'], [/BARBEAR|BARBER|CABELEIR|SALAO|ESTETICA/, 'despesa|Beleza|Corte de cabelo']];
-PALAVRAS_CAT.forEach(x => { const [tp, ct, sb] = x[1].split('|'); x[1] = mapeiaCat67(...mapeiaCat(tp, ct, sb)).join('|'); });
+PALAVRAS_CAT.forEach(x => { const [tp, ct, sb] = x[1].split('|'); x[1] = mapeiaCat70(...mapeiaCat67(...mapeiaCat(tp, ct, sb))).join('|'); });
 // quanto cada grupo pesa nos gastos dos últimos 3 meses (%)
 function pesoGrupos() { const desde = P.addDays(today(), -90), g = {}; let tot = 0;
   for (const t of live()) { if (t.data < desde) continue; const q = gasto(t); if (!q) continue; for (const p of partesGasto(t, q)) { const v = -p.v; if (v <= 0) continue; const c = catInfo('despesa', p.cat); const gr = (c && c.grupo) || grupoCat({ nome: p.cat }); g[gr] = (g[gr] || 0) + v; tot += v; } }

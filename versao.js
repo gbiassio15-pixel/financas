@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.9';
+const VERSAO = '70.0';
 const NOVIDADES = {
+  '70.0': [
+    'Ícones novos em todo o app (Phosphor): duas camadas no conteúdo e cheio na aba ativa da barra de baixo.',
+    'Escolher ícone: além dos sugeridos, todos os 1.512 ícones, separados em 18 categorias e com busca em português (carro, remédio, pet…).',
+    'Categorias revisadas: 22 de gasto (Essenciais, Estilo de vida, Financeiro) e 13 de entrada, com subcategorias novas e cada assunto num lugar só. Novas: Restaurantes e delivery, Viagens, Assinaturas, Doações e ajuda, Seguros, Impostos e taxas, Renda extra, Reembolsos e outras.',
+    'Tudo que já estava lançado, as regras, as contas fixas, os limites e as metas passaram para as categorias novas sozinhos. As que vocês criaram continuam iguais.',
+  ],
   '69.9': [
     'Contas, Cartões e Crédito: o + de cada lista segue o padrão (lançar, pagar, ligar, cadastrar e importar) e saíram os botões repetidos do topo.',
     'Nova conta abre direto no cadastro: a logo fica em “Selecionar logo” (só as logos) e o nome vem preenchido. Poupança e investimento ficam no mesmo cadastro, já na conta do mesmo banco. Tem cartão no banco? Ligue a linha e o cadastro do cartão abre em seguida.',

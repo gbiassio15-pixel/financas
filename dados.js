@@ -18,17 +18,21 @@ const mlabel = mk => MES[+mk.slice(5) - 1] + ' ' + mk.slice(0, 4);
 const dlabel = iso => { const d = new Date(iso + 'T12:00:00'); const w = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]; return w + ', ' + d.getDate() + ' ' + MESC[d.getMonth()]; };
 const dshort = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
 
-const ICO = {
-  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
-  up: '<path d="M12 16V4m0 0-5 5m5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
-  card: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h4"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>',
-  x: '<path d="M18 6 6 18M6 6l12 12"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
-  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
-};
-const ti = (n, size = 20, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${TI[n] || TI['help-circle']}</svg>`;
+// ícones Phosphor (duotone; até 16 px fica só o traço, sem o fundo). 'ph:nome' = ícone do catálogo completo (icones-todos.js)
+const tiD = n => TI[n] || (/^ph:/.test(n || '') && icCat(n.slice(3))) || TI['help-circle'];
+const ti = (n, size = 20, extra = '') => { let d = tiD(n); if (size <= 16) d = d.replace(/<[^>]*opacity="0\.2"[^>]*\/>/g, ''); return `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" ${extra}>${d}</svg>`; };
+const tiF = (n, size = 20, extra = '') => TIF[n] ? `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" ${extra}>${TIF[n]}</svg>` : ti(n, size, extra);
+// catálogo completo: baixado na primeira vez que precisa (Escolher ícone ou um ícone dele salvo numa categoria); os usados ficam guardados no celular
+let ICX = null; try { ICX = JSON.parse(localStorage.getItem('gema-icx') || '{}'); } catch (e) { ICX = {}; }
+let _catP = null;
+function carregaCatalogo() { if (window.PHCAT) return Promise.resolve(window.PHCAT); if (_catP) return _catP;
+  _catP = new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'icones-todos.js?v=' + VERSAO; s.onload = () => ok(window.PHCAT); s.onerror = () => { _catP = null; erro(new Error('sem catálogo')); }; document.head.appendChild(s); });
+  return _catP; }
+function icCat(n) { if (ICX[n]) return ICX[n]; const L = window.PHCAT; if (L) { const x = L.icons.find(i => i[0] === n); if (x) { if (icUsado('ph:' + n)) guardaIcx(n, x[2]); return x[2]; } return ''; }
+  carregaCatalogo().then(() => { if (typeof render === 'function') render(); }).catch(() => {}); return ''; }
+// só guarda no celular os ícones do catálogo que estão em uso (categorias, contas, dívidas)
+function icUsado(id) { try { return Object.values(S.cats || {}).some(L => (L || []).some(c => c.i === id || Object.values(c.si || {}).includes(id))) || (S.contas || []).some(c => c.icn === id) || (S.contratos || []).some(c => c.icn === id); } catch (e) { return false; } }
+function guardaIcx(n, d) { ICX[n] = d; try { localStorage.setItem('gema-icx', JSON.stringify(ICX)); } catch (e) {} }
 const ICON_CAT = { 'Moradia': 'home', 'Transporte': 'car', 'Celular e assinaturas': 'device-mobile', 'Roupas e calçados': 'hanger', 'Beleza e cuidados': 'sparkles', 'Pets': 'paw', 'Presentes': 'gift', 'Empréstimos': 'building-bank', 'Financiamentos': 'home-dollar', 'Juros e tarifas': 'percentage', 'MEI': 'building-store', '13º e férias': 'gift', 'Vendas': 'shopping-bag', 'Educação': 'school', 'Casa': 'home', 'Contas da casa': 'bulb', 'Mercado e padaria': 'shopping-cart', 'Comer fora': 'tools-kitchen-2', 'Carro': 'car', 'Saúde': 'heartbeat', 'Vestuário': 'hanger', 'Beleza': 'sparkles', 'Casa e eletro': 'armchair', 'Variedades': 'shopping-bag', 'Eletrônicos': 'device-laptop', 'Assinaturas': 'calendar-repeat', 'Impostos e taxas': 'receipt-tax', 'Banco': 'building-bank', 'Dívidas': 'trending-down', 'Lazer': 'beach', 'Aporte no MEI': 'building-store', 'Outros': 'package', 'Salário': 'briefcase', '13º salário': 'gift', 'Rendimentos': 'trending-up', 'Outras entradas': 'coin', 'Saque-aniversário FGTS': 'pig-money', 'Retirada do MEI': 'building-store', 'Benefícios': 'ticket', 'Descontos e cashback': 'discount', 'Empréstimo': 'cash', 'Limite do cartão': 'credit-card', 'Adiantamento do FGTS': 'file-dollar', 'Investimento': 'pig-money' };
 const icSub = (c, nome, sub) => sub && ((c && c.si && c.si[sub]) || SUB_IC[nome + '|' + sub]) || '';
 function catIc(tipo, nome, size = 40, sub, forca) {
@@ -37,7 +41,8 @@ function catIc(tipo, nome, size = 40, sub, forca) {
   return `<div class="ic" style="width:${size}px;height:${size}px;background:${ci.cor}1f;color:${ci.cor}">${ti(n, Math.round(size * .5))}</div>`;
 }
 const icBox = (n, cor, size = 40) => `<div class="ic" style="width:${size}px;height:${size}px;background:${cor}1f;color:${cor}">${ti(n, Math.round(size * .5))}</div>`;
-const ic = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${ICO[n]}</svg>`;
+const IC_PH = { home: 'home', list: 'list', up: 'file-upload', card: 'credit-card', gear: 'settings', plus: 'plus', left: 'chevron-left', right: 'chevron-right', x: 'x', search: 'search', file: 'file' };
+const ic = (n, extra = '') => { const m = /width="(\d+)"/.exec(extra); return ti(IC_PH[n] || n, m ? +m[1] : 20, extra.replace(/(width|height)="\d+"/g, '')); };
 
 // ================= dados =================
 const KEY = 'financas-familia-v1';
@@ -65,7 +70,7 @@ const CATS_V48 = [
   ['MEI', '', '#2E3A8C', ['Aporte', 'DAS'], 'Financeiro'],
   ['Outros', '', '#9196A1', [], 'Financeiro'],
 ];
-const grupoCat = c => (c && (c.grupo || (CATS_DESP.find(x => x[0] === c.nome) || CATS_V48.find(x => x[0] === c.nome) || [])[4])) || 'Estilo de vida';
+const grupoCat = c => (c && (c.grupo || ((typeof CATS_D70 !== 'undefined' && CATS_D70.find(x => x[0] === c.nome)) || CATS_DESP.find(x => x[0] === c.nome) || CATS_V48.find(x => x[0] === c.nome) || [])[4])) || 'Estilo de vida';
 // de-para das categorias antigas (antes da versão 48): [categoria nova, subcategoria nova]; '*' = qualquer outra sub (mantém o nome)
 const MAPA_CAT = {
   'Casa': { '*': ['Financiamentos', 'Casa'] },
@@ -120,8 +125,9 @@ const CATS_DESP = [
   ['Outros', '', '#9196A1', [], 'Financeiro', 'outros'],
 ];
 const CN_DEF = Object.fromEntries(CATS_DESP.map(x => [x[5], x[0]]));
+const CN_DEF70 = () => Object.fromEntries(CATS_D70.map(x => [x[5], x[0]]));
 // nome atual da categoria pela chave (a pessoa pode ter renomeado)
-const cn = k => (((S && S.cats && S.cats.despesa) || []).find(c => c.k === k) || {}).nome || CN_DEF[k] || k;
+const cn = k => (((S && S.cats && S.cats.despesa) || []).find(c => c.k === k) || {}).nome || CN_DEF70()[k] || CN_DEF[k] || k;
 const mkCat = ([nome, e, cor, subs, grupo, k]) => ({ nome, e, cor, subs: subs.slice(), i: ICON_CAT[nome], grupo, k, si: {} });
 // de-para das categorias da versão 48 para as novas: [categoria, subcategoria nova]; sem subcategoria = mantém a antiga
 const MAPA_V67 = (() => {
@@ -171,6 +177,46 @@ function mapeiaCat67(tipo, cat, sub) {
 P.SEED_RULES = P.SEED_RULES.map(r => { const [tipo, cat, sub] = mapeiaCat67(r.tipo, r.cat, r.sub); return Object.assign({}, r, { tipo, cat, sub }); });
 const CATS_REC = [['Salário', '', '#3F8A14'], ['13º e férias', '', '#0B8A6F'], ['Benefícios', '', '#F2416B'], ['Rendimentos', '', '#0B8A6F'], ['Retirada do MEI', '', '#6D5FD9'], ['Vendas', '', '#E36A2E'], ['Saque-aniversário FGTS', '', '#2F7BE5'], ['Outras entradas', '', '#2F7BE5']];
 const CATS_ENTDIV = [['Empréstimo', '', '#B26B00'], ['Limite do cartão', '', '#B26B00'], ['Adiantamento do FGTS', '', '#B26B00']];
+// ===== v70: categorias revisadas (22 de gasto em 3 grupos, 13 de receita), ícones Phosphor. k = chave fixa (a lógica acha a categoria mesmo renomeada) =====
+const CATS_D70 = [["Casa", "", "#6D5FD9", ["Aluguel", "Condomínio", "IPTU", "Móveis", "Decoração", "Eletrodomésticos", "Utensílios domésticos", "Reparos e manutenção", "Reforma e construção", "Jardim e terreno", "Diarista, babá e serviços", "Produtos de limpeza", "Lavanderia", "Financiamento"], "Essenciais", "moradia", "house", {"Aluguel": "key", "Condomínio": "building-apartment", "IPTU": "receipt", "Móveis": "couch", "Decoração": "frame-corners", "Eletrodomésticos": "washing-machine", "Utensílios domésticos": "cooking-pot", "Reparos e manutenção": "wrench", "Reforma e construção": "paint-roller", "Jardim e terreno": "plant", "Diarista, babá e serviços": "broom", "Produtos de limpeza": "spray-bottle", "Lavanderia": "t-shirt", "Financiamento": "house-line"}], ["Contas da casa", "", "#F08C00", ["Energia elétrica", "Água e esgoto", "Gás", "Internet", "Celular e telefone"], "Essenciais", "contas", "plug-charging", {"Energia elétrica": "lightning", "Água e esgoto": "drop", "Gás": "fire-simple", "Internet": "wifi-high", "Celular e telefone": "device-mobile"}], ["Mercado", "", "#11935A", ["Supermercado", "Açougue", "Padaria", "Feira e hortifrúti", "Bebidas", "Fraldas e bebê"], "Essenciais", "alim", "shopping-cart", {"Supermercado": "shopping-cart", "Açougue": "cow", "Padaria": "bread", "Feira e hortifrúti": "carrot", "Bebidas": "wine", "Fraldas e bebê": "baby"}], ["Saúde", "", "#D6404A", ["Plano de saúde", "Consultas", "Dentista", "Exames", "Farmácia e remédios", "Terapia e psicólogo", "Tratamentos", "Óculos e lentes"], "Essenciais", "saude", "heartbeat", {"Plano de saúde": "first-aid", "Consultas": "stethoscope", "Dentista": "tooth", "Exames": "test-tube", "Farmácia e remédios": "pill", "Terapia e psicólogo": "brain", "Tratamentos": "bandaids", "Óculos e lentes": "eyeglasses"}], ["Transporte", "", "#2F7BE5", ["Combustível", "Manutenção e revisão", "Pneus", "IPVA e licenciamento", "Multas", "Lavagem", "Estacionamento e pedágio", "Uber e táxi", "Ônibus e metrô", "Acessórios do veículo"], "Essenciais", "veic", "car", {"Combustível": "gas-pump", "Manutenção e revisão": "wrench", "Pneus": "tire", "IPVA e licenciamento": "identification-card", "Multas": "warning", "Lavagem": "drop", "Estacionamento e pedágio": "road-horizon", "Uber e táxi": "taxi", "Ônibus e metrô": "bus", "Acessórios do veículo": "steering-wheel"}], ["Educação", "", "#00695C", ["Creche", "Escola", "Faculdade", "Cursos", "Idiomas", "Material escolar", "Livros"], "Essenciais", "educ", "graduation-cap", {"Creche": "baby", "Escola": "backpack", "Faculdade": "graduation-cap", "Cursos": "chalkboard-teacher", "Idiomas": "translate", "Material escolar": "pencil-simple", "Livros": "book-open"}], ["Restaurantes e delivery", "", "#E36A2E", ["Restaurante", "Lanche e café", "Delivery", "Bar"], "Estilo de vida", "rest", "fork-knife", {"Restaurante": "fork-knife", "Lanche e café": "coffee", "Delivery": "moped", "Bar": "beer-stein"}], ["Lazer", "", "#7FAE3A", ["Passeios", "Cinema, shows e eventos", "Hobbies", "Jogos", "Brinquedos", "Esporte e academia"], "Estilo de vida", "lazer", "film-slate", {"Passeios": "tree", "Cinema, shows e eventos": "ticket", "Hobbies": "palette", "Jogos": "game-controller", "Brinquedos": "puzzle-piece", "Esporte e academia": "barbell"}], ["Viagens", "", "#0E9AA7", ["Passagens", "Hospedagem", "Passeios e ingressos", "Gastos na viagem"], "Estilo de vida", "viag", "airplane-tilt", {"Passagens": "airplane-takeoff", "Hospedagem": "bed", "Passeios e ingressos": "map-trifold", "Gastos na viagem": "suitcase-rolling"}], ["Assinaturas", "", "#4A5568", ["Streaming", "Música", "Apps e programas", "Nuvem e armazenamento", "Clubes e associações"], "Estilo de vida", "assin", "television", {"Streaming": "monitor-play", "Música": "music-notes", "Apps e programas": "app-window", "Nuvem e armazenamento": "cloud", "Clubes e associações": "users-three"}], ["Vestuário", "", "#9B51E0", ["Roupas", "Roupa íntima", "Calçados", "Bolsas e acessórios", "Ajustes e consertos"], "Estilo de vida", "vest", "t-shirt", {"Roupas": "t-shirt", "Roupa íntima": "sock", "Calçados": "sneaker", "Bolsas e acessórios": "handbag", "Ajustes e consertos": "needle"}], ["Beleza e cuidados", "", "#EC6FA6", ["Cabelo e barbearia", "Manicure", "Cosméticos e perfumes", "Depilação e estética", "Higiene pessoal"], "Estilo de vida", "beleza", "sparkle", {"Cabelo e barbearia": "scissors", "Manicure": "hand", "Cosméticos e perfumes": "drop-simple", "Depilação e estética": "flower-lotus", "Higiene pessoal": "hand-soap"}], ["Eletrônicos", "", "#5B6B7F", ["Celular", "Computador", "TV e áudio", "Videogame", "Acessórios", "Consertos"], "Estilo de vida", "eletro", "desktop", {"Celular": "device-mobile", "Computador": "laptop", "TV e áudio": "speaker-hifi", "Videogame": "game-controller", "Acessórios": "headphones", "Consertos": "wrench"}], ["Presentes e festas", "", "#F2B705", ["Presentes", "Aniversários e festas", "Natal", "Casamentos e eventos"], "Estilo de vida", "pres", "gift", {"Presentes": "gift", "Aniversários e festas": "cake", "Natal": "tree-evergreen", "Casamentos e eventos": "champagne"}], ["Pets", "", "#A0662B", ["Ração", "Petiscos e brinquedos", "Banho e tosa", "Veterinário", "Remédios do pet", "Acessórios do pet"], "Estilo de vida", "pets", "paw-print", {"Ração": "bowl-food", "Petiscos e brinquedos": "bone", "Banho e tosa": "bathtub", "Veterinário": "stethoscope", "Remédios do pet": "pill", "Acessórios do pet": "dog"}], ["Doações e ajuda", "", "#C2185B", ["Dízimo e ofertas", "Doações", "Ajuda a parentes", "Mesada", "Vaquinhas"], "Estilo de vida", "doa", "hand-heart", {"Dízimo e ofertas": "church", "Doações": "hand-heart", "Ajuda a parentes": "users", "Mesada": "coins", "Vaquinhas": "piggy-bank"}], ["Dívidas e juros", "", "#8D6E63", ["Empréstimos", "Financiamentos", "Cartão e Pix no crédito", "Juros e multas", "IOF", "Tarifas bancárias", "Anuidade do cartão", "Acordos e renegociações"], "Financeiro", "div", "percent", {"Empréstimos": "bank", "Financiamentos": "house-line", "Cartão e Pix no crédito": "credit-card", "Juros e multas": "percent", "IOF": "receipt", "Tarifas bancárias": "bank", "Anuidade do cartão": "credit-card", "Acordos e renegociações": "handshake"}], ["Seguros", "", "#3949AB", ["Vida", "Residencial", "Veículo", "Celular e eletrônicos", "Viagem"], "Financeiro", "seg", "shield-check", {"Vida": "heart", "Residencial": "house", "Veículo": "car", "Celular e eletrônicos": "device-mobile", "Viagem": "airplane-tilt"}], ["Impostos e taxas", "", "#6D4C41", ["Imposto de renda", "Taxas e documentos", "Cartório"], "Financeiro", "imp", "receipt", {"Imposto de renda": "file-text", "Taxas e documentos": "identification-card", "Cartório": "stamp"}], ["Guardar e investir", "", "#0B8A6F", ["Reserva de emergência", "Poupança", "Investimentos", "Previdência privada", "Objetivos da família"], "Financeiro", "res", "piggy-bank", {"Reserva de emergência": "lifebuoy", "Poupança": "piggy-bank", "Investimentos": "chart-line-up", "Previdência privada": "umbrella", "Objetivos da família": "target"}], ["MEI", "", "#2E3A8C", ["DAS", "Aporte", "Despesas do negócio", "Contador"], "Financeiro", "mei", "storefront", {"DAS": "receipt", "Aporte": "arrow-circle-down", "Despesas do negócio": "briefcase", "Contador": "calculator"}], ["Outros", "", "#9196A1", ["Saque em dinheiro", "Não identificado"], "Financeiro", "outros", "package", {"Saque em dinheiro": "money-wavy", "Não identificado": "question"}]];
+const CATS_R70 = [["Salário", "", "#3F8A14", ["Salário", "Adiantamento", "Horas extras", "Comissão", "Bônus e PLR"], "briefcase", {"Salário": "briefcase", "Adiantamento": "calendar-check", "Horas extras": "clock", "Comissão": "percent", "Bônus e PLR": "trophy"}], ["13º, férias e rescisão", "", "#0B8A6F", ["13º salário", "Férias", "Rescisão"], "calendar-star", {"13º salário": "calendar-star", "Férias": "umbrella-simple", "Rescisão": "file-text"}], ["Benefícios", "", "#F2416B", ["Vale-alimentação", "Vale-refeição", "Vale-transporte", "Auxílios"], "ticket", {"Vale-alimentação": "shopping-cart", "Vale-refeição": "fork-knife", "Vale-transporte": "bus", "Auxílios": "hand-coins"}], ["Renda extra", "", "#E5A100", ["Freelas e bicos", "Aluguel recebido"], "lightning", {"Freelas e bicos": "hammer", "Aluguel recebido": "key"}], ["Vendas", "", "#E36A2E", ["Produtos", "Serviços", "Usados"], "hand-coins", {"Produtos": "package", "Serviços": "wrench", "Usados": "recycle"}], ["Retirada do MEI", "", "#6D5FD9", [], "storefront", {}], ["Rendimentos", "", "#0B8A6F", ["Poupança", "Juros e dividendos"], "trend-up", {"Poupança": "piggy-bank", "Juros e dividendos": "chart-line-up"}], ["Reembolsos", "", "#2F7BE5", ["Reembolso", "Estorno", "Rateio de conta"], "arrow-u-up-left", {"Reembolso": "arrow-u-up-left", "Estorno": "arrow-counter-clockwise", "Rateio de conta": "users"}], ["Presentes recebidos", "", "#F2B705", [], "gift", {}], ["Restituição do IR", "", "#6D4C41", [], "receipt", {}], ["Saque-aniversário FGTS", "", "#2F7BE5", [], "coins", {}], ["Pensão e ajuda recebida", "", "#C2185B", [], "users-three", {}], ["Outras entradas", "", "#9196A1", [], "money", {}]];
+
+// de-para das categorias da v67 para a v70: [categoria nova, subcategoria nova]; sem subcategoria = mantém a antiga; '*' = qualquer outra
+const MAPA_V70 = (() => {
+  const CA = 'Casa', CC = 'Contas da casa', ME = 'Mercado', RE = 'Restaurantes e delivery', TR = 'Transporte', ED = 'Educação', LZ = 'Lazer', VI = 'Viagens', AS = 'Assinaturas', BE = 'Beleza e cuidados', EL = 'Eletrônicos', PR = 'Presentes e festas', PE = 'Pets', DO = 'Doações e ajuda', DV = 'Dívidas e juros', SE = 'Seguros', GI = 'Guardar e investir';
+  return {
+    'Moradia': { 'Impostos e taxas': [CA, 'IPTU'], 'Reparos e consertos': [CA, 'Reparos e manutenção'], 'Reparos e concertos': [CA, 'Reparos e manutenção'], 'Jardinagem e terreno': [CA, 'Jardim e terreno'], 'Financiamento / aluguel': [CA, 'Financiamento'], '*': [CA] },
+    'Contas e serviços': { 'Telefonia': [CC, 'Celular e telefone'], 'Assinaturas': [AS, ''], '*': [CC] },
+    'Alimentação e supermercado': { 'Alimentação fora': [RE, 'Restaurante'], 'Delivery': [RE, 'Delivery'], '*': [ME] },
+    'Saúde': { 'Medicamentos': ['Saúde', 'Farmácia e remédios'], '*': ['Saúde'] },
+    'Veículos e transporte': { 'Manutenção': [TR, 'Manutenção e revisão'], 'Documentação': [TR, 'IPVA e licenciamento'], 'Seguro': [SE, 'Veículo'], 'Limpeza': [TR, 'Lavagem'], 'Acessórios': [TR, 'Acessórios do veículo'], 'Estacionamento e pedágios': [TR, 'Estacionamento e pedágio'], 'Uber e ônibus': [TR, 'Uber e táxi'], '*': [TR] },
+    'Educação': { 'Mensalidades': [ED, 'Escola'], 'Mensalidade': [ED, 'Escola'], 'Materiais': [ED, 'Material escolar'], 'Cursos e capacitação': [ED, 'Cursos'], '*': [ED] },
+    'Limpeza e organização': { 'Lavanderia': [CA, 'Lavanderia'], 'Organização': [CA, 'Utensílios domésticos'], '*': [CA, 'Produtos de limpeza'] },
+    'Cuidados pessoais e beleza': { 'Cabelo': [BE, 'Cabelo e barbearia'], 'Barbear e depilação': [BE, 'Cabelo e barbearia'], 'Estética': [BE, 'Depilação e estética'], '*': [BE] },
+    'Vestuário': { 'Roupas íntimas': ['Vestuário', 'Roupa íntima'], 'Acessórios': ['Vestuário', 'Bolsas e acessórios'], '*': ['Vestuário'] },
+    'Eletrônicos e tecnologia': { 'Televisores': [EL, 'TV e áudio'], 'Áudio': [EL, 'TV e áudio'], 'Celulares': [EL, 'Celular'], 'Computadores': [EL, 'Computador'], 'Acessórios eletrônicos': [EL, 'Acessórios'], '*': [EL] },
+    'Presentes e comemorações': { 'Datas especiais': [PR, 'Aniversários e festas'], 'Festas e comemorações': [PR, 'Aniversários e festas'], 'Doações': [DO, 'Doações'], '*': [PR] },
+    'Lazer e entretenimento': { 'Cinema e eventos': [LZ, 'Cinema, shows e eventos'], 'Viagens': [VI, ''], '*': [LZ] },
+    'Animais de estimação': { 'Alimentação': [PE, 'Ração'], 'Higiene': [PE, 'Banho e tosa'], 'Medicamentos': [PE, 'Remédios do pet'], 'Acessórios': [PE, 'Acessórios do pet'], '*': [PE] },
+    'Dívidas e compromissos financeiros': { 'Juros de empréstimo e parcelamento': [DV, 'Juros e multas'], 'Tarifas e seguros': [DV, 'Tarifas bancárias'], 'Limite do cartão': [DV, 'Cartão e Pix no crédito'], 'Pix no crédito': [DV, 'Cartão e Pix no crédito'], 'Acordos e negociações': [DV, 'Acordos e renegociações'], 'Outras dívidas': [DV, 'Acordos e renegociações'], '*': [DV] },
+    'Reservas e investimentos': { 'Objetivos familiares': [GI, 'Objetivos da família'], '*': [GI] },
+  };
+})();
+const MAPA_R70 = { '13º e férias': '13º, férias e rescisão' };
+function mapeiaCat70(tipo, cat, sub) {
+  cat = cat || ''; sub = sub || '';
+  if (tipo === 'receita') return ['receita', MAPA_R70[cat] || cat, sub];
+  if (tipo !== 'despesa' && tipo !== 'pagdivida') return [tipo, cat, sub];
+  const m = MAPA_V70[cat]; if (!m) return [tipo, cat, sub];
+  const r = m[sub] || m['*'], c2 = r[0], s2 = r.length > 1 ? r[1] : sub;
+  // subcategoria que ficou em outra categoria (ex.: regra antiga "Moradia › Energia elétrica"): vai para a única categoria nova que tem esse nome
+  const def = CATS_D70.find(x => x[0] === c2);
+  if (s2 && def && !def[3].includes(s2)) { const outra = CATS_D70.filter(x => x[3].includes(s2)); if (outra.length === 1) return [tipo, outra[0][0], s2]; }
+  return [tipo, c2, s2];
+}
+P.SEED_RULES = P.SEED_RULES.map(r => { const [tipo, cat, sub] = mapeiaCat70(r.tipo, r.cat, r.sub); return Object.assign({}, r, { tipo, cat, sub }); });
+const mkCat70 = ([nome, e, cor, subs, grupo, k, i, si]) => ({ nome, e, cor, subs: subs.slice(), i, grupo, k, si: Object.assign({}, si) });
+const mkRec70 = ([nome, e, cor, subs, i, si]) => ({ nome, e, cor, subs: subs.slice(), i, si: Object.assign({}, si) });
 const SUB_IC = {"Moradia|Luz": "bolt", "Moradia|Água": "droplet", "Moradia|Gás de cozinha": "flame", "Moradia|Internet": "wifi", "Moradia|Manutenção e reforma": "hammer", "Moradia|Manutenção externa": "hammer", "Moradia|IPTU": "building", "Transporte|Combustível": "gas-station", "Transporte|Manutenção": "tool", "Transporte|Pneus": "steering-wheel", "Transporte|Lavagem": "droplets", "Transporte|IPVA e licenciamento": "license", "Transporte|Seguro": "shield-check", "Transporte|Estacionamento e pedágio": "parking", "Transporte|Uber e ônibus": "bus", "Saúde|Plano de saúde": "shield-heart", "Celular e assinaturas|Recarga e plano": "device-mobile", "Celular e assinaturas|Streaming": "player-play", "Celular e assinaturas|Apps": "apps", "Comer fora|Bebidas": "beer", "Roupas e calçados|Roupas": "shirt", "Roupas e calçados|Calçados": "shoe", "Roupas e calçados|Roupas íntimas": "sock", "Beleza e cuidados|Perfumes": "perfume", "Beleza e cuidados|Maquiagem": "brush", "Beleza e cuidados|Cremes": "bottle", "Beleza e cuidados|Cabelo e barba": "scissors", "Beleza e cuidados|Manicure": "hand-finger", "Casa e eletro|Utensílios": "cooker", "Casa e eletro|Limpeza": "vacuum-cleaner", "Casa e eletro|Decoração": "lamp", "Eletrônicos|Aparelho de celular": "device-mobile", "Eletrônicos|TV e games": "device-tv", "Pets|Ração": "bone", "Pets|Veterinário": "stethoscope", "Pets|Brinquedos e acessórios": "paw", "Presentes|Presentes": "gift", "Presentes|Doações": "heart-handshake", "Empréstimos|Limite do cartão": "credit-card", "Empréstimos|Pix no crédito": "credit-card-pay", "Empréstimos|Outros empréstimos": "building-bank", "Financiamentos|Casa": "home-dollar", "Financiamentos|Carro": "car", "Financiamentos|Moto": "motorbike", "Juros e tarifas|Juros por atraso": "alert-triangle", "Juros e tarifas|Juros do Pix no crédito": "percentage", "Juros e tarifas|Tarifas": "receipt", "Juros e tarifas|Seguro do cartão": "shield-check", "Juros e tarifas|IOF": "receipt-tax", "Juros e tarifas|Taxa da maquininha": "receipt", "MEI|Aporte": "building-store", "MEI|DAS": "receipt-tax", "Lazer|Passeios": "trees", "Lazer|Viagens": "plane", "Lazer|Eventos": "ticket", "Contas da casa|Gás de cozinha": "flame", "Banco|Taxa da maquininha": "receipt", "Casa|Financiamento": "home-dollar", "Casa|Parcela do vendedor": "file-dollar", "Contas da casa|Água": "droplet", "Contas da casa|Luz": "bolt", "Contas da casa|Internet": "wifi", "Contas da casa|Celular": "device-mobile", "Mercado e padaria|Mercado": "basket", "Mercado e padaria|Padaria": "bread", "Mercado e padaria|Açougue": "meat", "Mercado e padaria|Produtos de limpeza": "spray", "Comer fora|Restaurante": "chef-hat", "Comer fora|Delivery": "moped", "Comer fora|Lanches e sorvete": "burger", "Comer fora|Marmita": "bowl-spoon", "Carro|Gasolina": "gas-station", "Carro|Troca de óleo": "engine", "Carro|Pneus": "steering-wheel", "Carro|Consertos": "tool", "Carro|Limpeza do carro": "droplets", "Saúde|Farmácia": "pill", "Saúde|Consultas e exames": "stethoscope", "Saúde|Dentista": "dental", "Vestuário|Roupas": "shirt", "Vestuário|Calçados": "shoe", "Vestuário|Roupas íntimas": "sock", "Beleza|Perfumes": "perfume", "Beleza|Maquiagem": "brush", "Beleza|Cremes e cuidados": "bottle", "Beleza|Corte de cabelo": "scissors", "Beleza|Barba": "razor", "Beleza|Manicure": "hand-finger", "Casa e eletro|Eletrodomésticos": "fridge", "Casa e eletro|Utensílios de cozinha": "cooker", "Casa e eletro|Móveis": "sofa", "Casa e eletro|Ferramentas e reforma": "hammer", "Casa e eletro|Equipamentos de limpeza": "vacuum-cleaner", "Eletrônicos|Celular": "device-mobile", "Eletrônicos|Acessórios": "headphones", "Eletrônicos|Consertos": "tool", "Eletrônicos|TV e acessórios": "device-tv", "Eletrônicos|Games": "device-gamepad-2", "Eletrônicos|Computador": "device-desktop", "Assinaturas|Streaming": "player-play", "Assinaturas|Apps": "apps", "Impostos e taxas|IPTU": "building", "Impostos e taxas|IPVA": "car", "Impostos e taxas|Licenciamento": "license", "Impostos e taxas|Seguro": "shield-check", "Banco|Tarifas": "receipt", "Banco|Juros": "percentage", "Dívidas|Parcela de empréstimo": "calendar-dollar"};
 
 Object.assign(ICON_CAT, {"Contas e serviços":"bulb","Alimentação e supermercado":"shopping-cart","Veículos e transporte":"car","Limpeza e organização":"spray","Cuidados pessoais e beleza":"sparkles","Eletrônicos e tecnologia":"device-laptop","Presentes e comemorações":"gift","Lazer e entretenimento":"movie","Animais de estimação":"paw","Dívidas e compromissos financeiros":"building-bank","Reservas e investimentos":"lifebuoy"}, {'Reservas e investimentos':'lifebuoy','Eletrônicos e tecnologia':'device-laptop'});
@@ -186,8 +232,8 @@ function seed() {
     pessoas: [],
     contas: [],
     cats: {
-      despesa: CATS_DESP.map(mkCat),
-      receita: CATS_REC.map(([nome, e, cor]) => ({ nome, e, cor, subs: [], i: ICON_CAT[nome] })),
+      despesa: CATS_D70.map(mkCat70),
+      receita: CATS_R70.map(mkRec70),
       entdivida: CATS_ENTDIV.map(([nome, e, cor]) => ({ nome, e, cor, subs: [], i: ICON_CAT[nome] })),
     },
     regras: P.SEED_RULES.map(r => Object.assign({ upd: 1 }, r)),
@@ -242,7 +288,8 @@ function migra() {
   if (S.mig < 26) migra26();
   if (S.mig < 27) migra27();
   if (S.mig < 28) migra28();
-  if (S.mig < 29) { try { ligaParcelas(); } catch (e) { console.warn(e); } S.mig = 29; salvaLocal(); } // v68.9: parcelas da mesma compra ficam ligadas (código da compra)
+  if (S.mig < 29) { try { ligaParcelas(); } catch (e) { console.warn(e); } S.mig = 29; salvaLocal(); }
+  if (S.mig < 30) migra30(); // v68.9: parcelas da mesma compra ficam ligadas (código da compra)
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
   try { if (!SNAP) snapTudo(); } catch (e) { console.warn(e); }
 }
@@ -326,6 +373,39 @@ function garanteSubs() {
   for (const t of S.tx) { if (t.del || t.tipo !== 'despesa' || !t.cat || !t.sub) continue; const c = (S.cats.despesa || []).find(x => x.nome === t.cat); if (c && !(c.subs || []).includes(t.sub)) { (c.subs = c.subs || []).push(t.sub); n++; } }
   if (n) S.catsUpd = ag;
 }
+// v70: troca as categorias e subcategorias em tudo (lançamentos, partes, regras, fixas, contratos, limites); refazLista = refaz a lista (mantém as criadas por vocês)
+const catsV67 = L => (L || []).some(c => MAPA_V70[c.nome] && !CATS_D70.some(x => x[0] === c.nome));
+function normalizaCats70(refazLista) {
+  const ag = Date.now(), m = mapeiaCat70, fx = (o, tipo) => { if (!o) return false; const [, ct, sb] = m(tipo, o.cat, o.sub); if (ct !== (o.cat || '') || sb !== (o.sub || '')) { o.cat = ct; o.sub = sb; return true; } return false; };
+  for (const t of S.tx) { let mud = false; if (t.tipo === 'despesa' || t.tipo === 'receita') mud = fx(t, t.tipo); if (Array.isArray(t.partes)) for (const q of t.partes) if (fx(q, 'despesa')) mud = true; if (mud) t.upd = ag; }
+  for (const r of S.regras) { const tp = r.tipo || 'despesa'; if ((tp === 'despesa' || tp === 'receita') && fx(r, tp)) r.upd = ag; }
+  for (const f of S.fixas || []) if ((f.tipo === 'despesa' || f.tipo === 'receita') && fx(f, f.tipo)) f.upd = ag;
+  for (const c of S.contratos || []) if (c.produto && c.produto.cat) { const p = Object.assign({}, c.produto); if (fx(p, 'despesa')) { c.produto = p; c.upd = ag; } }
+  for (const mt of S.metas || []) if (mt.cat && MAPA_V70[mt.cat]) { mt.cat = mapeiaCat70('despesa', mt.cat, '')[1]; mt.upd = ag; }
+  // limites: categorias que se juntaram ficam com o maior limite
+  if (S.orc) { const orc = Object.assign({}, S.orc), ou = Object.assign({}, S.orcUpd || {});
+    for (const k of Object.keys(S.orc)) { const [, ct] = m('despesa', k, ''); if (ct === k) continue; if (!(orc[ct] > 0) || S.orc[k] > orc[ct]) orc[ct] = S.orc[k]; delete orc[k]; ou[ct] = ag; ou[k] = ag; }
+    S.orc = orc; S.orcUpd = ou; }
+  if (refazLista) {
+    const velhas = S.cats.despesa || [], nova = CATS_D70.map(mkCat70), antigas = new Set(CATS_DESP.map(x => x[0]));
+    for (const c of velhas) {
+      const alvo = nova.find(x => x.nome === c.nome || (c.k && x.k === c.k && !MAPA_V70[c.nome]));
+      if (!alvo && !antigas.has(c.nome)) { nova.splice(nova.length - 1, 0, Object.assign({}, c, { grupo: c.grupo || 'Estilo de vida' })); continue; }
+      if (alvo && alvo.nome !== c.nome && !MAPA_V70[c.nome]) { alvo.nome = c.nome; if (c.cor) alvo.cor = c.cor; } // categoria que vocês renomearam: fica o nome de vocês
+      for (const sb of c.subs || []) { const [, ct, s2] = m('despesa', c.nome, sb); const al = nova.find(x => x.nome === ct); if (al && s2 && !al.subs.includes(s2)) al.subs.push(s2); }
+      if (alvo && c.arq) alvo.arq = true;
+    }
+    S.cats.despesa = nova;
+    const rv = S.cats.receita || [], nr = CATS_R70.map(mkRec70), velhasR = new Set(CATS_REC.map(x => x[0]));
+    for (const c of rv) { const nm = MAPA_R70[c.nome] || c.nome, al = nr.find(x => x.nome === nm);
+      if (!al) { if (!velhasR.has(c.nome)) nr.splice(nr.length - 1, 0, c); continue; }
+      for (const sb of c.subs || []) if (!al.subs.includes(sb)) al.subs.push(sb); if (c.arq) al.arq = true; }
+    S.cats.receita = nr; S.catsUpd = ag;
+  }
+}
+function migra30() { normalizaCats70(true); garanteSubs(); garanteSubsRec(); S.mig = 30; salvaLocal(); }
+// toda subcategoria de receita usada num lançamento existe na lista
+function garanteSubsRec() { let n = 0; for (const t of S.tx) { if (t.del || t.tipo !== 'receita' || !t.cat || !t.sub) continue; const c = (S.cats.receita || []).find(x => x.nome === t.cat); if (c && !(c.subs || []).includes(t.sub)) { (c.subs = c.subs || []).push(t.sub); n++; } } if (n) S.catsUpd = Date.now(); }
 // Riachuelo é cartão de crédito (fatura mensal), não crédito em app
 function migra26() { const ag = Date.now(); for (const c of S.contas || []) if (c.tipo === 'loja' && /RIACHUELO|MIDWAY/.test(P.norm((c.nome || '') + ' ' + (c.banco || '') + ' ' + (c.logo || '')))) { c.tipo = 'cartao'; c.upd = ag; } S.mig = 26; salvaLocal(); }
 // v67.5: junta subcategorias repetidas em tudo que já existe (lançamentos, regras, fixas, contratos, lista de categorias)
