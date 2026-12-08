@@ -994,13 +994,14 @@ const MESES_LONGOS = { JANEIRO: 1, FEVEREIRO: 2, MARCO: 3, ABRIL: 4, MAIO: 5, JU
 const anoPara = (mo, refYear) => { const hoje = new Date(); return mo > hoje.getMonth() + 2 && refYear === hoje.getFullYear() ? refYear - 1 : refYear; };
 const RS = /-?\s*R\s?[\$S5]\s*-?\s*\d[\d.]*(?:[,:]\s?\d{1,2})?/;
 P.parsePrintCaju = function (L, refYear) {
-  const rows = [], seen = {}; let data = null;
+  const rows = [], seen = {}; let data = null, semData = 0;
   for (let i = 0; i < L.length; i++) {
     const N = P.norm(L[i]);
     const md = N.match(/(\d{1,2})\s*DE\s*([A-Z]{4,9})/); if (md && MESES_LONGOS[md[2]]) { data = P.iso(anoPara(MESES_LONGOS[md[2]], refYear), MESES_LONGOS[md[2]], +md[1]); continue; }
-    const mm = L[i].match(RS); if (!mm || !data) continue;
+    const mm = L[i].match(RS); if (!mm) continue;
+    if (!data) { if (/CAIU|^\s*-/.test(N) || /-\s*R\s?[\$S5]/.test(L[i])) semData++; continue; }
     const mv = P.moneyOCR(mm[0]); if (!mv || !mv.v) continue;
-    const credito = /CAIU\s*SALDO|SALDO\s*CAJU/.test(N.replace(/CAIUSALDO/, 'CAIU SALDO'));
+    const credito = /CAIU\s*(SALDO|BENEFICIO)|SALDO\s*CAJU/.test(N);
     let nome = '';
     if (!credito) for (const j of [i, i - 1, i + 1]) { const x = (L[j] || '').replace(RS, '').replace(/\.{2,}.*$/, '').replace(/^[^A-Za-zÀ-ú]*(?:\S{1,2}\s+)*/, '').trim(); if (x && !/PIX|ENVIADO|CAIU|SALDO|DE\s+[A-Z]+$/i.test(P.norm(x)) && x.length > 3) { nome = x; break; } }
     const valor = Math.abs(mv.v) * (credito ? 1 : -1);
@@ -1008,7 +1009,11 @@ P.parsePrintCaju = function (L, refYear) {
     const k = data + '|' + (credito ? 'c' : 'd') + '|' + Math.round(Math.abs(valor) * 100); seen[k] = (seen[k] || 0) + 1;
     rows.push({ data, valor, desc, fitid: 'cj:' + k + '|' + seen[k] });
   }
-  return { formato: 'Imagem', banco: 'Caju', tipo: 'beneficio', rows };
+  // v69.8: avisos (o app do Caju corta nomes longos com "…" e o print pode começar no meio de um dia)
+  const avisos = [];
+  if (L.some(x => /\.{2,}|…/.test(x) && RS.test(x))) avisos.push('Alguns nomes vieram cortados no app do Caju (terminam em "…"). Confira e complete se quiser.');
+  if (semData) avisos.push(`${semData} valor(es) no topo do print ficaram sem data (o dia está acima do que aparece) e não foram importados. Role o print até aparecer a data e importe de novo.`);
+  return { formato: 'Imagem', banco: 'Caju', tipo: 'beneficio', rows, aviso: avisos.join(' ') || undefined, confira: semData ? true : undefined };
 };
 P.parsePrintShopee = function (L, refYear) {
   const T = P.norm(L.join('\n')).replace(/\bO(\d)/g, '0$1');
@@ -1172,7 +1177,7 @@ P.parsePrintCofrinho = function (L, refYear, hoje) {
 P.parsePrint = function (texto, refYear, nomeArq, hoje) {
   const LL = texto.split(/\n/).map(s => s.replace(/[|]/g, ' ').trim()).filter(Boolean);
   const TT = P.norm(texto + ' ' + (nomeArq || ''));
-  if (/EXTRATO SALDO CAJU|CAIU ?SALDO/.test(TT)) return P.parsePrintCaju(LL, refYear);
+  if (/EXTRATO SALDO CAJU|CAIU ?(SALDO|BENEFICIO)/.test(TT)) return P.parsePrintCaju(LL, refYear);
   if (/DETALHES DA FATURA/.test(TT) && /TRANSA|PARCELADO|\[\d\/\d\]/.test(TT) || /SHOPEE/.test(TT) && /PARCELADO/.test(TT)) return P.parsePrintShopee(LL, refYear);
   // BônusCred: pelo cabeçalho, pelo endereço do site, ou por várias linhas com vencimento e "pago em" lado a lado / "DOC 0000-0" (print rolado, sem cabeçalho)
   if (/COFRINHO|CAIXINHA/.test(TT) && /RENDIMENTO|DINHEIRO RESERVADO|DINHEIRO RETIRADO/.test(TT)) return P.parsePrintCofrinho(LL, refYear, hoje);

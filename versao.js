@@ -1,6 +1,9 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '69.7';
+const VERSAO = '69.8';
 const NOVIDADES = {
+  '69.8': [
+    'Importar print do Caju: a tela “Benefícios” (com “Caiu benefícios” e “Caiu saldo”) agora é reconhecida; as entradas entram como entrada e não como compra. Avisa quando o nome vem cortado ou o print começa sem a data.',
+  ],
   '69.7': [
     'Importar PDF: quando o banco quebra a descrição em duas linhas (ex.: Sicredi, nomes longos), o lançamento não se perde mais. Antes sumiam, por exemplo, o salário e um Pix para a Maria.',
   ],
