@@ -956,7 +956,7 @@ async function preparaPrints(files) {
   const imgs = files.filter(ehImagem); if (!imgs.length) return files;
   const lidos = [];
   for (let i = 0; i < imgs.length; i++) {
-    $('#app').innerHTML = cabecalho('Importar', false, false) + `<div class="card empty"><div class="e">${ti('hourglass', 40)}</div>Lendo o print ${i + 1} de ${imgs.length}: <b id="ocr-prog">0%</b><br><span class="small">Na primeira vez demora mais, porque o app baixa o leitor de imagens.</span></div>`;
+    $('#app').innerHTML = cabecalho('Importar', false, false) + `<div class="card empty"><div class="e">${ti('hourglass', 40)}</div>Lendo o print ${i + 1} de ${imgs.length}: <b id="ocr-prog">0%</b><br><span class="small">Na primeira vez demora mais, porque o app baixa o leitor de imagens.</span><div class="skel"><i></i><i></i><i></i></div></div>`;
     try { const txt = await lerPrint(imgs[i], p => { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = p + '%'; }); let res = P.parsePrint(txt, new Date().getFullYear(), imgs[i].name, diaDoArquivo(imgs[i]));
       if (res.banco === 'BônusCred' && lerPrint.ultimo) { const x = document.querySelector('#ocr-prog'); if (x) x.textContent = 'conferindo os valores…';
         try { const r2 = P.parsePrintBonusTsv(await lerPrintPalavras(lerPrint.ultimo)); const bons = R => R.rows.filter(r => !r.semValor && !r.ilegivel).length; if (r2.rows.length && bons(r2) >= bons(res)) res = r2; } catch (e) { } }
@@ -1232,7 +1232,7 @@ async function proximoDaFila() {
   V.tab = 'importar';
   if (f.res) { for (const r of f.res.rows) if (!r.data && !r.ilegivel) r.data = today(); if (!f.res.rows.length && extratoVazioPrevia(f.res, f.name)) return; if (!f.res.rows.length) { toast('Sem lançamentos em ' + f.name + '. Se o extrato estava zerado, está certo; se tinha movimento, o formato não foi reconhecido.'); return V.fila.length ? proximoDaFila() : rImportar(); } V.imp = montaPrevia(f.res, adivinhaConta(f.res, f.name), f.name); rImportar(); window.scrollTo(0, 0); return; }
   const img = /\.(png|jpe?g|webp|heic|heif)$/i.test(f.name) || /^image\//.test(f.type || '');
-  $('#app').innerHTML = cabecalho('Importar', false, false) + `<div class="card empty"><div class="e">${ti('hourglass', 40)}</div>Lendo ${esc(f.name)}…${img ? '<br><span class="small">Lendo o texto da imagem: <b id="ocr-prog">0%</b>. Na primeira vez demora mais, porque baixa o leitor.</span>' : ''}</div>`; renderNav();
+  $('#app').innerHTML = cabecalho('Importar', false, false) + `<div class="card empty"><div class="e">${ti('hourglass', 40)}</div>Lendo ${esc(f.name)}…${img ? '<br><span class="small">Lendo o texto da imagem: <b id="ocr-prog">0%</b>. Na primeira vez demora mais, porque baixa o leitor.</span>' : ''}<div class="skel"><i></i><i></i><i></i></div></div>`; renderNav();
   try {
     const res = await lerArquivo(f);
     if (res.needMap) return mapearCSV(f, res);

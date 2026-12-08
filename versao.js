@@ -1,6 +1,14 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.0';
+const VERSAO = '70.1';
 const NOVIDADES = {
+  '70.1': [
+    'Animações: telas entram em cascata, barras de limite e metas enchem, o saldo conta até o valor, o gráfico do Ano cresce mês a mês e o selo “Pago” carimba.',
+    'Trocar o mês desliza para o lado, as abas têm um marcador que desliza e os botões respondem ao toque.',
+    'Folhas sobem com mola e fecham puxando para baixo (pela alça ou pela folha, quando está no topo). Tocar num cartão faz a tela crescer a partir dele.',
+    'Extrato: arraste um lançamento para a esquerda para Editar ou Excluir.',
+    'Meta batida solta confete; pagamento confirmado mostra um ✓; ao importar aparece um esqueleto enquanto lê.',
+    'Com “reduzir movimento” ligado no celular, nada se mexe.',
+  ],
   '70.0': [
     'Ícones novos em todo o app (Phosphor): duas camadas no conteúdo e cheio na aba ativa da barra de baixo.',
     'Escolher ícone: além dos sugeridos, todos os 1.512 ícones, separados em 18 categorias e com busca em português (carro, remédio, pet…).',

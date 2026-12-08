@@ -52,7 +52,7 @@ function render() {
   // v69.5: sem o bloco “Planejamento”: cada tela tem o seu título e volta ao Menu (Contas fixas volta para Contas do mês)
   if (PLANO.includes(V.tab)) $('#app').insertAdjacentHTML('afterbegin', marcaTopo() + `<div class="row" style="gap:10px;margin:2px 0 14px"><button class="voltar" ${V.tab === 'fixas' ? 'data-tab="contas"' : 'data-menu'} aria-label="Voltar">${ti('chevron-left')}</button><h1>${({ contas: 'Contas do mês', fixas: 'Contas fixas', dividas: 'O que devemos', metas: 'Metas e orçamento', ano: 'Ano' })[V.tab] || ''}</h1></div>`);
 }
-function toast(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function toast(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; if (/^(Pago|Parcelas pagas|Pagamento ligado|Pagamento lançado|Fatura paga|Quitad)/.test(msg)) d.insertAdjacentHTML('afterbegin', '<svg class="tk" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#7FD23C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'); document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 
 function cabecalho(titulo, comMes = true, comQuem = true) {
   return `<div class="row between" style="margin-bottom:12px">
@@ -1970,8 +1970,8 @@ function graficoMeses(D) {
   const barras = D.porMes.map((t, i) => { const cx = x0 + slot * (i + .5), op = sel >= 0 && i !== sel ? .35 : 1;
     return `<g data-anomes="${D.meses[i]}" style="cursor:pointer"><rect x="${(x0 + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" fill="transparent"/>
       ${i === sel ? `<rect x="${(x0 + slot * i + 1).toFixed(1)}" y="${top - 6}" width="${(slot - 2).toFixed(1)}" height="${H - top - bot + 6}" rx="8" fill="var(--soft)"/>` : ''}
-      ${t.ent > 0.004 ? `<rect x="${(cx - bw - 1).toFixed(1)}" y="${y(t.ent).toFixed(1)}" width="${bw}" height="${(y(0) - y(t.ent)).toFixed(1)}" rx="3" fill="var(--grn)" opacity="${op}"/>` : ''}
-      ${t.desp > 0.004 ? `<rect x="${(cx + 1).toFixed(1)}" y="${y(t.desp).toFixed(1)}" width="${bw}" height="${(y(0) - y(t.desp)).toFixed(1)}" rx="3" fill="var(--red)" opacity="${op}"/>` : ''}
+      ${t.ent > 0.004 ? `<rect class="gb" style="--i:${i}" x="${(cx - bw - 1).toFixed(1)}" y="${y(t.ent).toFixed(1)}" width="${bw}" height="${(y(0) - y(t.ent)).toFixed(1)}" rx="3" fill="var(--grn)" opacity="${op}"/>` : ''}
+      ${t.desp > 0.004 ? `<rect class="gb" style="--i:${i}" x="${(cx + 1).toFixed(1)}" y="${y(t.desp).toFixed(1)}" width="${bw}" height="${(y(0) - y(t.desp)).toFixed(1)}" rx="3" fill="var(--red)" opacity="${op}"/>` : ''}
       <text x="${cx.toFixed(1)}" y="${H - 3}" text-anchor="middle" font-size="10.5" font-weight="${i === sel ? 800 : 500}" fill="var(--${i === sel ? 'tx' : tem(t) ? 'tx2' : 'tx3'})">${MESC[i][0].toUpperCase()}</text></g>`; }).join('');
   const t = sel >= 0 ? D.porMes[sel] : null, sd = t ? t.ent - t.desp : 0;
   return `<div class="card"><div class="row between"><h2 style="margin:0">Mês a mês</h2>${t ? `<button class="linkbtn" data-irmes="${V.mes}">abrir ${esc(MES[sel].toLowerCase())}</button>` : ''}</div>
@@ -2567,14 +2567,8 @@ function sheet(html, onMount) {
   let rod = ''; if (HIST_ALVO) { try { rod = rodapeHist(HIST_ALVO[0], HIST_ALVO[1]); } catch (e) {} HIST_ALVO = null; }
   const voltaMais = VOLTA_MAIS; VOLTA_MAIS = false;
   bg.innerHTML = `<div class="sheet"><div class="grab"></div>${voltaMais ? `<button type="button" class="linkbtn" data-voltamais style="margin:0 0 6px;padding:2px 0;display:inline-flex;align-items:center;gap:2px">${ti('chevron-left', 16)} Voltar</button>` : ''}${html}${rod}</div>`;
-  bg.addEventListener('click', e => { if (e.target.closest('[data-voltamais]')) { bg.remove(); maisSheet(); return; } if (e.target === bg || e.target.closest('[data-fechar]')) bg.remove(); });
-  // puxar a alça para baixo fecha
-  { const sh = bg.querySelector('.sheet'), gr = bg.querySelector('.grab'); let y0 = null;
-    gr.style.touchAction = 'none'; gr.style.padding = '10px 0';
-    gr.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
-    gr.addEventListener('touchmove', e => { if (y0 != null) { const d = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = 'translateY(' + d + 'px)'; } }, { passive: true });
-    gr.addEventListener('touchend', e => { if (y0 == null) return; const d = (e.changedTouches[0].clientY - y0); y0 = null; if (d > 90) bg.remove(); else sh.style.transform = ''; }); }
-  document.body.appendChild(bg); if (onMount) onMount(bg); return bg;
+  bg.addEventListener('click', e => { if (e.target.closest('[data-voltamais]')) { bg.remove(); maisSheet(); return; } if (e.target === bg || e.target.closest('[data-fechar]')) fechaSheet(bg); });
+  document.body.appendChild(bg); anima.sheet(bg); if (onMount) onMount(bg); return bg;
 }
 function confirma(msg, ok, txtOk = 'Confirmar', perigo = true) {
   const s = sheet(`<h2>${esc(msg)}</h2><div class="grid2" style="margin-top:14px"><button class="btn" data-fechar>Cancelar</button><button class="btn ${perigo ? 'danger' : 'pri'}" id="cfok">${esc(txtOk)}</button></div>`);
@@ -2952,3 +2946,81 @@ function dividirSheet(total, atuais, clsAtual, nome, aoSalvar) {
   desenha();
 }
 
+
+// ===== v70.1: animações. Curtas e sem atrasar nada; com “reduzir movimento” ligado no celular, nada se mexe =====
+const MOV = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+// Motion (MIT, motion.dev): mola da folha e da troca de tela. Sem ele, o navegador faz a mesma animação mais simples
+if (MOV) { const sm = document.createElement('script'); sm.src = 'motion.js?v=' + VERSAO; sm.async = true; document.head.appendChild(sm); }
+const mola = (el, kf, opt) => { if (!MOV || !el) return null; try { if (window.Motion && Motion.animate) return Motion.animate(el, kf, Object.assign({ type: 'spring', stiffness: 420, damping: 36 }, opt || {})); } catch (e) {}
+  const k = Object.entries(kf), fr = [{}, {}]; for (const [p, v] of k) { const css = p === 'y' ? (x => `translateY(${typeof x === 'number' ? x + 'px' : x})`) : p === 'scale' ? (x => `scale(${x})`) : null; const pp = css ? 'transform' : p; fr[0][pp] = css ? css(v[0]) : v[0]; fr[1][pp] = css ? css(v[1]) : v[1]; }
+  return el.animate(fr, { duration: (opt && opt.ms) || 300, easing: 'cubic-bezier(.2,.9,.25,1.15)' }); };
+function fechaSheet(bg) { if (!bg || !document.body.contains(bg)) return; const sh = bg.querySelector('.sheet'); if (!MOV || !sh) { bg.remove(); return; }
+  bg.style.pointerEvents = 'none'; bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+  const a = sh.animate([{ transform: getComputedStyle(sh).transform === 'none' ? 'translateY(0)' : getComputedStyle(sh).transform }, { transform: 'translateY(105%)' }], { duration: 220, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'forwards' });
+  a.onfinish = () => bg.remove(); setTimeout(() => bg.remove(), 400); }
+const anima = {
+  // folha sobe com mola; arrastar para baixo (pela alça, ou pela folha quando ela está no topo) fecha
+  sheet(bg) { const sh = bg.querySelector('.sheet'); if (!sh) return; if (MOV && window.Motion) { sh.style.animation = 'none'; mola(sh, { y: ['100%', 0] }); }
+    let y0 = null, dy = 0, t0 = 0, puxa = false;
+    sh.addEventListener('touchstart', e => { const g = e.target.closest('.grab'); if (!g && (sh.scrollTop > 0 || e.target.closest('input,select,textarea,.logolib,[contenteditable],.swacts'))) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); puxa = !!g; }, { passive: true });
+    sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (!puxa && (dy < 6 || sh.scrollTop > 0)) { if (dy < 0) y0 = null; return; } puxa = true; if (e.cancelable) e.preventDefault(); sh.style.transform = `translateY(${Math.max(0, dy)}px)`; }, { passive: false });
+    sh.addEventListener('touchend', () => { if (y0 == null || !puxa) { y0 = null; return; } const v = dy / Math.max(1, Date.now() - t0); y0 = null; puxa = false;
+      if (dy > 110 || (dy > 40 && v > .6)) fechaSheet(bg); else { const de = dy; sh.style.transform = ''; mola(sh, { y: [de, 0] }); } });
+    segs(bg); },
+  // número grande conta até o valor
+  conta(el) { if (!MOV || !el) return; const txt = el.textContent, m = txt.match(/(−|-)?\s*R\$\s*([\d.]+),(\d{2})/); if (!m) return; const v = +(m[2].replace(/\./g, '') + '.' + m[3]) * (m[1] ? -1 : 1); if (!(Math.abs(v) > 1)) return;
+    const html = el.innerHTML, t0 = performance.now(), dur = 650; el.style.fontVariantNumeric = 'tabular-nums';
+    const passo = t => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); if (p < 1 && document.body.contains(el)) { el.textContent = brl(v * e); requestAnimationFrame(passo); } else el.innerHTML = html; };
+    requestAnimationFrame(passo); },
+};
+// marcador que desliza nas abas (seg): guarda a posição de cada uma para a próxima tela desenhada
+const SEGPOS = new Map();
+function segs(raiz) { if (!MOV) return; (raiz || document).querySelectorAll('.seg').forEach((sg, i) => posSeg(sg, (raiz && raiz.id) || 'app', i)); }
+function posSeg(sg, raiz, i) { const on = sg.querySelector(':scope>button.on'); let ind = sg.querySelector(':scope>.segind'); if (!on) { if (ind) ind.remove(); sg.classList.remove('ind'); return; }
+  const k = raiz + '|' + i + '|' + sg.children.length, x = on.offsetLeft, w = on.offsetWidth; if (!w) return;
+  if (!ind) { ind = document.createElement('span'); ind.className = 'segind'; sg.prepend(ind); const ant = SEGPOS.get(k); if (ant && ant.x !== x) { ind.style.transition = 'none'; ind.style.width = ant.w + 'px'; ind.style.transform = `translateX(${ant.x}px)`; ind.offsetWidth; ind.style.transition = ''; } }
+  sg.classList.add('ind'); ind.style.width = w + 'px'; ind.style.transform = `translateX(${x}px)`; SEGPOS.set(k, { x, w }); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.seg>button'); if (b) setTimeout(() => { const sg = b.parentNode; if (document.body.contains(sg)) { const r = sg.closest('.sheet') ? sg.closest('.sheetbg') : null; const L = [...(r || document).querySelectorAll('.seg')]; posSeg(sg, r ? (r.id || 'app') : 'app', L.indexOf(sg)); } }, 0); }, true);
+// troca de tela: entrada em cascata, barras que enchem, número que conta e a tela que cresce a partir do que foi tocado
+let ULT_TELA = null, ULT_MES = null, TOQUE = null;
+document.addEventListener('pointerdown', e => { const a = e.target.closest && e.target.closest('[data-maissec],[data-abreemp],[data-mcver],[data-cartaod],[data-credab],[data-contr],[data-irpat],[data-irmes],.dvl,[data-tab]'); TOQUE = a && !a.closest('.nav') ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; }, true);
+document.addEventListener('click', e => { const m = e.target.closest && e.target.closest('[data-mes],[data-ano]'); if (m) V._dirMes = +(m.dataset.mes || m.dataset.ano) > 0 ? 1 : -1; }, true);
+{ const render0 = render;
+  render = function () { render0.apply(this, arguments);
+    const app = $('#app'); if (!app) return; const tela = V.tab + '|' + (V.maisSec || ''), mes = V.tab === 'ano' ? String(V.ano) : V.mes;
+    if (MOV && ULT_TELA !== null) {
+      if (tela !== ULT_TELA) { app.classList.remove('mes-prox', 'mes-ant'); app.classList.remove('gema-entra'); app.offsetWidth; app.classList.add('gema-entra'); clearTimeout(render._te); render._te = setTimeout(() => app.classList.remove('gema-entra'), 1300);
+        app.querySelectorAll('.hero .big, .hero2 .big, .cmhero .big').forEach(el => anima.conta(el));
+        if (TOQUE && Date.now() - TOQUE.t < 600) { app.style.transformOrigin = `${TOQUE.x}px ${TOQUE.y + window.scrollY}px`; const a = mola(app, { scale: [.94, 1], opacity: [.4, 1] }, { stiffness: 360, damping: 30 }); TOQUE = null; if (a && a.finished) a.finished.then(() => { app.style.transformOrigin = ''; }).catch(() => {}); }
+        metasBatidas(); }
+      else if (mes !== ULT_MES && V._dirMes) { app.classList.remove('gema-entra', 'mes-prox', 'mes-ant'); app.offsetWidth; app.classList.add(V._dirMes > 0 ? 'mes-prox' : 'mes-ant'); clearTimeout(render._tm); render._tm = setTimeout(() => app.classList.remove('mes-prox', 'mes-ant'), 500); }
+    }
+    V._dirMes = 0; ULT_TELA = tela; ULT_MES = mes; segs(app); };
+}
+// meta batida: confete uma vez por meta
+function metasBatidas() { if (!MOV || V.tab !== 'metas') return; let vistas = {}; try { vistas = JSON.parse(localStorage.getItem('gema-metas-ok') || '{}'); } catch (e) {}
+  const novas = (S.metas || []).filter(m => m.id && !vistas[m.id] && m.alvo > 0 && progressoMeta(m).pct >= 100); if (!novas.length) return;
+  novas.forEach(m => { vistas[m.id] = Date.now(); }); try { localStorage.setItem('gema-metas-ok', JSON.stringify(vistas)); } catch (e) {}
+  confete(); toast(novas.length > 1 ? novas.length + ' metas batidas!' : 'Meta batida: ' + (novas[0].nome || '')); }
+function confete() { if (!MOV) return; const cores = ['#E5A100', '#7FAE3A', '#2F6DB5', '#D6404A', '#6D5FD9', '#EC6FA6'], W = window.innerWidth;
+  for (let i = 0; i < 36; i++) { const d = document.createElement('i'); d.className = 'confete'; d.style.background = cores[i % cores.length]; d.style.left = (W / 2 + (Math.random() - .5) * 80) + 'px'; d.style.top = '38%'; document.body.appendChild(d);
+    const dx = (Math.random() - .5) * W * .9, dy = 160 + Math.random() * 320, r = (Math.random() - .5) * 720;
+    d.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${dx * .6}px,${-120 - Math.random() * 100}px) rotate(${r / 2}deg)`, opacity: 1, offset: .35 }, { transform: `translate(${dx}px,${dy}px) rotate(${r}deg)`, opacity: 0 }], { duration: 1500 + Math.random() * 700, easing: 'cubic-bezier(.2,.6,.4,1)' }).onfinish = () => d.remove(); } }
+// Extrato: arrastar o lançamento para a esquerda mostra Editar e Excluir
+{ let el = null, x0 = 0, y0 = 0, dx = 0, modo = null, aberto = null;
+  const fecha = (r, anim = true) => { if (!r) return; const ac = r.parentNode && r.parentNode.querySelector(':scope>.swacts'); r.style.transition = anim ? 'transform .22s ease' : ''; r.style.transform = ''; setTimeout(() => { if (ac && r.style.transform === '') ac.remove(); r.classList.remove('swrow'); r.style.transition = ''; }, 240); if (aberto === r) aberto = null; };
+  document.addEventListener('touchstart', e => { const r = e.target.closest && e.target.closest('#lista-lanc .linha[data-tx]'); if (aberto && r !== aberto && !e.target.closest('.swacts')) fecha(aberto); if (!r || V.sel || !MOV && false) { el = null; return; } el = r; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; modo = null; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (!el) return; const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (!modo) { if (Math.abs(mx) < 10 && Math.abs(my) < 10) return; modo = Math.abs(mx) > Math.abs(my) * 1.3 && mx < 0 || (aberto === el && Math.abs(mx) > Math.abs(my)) ? 'x' : 'y';
+      if (modo === 'x') { const t = S.tx.find(x => x.id === el.dataset.tx); if (!t) { el = null; return; } const pai = el.parentNode; if (getComputedStyle(pai).position === 'static') pai.style.position = 'relative'; pai.style.overflow = 'hidden';
+        if (!pai.querySelector(':scope>.swacts')) { const ac = document.createElement('div'); ac.className = 'swacts'; ac.style.top = el.offsetTop + 'px'; ac.style.height = el.offsetHeight + 'px'; ac.style.bottom = 'auto';
+          ac.innerHTML = `<button type="button" data-swed style="background:#2F6DB5">${ti('pencil', 18)}Editar</button><button type="button" data-swdel style="background:#D6404A">${ti('trash', 18)}Excluir</button>`;
+          ac.querySelector('[data-swed]').onclick = ev => { ev.stopPropagation(); fecha(el || aberto); editarTx(t); };
+          ac.querySelector('[data-swdel]').onclick = ev => { ev.stopPropagation(); const r = aberto; fecha(r); excluirLanc(t, () => render()); };
+          pai.appendChild(ac); }
+        el.classList.add('swrow'); } }
+    if (modo !== 'x') return; if (e.cancelable) e.preventDefault(); dx = Math.min(0, Math.max(-170, mx + (aberto === el ? -136 : 0))); el.style.transition = ''; el.style.transform = `translateX(${dx}px)`; }, { passive: false });
+  document.addEventListener('touchend', () => { if (!el || modo !== 'x') { el = null; return; } const r = el; el = null; r._swipe = Date.now();
+    if (dx < -60) { r.style.transition = 'transform .25s cubic-bezier(.3,1.3,.5,1)'; r.style.transform = 'translateX(-136px)'; aberto = r; } else fecha(r); });
+  // depois de arrastar, o toque não abre o lançamento
+  document.addEventListener('click', e => { const r = e.target.closest && e.target.closest('#lista-lanc .linha[data-tx]'); if (r && r._swipe && Date.now() - r._swipe < 400) { e.stopPropagation(); e.preventDefault(); } if (r && aberto === r && !e.target.closest('.swacts')) { e.stopPropagation(); e.preventDefault(); fecha(r); } }, true); }
