@@ -426,7 +426,7 @@ P.SEED_RULES = [
   ['LANCHONETE', 'Comer fora', 'Lanches e sorvete'], ['LANCHES', 'Comer fora', 'Lanches e sorvete'], ['BURGUER', 'Comer fora', 'Lanches e sorvete'], ['BURGER', 'Comer fora', 'Lanches e sorvete'],
   ['SORVETERIA', 'Comer fora', 'Lanches e sorvete'], ['SORVETE', 'Comer fora', 'Lanches e sorvete'], ['MARMITA', 'Comer fora', 'Marmita'], ['MARMITEX', 'Comer fora', 'Marmita'], ['QUENTINHA', 'Comer fora', 'Marmita'], ['RESTAURANTE', 'Comer fora', 'Restaurante'], ['PIZZ', 'Comer fora', 'Restaurante'], ['IFOOD', 'Comer fora', 'Delivery'],
   ['NETFLIX', 'Assinaturas', 'Streaming'], ['SPOTIFY', 'Assinaturas', 'Streaming'], ['DISNEY', 'Assinaturas', 'Streaming'], ['PRIME VIDEO', 'Assinaturas', 'Streaming'],
-  ['BONUS DA SORTE', 'Banco', 'Tarifas'], ['TARIFA', 'Banco', 'Tarifas'], ['IOF', 'Banco', 'Juros'], ['JUROS', 'Banco', 'Juros'],
+  ['BONUS DA SORTE', 'Banco', 'Tarifas'], ['TARIFA', 'Banco', 'Tarifas'], ['IOF', 'Banco', 'Juros'], ['JUROS', 'Banco', 'Juros'], ['CHEQUE ESPECIAL', 'Banco', 'Juros'], ['ENCARGOS LIMITE', 'Banco', 'Juros'], ['ENCARGOS CONTA', 'Banco', 'Juros'],
   ['MAIS PROTECAO', 'Impostos e taxas', 'Seguro'], ['SEGURO', 'Impostos e taxas', 'Seguro'],
   ['IPVA', 'Impostos e taxas', 'IPVA'], ['IPTU', 'Impostos e taxas', 'IPTU'], ['LICENCIAMENTO', 'Impostos e taxas', 'Licenciamento'],
   ['TRANSFERENCIA CONTA SALARIO', 'Salário', '', 'receita'], ['SALARIO', 'Salário', '', 'receita'],

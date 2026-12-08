@@ -239,7 +239,7 @@ function seed() {
       entdivida: CATS_ENTDIV.map(([nome, e, cor]) => ({ nome, e, cor, subs: [], i: ICON_CAT[nome] })),
     },
     regras: P.SEED_RULES.map(r => Object.assign({ upd: 1 }, r)),
-    mig: 12, orc: {}, orcUpd: {}, tx: [], contratos: [], fixas: [], metas: [], meiChaves: [], ultimoBackup: null, mud: 0,
+    mig: 12, orc: {}, orcUpd: {}, tx: [], contratos: [], fixas: [], metas: [], meiChaves: [], meis: [], ultimoBackup: null, mud: 0,
   };
 }
 function load() { try { const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { storageOk = false; return null; } }
@@ -270,7 +270,7 @@ function migra() {
         delete t.par; Object.assign(t, { tipo: t.valor < 0 ? 'despesa' : 'receita', cat: '', sub: '', upd: agora }); continue; }
       if (t.par && t.par !== 'fora' && !t.paraConta && !t.manual) { const o = byId.get(t.par); if (o && !o.espTransf && !o.paraConta && !o.manual) { delete t.par; delete o.par; t.upd = o.upd = agora; } } }
     reaplicaRegras(); S.mig = 11; salvaLocal(); }
-  P.meiChaves = S.meiChaves || [];
+  meisSync(false);
   P.leitores = S.leitores || {};
   if (S.mig < 12) migra12();
   if (S.mig < 13) migra13();
@@ -292,6 +292,7 @@ function migra() {
   if (S.mig < 28) migra28();
   if (S.mig < 29) { try { ligaParcelas(); } catch (e) { console.warn(e); } S.mig = 29; salvaLocal(); }
   if (S.mig < 30) migra30(); // v68.9: parcelas da mesma compra ficam ligadas (código da compra)
+  if (S.mig < 31) migra31(); // v70.3: regras prontas novas (juros do cheque especial) e MEIs em lista
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
   try { if (!SNAP) snapTudo(); } catch (e) { console.warn(e); }
 }
@@ -341,7 +342,6 @@ function migra23() {
 
 // versão 67.2: as categorias novas. Mexe em lançamentos, regras, contas fixas, limites e contratos; a lista de categorias só é refeita
 // quando refazLista (a migração); ao juntar backup antigo mantém o que a pessoa renomeou
-const catsAntigas = L => (L || []).some(c => MAPA_V67[c.nome] && !CATS_DESP.some(x => x[0] === c.nome) || (c.nome === 'Saúde' && (c.subs || []).includes('Farmácia')));
 function normalizaCats67(refazLista) {
   const ag = Date.now(), m = (tp, ct, sb) => mapeiaCat67(tp, ct, sb);
   for (const t of S.tx) {
@@ -405,6 +405,7 @@ function normalizaCats70(refazLista) {
     S.cats.receita = nr; S.catsUpd = ag;
   }
 }
+function migra31() { const temK = new Set((S.regras || []).map(r => P.norm(r.k))); for (const r of P.SEED_RULES) if (!temK.has(P.norm(r.k))) S.regras.push(Object.assign({ upd: 1 }, r)); meisSync(false); S.mig = 31; salvaLocal(); }
 function migra30() { normalizaCats70(true); garanteSubs(); garanteSubsRec(); S.mig = 30; salvaLocal(); }
 // toda subcategoria de receita usada num lançamento existe na lista
 function garanteSubsRec() { let n = 0; for (const t of S.tx) { if (t.del || t.tipo !== 'receita' || !t.cat || !t.sub) continue; const c = (S.cats.receita || []).find(x => x.nome === t.cat); if (c && !(c.subs || []).includes(t.sub)) { (c.subs = c.subs || []).push(t.sub); n++; } } if (n) S.catsUpd = Date.now(); }
@@ -964,7 +965,7 @@ const CFG = {
   recign: () => ({ itens: S.recIgn || [], upd: S.recIgnUpd || 0 }),
   saude: () => ({ itens: S.saudeOk || {}, upd: S.saudeOkUpd || 0 }),
   env: () => ({ itens: S.env || {} }),
-  meta: () => Object.assign({ mei: S.meiChaves || [], meiUpd: (S.cfgUpd || {}).mei || 0, apagados: S.apagados || {} }, S.recomeco && S.recomeco.rid ? { recomeco: { rid: S.recomeco.rid, em: S.recomeco.em || 0, por: S.recomeco.por || '', conf: S.recomeco.conf || {}, lib: !!S.recomeco.lib } } : {}),
+  meta: () => Object.assign({ mei: S.meiChaves || [], meis: S.meis || [], meiUpd: (S.cfgUpd || {}).mei || 0, apagados: S.apagados || {} }, S.recomeco && S.recomeco.rid ? { recomeco: { rid: S.recomeco.rid, em: S.recomeco.em || 0, por: S.recomeco.por || '', conf: S.recomeco.conf || {}, lib: !!S.recomeco.lib } } : {}),
 };
 function recebeCfg(snap) {
   if (!S.sync || !S.sync.tx) S.sync = { tx: {}, cfg: {} };
@@ -973,7 +974,7 @@ function recebeCfg(snap) {
   if (docs.meta) {
     if (docs.meta.recomeco) { try { recebeRecomeco(docs.meta.recomeco); } catch (e) { console.warn(e); } }
     for (const k in docs.meta.apagados || {}) { ap[k] = ap[k] || {}; for (const id in docs.meta.apagados[k]) ap[k][id] = Math.max(ap[k][id] || 0, docs.meta.apagados[k][id]); }
-    if ((docs.meta.meiUpd || 0) > ((S.cfgUpd || {}).mei || 0)) { S.meiChaves = docs.meta.mei || []; P.meiChaves = S.meiChaves; S.cfgUpd = Object.assign(S.cfgUpd || {}, { mei: docs.meta.meiUpd }); }
+    if ((docs.meta.meiUpd || 0) > ((S.cfgUpd || {}).mei || 0)) { S.meis = Array.isArray(docs.meta.meis) ? docs.meta.meis : meisDaLista(docs.meta.mei || []); meisSync(false); S.cfgUpd = Object.assign(S.cfgUpd || {}, { mei: docs.meta.meiUpd }); }
   }
   if (docs.contas) S.contas = juntaItens(S.contas, docs.contas.itens, ap.contas);
   if (docs.contratos) S.contratos = juntaItens(S.contratos, docs.contratos.itens, ap.contratos);
@@ -994,7 +995,6 @@ function recebeCfg(snap) {
   if (docs.saude) { if ((docs.saude.upd || 0) > (S.saudeOkUpd || 0)) { S.saudeOk = {}; S.saudeOkUpd = docs.saude.upd; } S.saudeOk = S.saudeOk || {}; for (const k in docs.saude.itens || {}) if (docs.saude.itens[k] > (S.saudeOk[k] || 0) && docs.saude.itens[k] > (S.saudeOkUpd || 0)) S.saudeOk[k] = docs.saude.itens[k]; }
   try { histRegistra('remoto'); } catch (e) { console.warn(e); }
   for (const n in docs) S.sync.cfg[n] = canon(docs[n]);
-  { const e = emailDe(SYNC.user), p = S.eu && pessoa(S.eu); if (e && p && !p.email && !S.pessoas.some(o => String(o.email || '').toLowerCase() === e)) { p.email = e; S.pessoasUpd = Date.now(); } }
   SYNC.estado = 'ok'; SYNC.ultimo = Date.now();
   salvaLocal(); renderSuave(); agendaPush();
 }
@@ -1063,6 +1063,23 @@ function ligaCardSync() {
   if (q('#sy-agora')) q('#sy-agora').onclick = () => { for (const k in S.sync.cfg) S.sync.cfg[k] = ''; empurra().then(() => { toast('Sincronizado'); render(); }); };
 }
 // ---- apagar: vale para os dois celulares (o que é apagado vai para a nuvem como "apagado", e o outro celular apaga também)
+// v70.3: MEIs em lista (nome, de quem é e textos do extrato). S.meiChaves continua gravado (lista simples) para celulares na 70.2.
+function meisSync(mudou = true) {
+  if (!Array.isArray(S.meis)) S.meis = (S.meiChaves || []).map((k, i) => ({ id: 'mei-' + (i + 1), nome: 'MEI ' + (i + 1), dono: '', chaves: [k], upd: 0 }));
+  S.meiChaves = [...new Set(S.meis.flatMap(m => m.chaves || []))]; P.meiChaves = S.meiChaves;
+  if (mudou) S.cfgUpd = Object.assign(S.cfgUpd || {}, { mei: Date.now() });
+}
+// lista simples vinda de um celular na 70.2: mantém nomes e donos do que já existe, tira o que saiu e cria MEI para texto novo
+function meisDaLista(L) {
+  const set = new Set((L || []).map(k => P.norm(k))), M = (S.meis || []).map(m => Object.assign({}, m, { chaves: (m.chaves || []).filter(k => set.has(P.norm(k))) })).filter(m => m.chaves.length);
+  for (const k of L || []) if (!M.some(m => m.chaves.some(x => P.norm(x) === P.norm(k)))) M.push({ id: 'mei-' + uid(), nome: 'MEI ' + (M.length + 1), dono: '', chaves: [k], upd: Date.now() });
+  return M;
+}
+// de qual MEI é o lançamento: o texto do MEI aparece na descrição (nome ou dígitos do CNPJ)
+function meiDe(t) {
+  const N = P.norm((t.desc || '') + ' ' + (t.nome || '')), D = N.replace(/\D/g, '');
+  return (S.meis || []).find(m => (m.chaves || []).some(k => { const K = P.norm(k), Kd = K.replace(/\D/g, ''); return (K && N.includes(K)) || (Kd.length >= 6 && D.includes(Kd)); })) || null;
+}
 function apagarDados() {
   const ops = [['tx', 'Lançamentos', true], ['div', 'Dívidas e contas fixas', true], ['regras', 'Regras automáticas que vocês criaram', false], ['cats', 'Categorias e orçamentos (voltam ao padrão)', false], ['contas', 'Contas, cartões e crédito em app', false]];
   const s = sheet(`<div class="row between"><h2 style="margin:0">Apagar dados</h2><button class="iconbtn" data-fechar aria-label="Fechar">${ti('x')}</button></div>

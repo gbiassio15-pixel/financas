@@ -1,6 +1,15 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.2';
+const VERSAO = '70.3';
 const NOVIDADES = {
+  '70.3': [
+    'Botão + da Início no padrão das outras telas (6 opções) e + próprio no Extrato, que já usa a conta do filtro. Depois de escolher no +, dá para voltar a ele.',
+    'Menu: “Pessoas e transferências” numa tela só (nome no Pix e CPF de cada um, MEIs e Reclassificar), Tema numa linha própria e o grupo Cuidado no fim. Backup só com Salvar e Abrir.',
+    'MEIs em lista, com nome, de quem é e os textos do extrato; o lançamento do MEI mostra de qual MEI é.',
+    'Cheque especial: limite opcional em Mais opções da conta, aviso quando o saldo real fica negativo e barra na tela da conta. O limite nunca entra no saldo.',
+    'Fatura do cartão que vence no fim de semana ou feriado passa para o próximo dia útil (o mês da fatura não muda).',
+    'Início: avisos em “Fazer hoje” e “Quando der” (até 3, o resto em Ver mais) e “Nada para hoje” quando está tudo em dia.',
+    '“?” em Saldo nas contas, Saldo previsto e Sobrou/Faltou mostra a conta feita.',
+  ],
   '70.2': [
     'Símbolos simples (+, X, ✓, setas, pontos, Menu e listas) ficam só no traço: a camada de fundo parecia uma sombra.',
   ],
