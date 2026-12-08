@@ -1,6 +1,9 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.1';
+const VERSAO = '70.2';
 const NOVIDADES = {
+  '70.2': [
+    'Símbolos simples (+, X, ✓, setas, pontos, Menu e listas) ficam só no traço: a camada de fundo parecia uma sombra.',
+  ],
   '70.1': [
     'Animações: telas entram em cascata, barras de limite e metas enchem, o saldo conta até o valor, o gráfico do Ano cresce mês a mês e o selo “Pago” carimba.',
     'Trocar o mês desliza para o lado, as abas têm um marcador que desliza e os botões respondem ao toque.',

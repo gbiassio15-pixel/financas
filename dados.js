@@ -20,7 +20,9 @@ const dshort = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
 
 // ícones Phosphor (duotone; até 16 px fica só o traço, sem o fundo). 'ph:nome' = ícone do catálogo completo (icones-todos.js)
 const tiD = n => TI[n] || (/^ph:/.test(n || '') && icCat(n.slice(3))) || TI['help-circle'];
-const ti = (n, size = 20, extra = '') => { let d = tiD(n); if (size <= 16) d = d.replace(/<[^>]*opacity="0\.2"[^>]*\/>/g, ''); return `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" ${extra}>${d}</svg>`; };
+// símbolos simples (mais, fechar, setas, pontos…) ficam só no traço: o fundo do duotone parecia uma sombra
+const TI_LINHA = new Set(['plus', 'x', 'check', 'checks', 'minus', 'dots', 'dots-vertical', 'chevron-left', 'chevron-right', 'chevron-down', 'chevron-up', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'arrow-back-up', 'menu-2', 'arrows-sort', 'arrows-up-down', 'arrows-exchange', 'arrows-left-right', 'arrows-split', 'arrow-merge', 'refresh', 'list', 'list-details', 'list-check', 'sum', 'equal']);
+const ti = (n, size = 20, extra = '') => { let d = tiD(n); if (size <= 16 || TI_LINHA.has(n)) d = d.replace(/<[^>]*opacity="0\.2"[^>]*\/>/g, ''); return `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" ${extra}>${d}</svg>`; };
 const tiF = (n, size = 20, extra = '') => TIF[n] ? `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" ${extra}>${TIF[n]}</svg>` : ti(n, size, extra);
 // catálogo completo: baixado na primeira vez que precisa (Escolher ícone ou um ícone dele salvo numa categoria); os usados ficam guardados no celular
 let ICX = null; try { ICX = JSON.parse(localStorage.getItem('gema-icx') || '{}'); } catch (e) { ICX = {}; }
