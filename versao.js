@@ -1,6 +1,9 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.4';
+const VERSAO = '70.5';
 const NOVIDADES = {
+  '70.5': [
+    'Dívida com alguém e Outra dívida: o cadastro tem Entrada (valor, data e se já foi paga), como no Financiamento. A entrada entra na soma, nos juros e, se ainda não foi paga, no que falta.',
+  ],
   '70.4': [
     'BônusCred (crédito em que cada compra vence sozinha): a tela mostra o limite, o que está em aberto hoje (vencido e a vencer), as compras do mês escolhido nas setas com a situação de cada uma e os pagamentos do mês e do ano, com os juros.',
     'Pagar compras: marque as compras que vai pagar; o que o pagamento passa delas vira juros das vencidas.',

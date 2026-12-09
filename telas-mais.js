@@ -1465,7 +1465,7 @@ function editarContrato(c, pre) {
   const novo = !c, doPdf = c && c.parcelas && c.parcelas.length && !c.manual;
   const b = c || Object.assign({ id: 'ct:' + uid(), nome: '', dono: (pre && pre.tipo === 'emprestimo') ? S.eu : 'casa', tipo: 'emprestimo', manual: true, chaves: [] }, pre || {});
   if (b.tipo === 'casa' || b.tipo === 'vendedor') { b.tipo = 'financ'; b.bem = b.bem || 'casa'; }
-  const fin = () => b.tipo === 'financ', emp = () => b.tipo === 'emprestimo' || b.tipo === 'pessoa' || b.tipo === 'outro';
+  const fin = () => b.tipo === 'financ', comEnt = () => fin() || b.tipo === 'pessoa' || b.tipo === 'outro', emp = () => b.tipo === 'emprestimo' || b.tipo === 'pessoa' || b.tipo === 'outro';
   const TIT = { emprestimo: 'Novo empréstimo', financ: 'Novo financiamento', fgts: 'Saque-aniversário FGTS', pessoa: 'Dívida com alguém', outro: 'Nova dívida' };
   let nomeAuto = novo;
   // dívida antiga cadastrada só com "valor, total, pagas, dia": monta as parcelas para editar
@@ -1505,10 +1505,10 @@ function editarContrato(c, pre) {
     <div id="ct-finw" ${fin() ? '' : 'style="display:none"'}>
     <label class="l">Valor total (opcional)</label><input class="f" id="ct-total" inputmode="decimal" value="${n2(b.valorTotal)}" placeholder="ex.: 80.000,00">
     <div class="tiny" style="margin-top:4px">Com o total, o app calcula sozinho a última parcela para fechar a conta.</div>
-    <div class="tiny" style="font-weight:700;margin:16px 0 0;text-transform:uppercase;letter-spacing:.05em">Entrada</div>
-    <div class="grid2"><div><label class="l">Valor (R$)</label><input class="f" id="ct-ev" inputmode="decimal" value="${n2(b.entrada && b.entrada.valor)}" placeholder="sem entrada"></div><div><label class="l">Data</label><input class="f" id="ct-ed" type="date" value="${(b.entrada && b.entrada.data) || ''}"></div></div>
-    <label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" class="chk" id="ct-ep" ${!b.entrada || b.entrada.pago ? 'checked' : ''}> Entrada já paga</label>
     </div>
+    <div id="ct-entw" ${comEnt() ? '' : 'style="display:none"'}><div class="tiny" style="font-weight:700;margin:16px 0 0;text-transform:uppercase;letter-spacing:.05em">Entrada</div>
+    <div class="grid2"><div><label class="l">Valor (R$)</label><input class="f" id="ct-ev" inputmode="decimal" value="${n2(b.entrada && b.entrada.valor)}" placeholder="sem entrada"></div><div><label class="l">Data</label><input class="f" id="ct-ed" type="date" value="${(b.entrada && b.entrada.data) || ''}"></div></div>
+    <label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" class="chk" id="ct-ep" ${!b.entrada || b.entrada.pago ? 'checked' : ''}> Entrada já paga</label></div>
     <div class="tiny" style="font-weight:700;margin:16px 0 0;text-transform:uppercase;letter-spacing:.05em">Parcelas</div>
     <div class="grid2"><div><label class="l">Quantidade</label><input class="f" id="ct-qtd" inputmode="numeric" value="${ini.qtd}"></div><div><label class="l">Valor de cada (R$)</label><input class="f" id="ct-pv" inputmode="decimal" value="${n2(ini.valor)}"></div></div>
     <div class="grid2"><div><label class="l">1º vencimento</label><input class="f" id="ct-pd" type="date" value="${ini.venc || ''}"></div><div><label class="l">Já pagas</label><div class="stp"><button type="button" data-stp="-1" aria-label="Menos">−</button><input id="ct-pag" inputmode="numeric" value="${ini.pagas}"><button type="button" data-stp="1" aria-label="Mais">+</button></div></div></div>
@@ -1544,9 +1544,9 @@ function editarContrato(c, pre) {
   };
   const resumo = () => { if (doPdf) return; const L = monta(), ev = num('#ct-ev'), tot = num('#ct-total'), el = q('#ct-resumo');
     if (!L) { el.innerHTML = '<span class="muted">Preencha quantidade, valor e 1º vencimento das parcelas.</span>'; return; }
-    const falta = L.filter(x => !x.pago), fl = falta.reduce((a, x) => a + x.valor, 0), lib = emp() ? num('#ct-lib') : 0, totP = L.reduce((a, x) => a + x.valor, 0);
-    if (!fin()) { const tx = lib ? taxaMes(lib, L[0].valor, L.length) : 0;
-      el.innerHTML = `${lib ? `<div class="row between" style="padding:2px 0"><span>Vai pagar no total</span><b>${esc(brl(totP))}</b></div><div class="row between" style="padding:2px 0"><span>Juros</span><b style="color:var(--red)">${esc(brl(Math.max(0, totP - lib)))}${tx > 0.005 ? ' · ' + String(tx.toFixed(2)).replace('.', ',') + '% ao mês' : ''}</b></div>` : ''}<div class="row between" style="padding:2px 0"><span>Falta</span><b>${esc(brl(fl))} · ${falta.length} parcela${falta.length !== 1 ? 's' : ''}</b></div>${monta.aviso ? `<div class="tiny" style="color:var(--amb)">${esc(monta.aviso)}</div>` : ''}`; return; }
+    const evA = comEnt() ? ev : 0, epA = evA && !q('#ct-ep').checked ? evA : 0, falta = L.filter(x => !x.pago), fl = falta.reduce((a, x) => a + x.valor, 0) + epA, lib = emp() ? num('#ct-lib') : 0, totP = L.reduce((a, x) => a + x.valor, 0) + evA;
+    if (!fin()) { const tx = lib > evA ? taxaMes(lib - evA, L[0].valor, L.length) : 0;
+      el.innerHTML = `${lib ? `<div class="row between" style="padding:2px 0"><span>Vai pagar no total</span><b>${esc(brl(totP))}</b></div><div class="row between" style="padding:2px 0"><span>Juros</span><b style="color:var(--red)">${esc(brl(Math.max(0, totP - lib)))}${tx > 0.005 ? ' · ' + String(tx.toFixed(2)).replace('.', ',') + '% ao mês' : ''}</b></div>` : ''}${evA ? `<div class="row between" style="padding:2px 0"><span>Entrada</span><b>${esc(brl(evA))} · ${epA ? 'a pagar' : 'paga'}</b></div>${lib ? '' : `<div class="row between" style="padding:2px 0"><span>Soma com a entrada</span><b>${esc(brl(totP))}</b></div>`}` : ''}<div class="row between" style="padding:2px 0"><span>Falta</span><b>${esc(brl(fl))} · ${falta.length} parcela${falta.length !== 1 ? 's' : ''}${epA ? ' + entrada' : ''}</b></div>${monta.aviso ? `<div class="tiny" style="color:var(--amb)">${esc(monta.aviso)}</div>` : ''}`; return; }
     const soma = ev + L.reduce((a, x) => a + x.valor, 0), ult = L[L.length - 1];
     el.innerHTML = `${L.length} parcela(s), a última em ${dshort(ult.venc)}/${ult.venc.slice(0, 4)}${ult.final ? ` de <b>${esc(brl(ult.valor))}</b>, para fechar o total` : ''}. Soma com a entrada: <b>${esc(brl(soma))}</b>${tot && Math.abs(tot - soma) < 0.01 ? ' <span style="color:var(--grn)">· confere com o total</span>' : ''}.${monta.aviso ? ` <span style="color:var(--amb)">${esc(monta.aviso)}</span>` : ''}`; };
   s.querySelectorAll('input').forEach(x => x.addEventListener('input', resumo));
@@ -1606,7 +1606,7 @@ function editarContrato(c, pre) {
   s.querySelectorAll('[data-stp]').forEach(x => x.onclick = () => { q('#ct-pag').value = Math.max(0, int('#ct-pag') + +x.dataset.stp); resumo(); });
   if (q('select#ct-tipo')) q('select#ct-tipo').onchange = () => { b.tipo = q('#ct-tipo').value; if (fin()) b.bem = b.bem || 'casa';
     if (novo) q('#ct-tit').textContent = TIT[b.tipo] || 'Nova dívida'; q('#ct-bcl').textContent = fin() ? 'Banco ou de quem' : b.tipo === 'pessoa' ? 'De quem' : 'Banco'; q('#ct-banco').placeholder = fin() ? 'ex.: COHAPAR, Caixa, quem vendeu' : b.tipo === 'pessoa' ? 'ex.: nome de quem emprestou' : 'nome do banco ou loja'; if (nomeAuto) autoNome();
-    q('#ct-bemw').style.display = fin() ? '' : 'none'; q('#ct-finw').style.display = fin() ? '' : 'none'; q('#ct-varw').style.display = fin() ? '' : 'none'; q('#ct-var2w').style.display = fin() ? 'none' : ''; q('#ct-libw').style.display = emp() ? '' : 'none'; q('#ct-bcw').style.display = b.tipo === 'fgts' ? 'none' : ''; mcUI(); resumo(); };
+    q('#ct-bemw').style.display = fin() ? '' : 'none'; q('#ct-finw').style.display = fin() ? '' : 'none'; q('#ct-entw').style.display = comEnt() ? '' : 'none'; q('#ct-varw').style.display = fin() ? '' : 'none'; q('#ct-var2w').style.display = fin() ? 'none' : ''; q('#ct-libw').style.display = emp() ? '' : 'none'; q('#ct-bcw').style.display = b.tipo === 'fgts' ? 'none' : ''; mcUI(); resumo(); };
   autoNome(); mcUI(); mcVenc(); resumo();
   if (q('#ct-reaj')) q('#ct-reaj').onclick = () => {
     const r = sheet(`<h2>Mudar o valor da parcela</h2><p class="small muted" style="margin-top:-4px">Vale para as parcelas ainda não pagas que vencem a partir da data.</p>
@@ -1629,8 +1629,8 @@ function editarContrato(c, pre) {
       const ev = num('#ct-ev');
       b.entrada = ev ? { valor: ev, data: q('#ct-ed').value || '', pago: q('#ct-ep').checked, pagoEm: q('#ct-ep').checked ? (b.entrada && b.entrada.pagoEm) || q('#ct-ed').value || undefined : undefined } : undefined;
       b.valorTotal = fin() ? num('#ct-total') || undefined : undefined; b.parcelas = L; b.manual = true; b.variavel = (fin() ? q('#ct-var') : q('#ct-var2')).checked || undefined;
-      if (!fin()) b.entrada = undefined;
-      if (emp() && num('#ct-lib')) { b.liberado = num('#ct-lib'); b.totalPagar = Math.round(L.reduce((a, x) => a + x.valor, 0) * 100) / 100; const tx = taxaMes(b.liberado, L[0].valor, L.length); b.juros = tx > 0.005 ? Math.round(tx * 100) / 100 : undefined; }
+      if (!comEnt()) b.entrada = undefined;
+      if (emp() && num('#ct-lib')) { b.liberado = num('#ct-lib'); b.totalPagar = Math.round(L.reduce((a, x) => a + x.valor, 0) * 100) / 100; const ent0 = b.entrada ? b.entrada.valor : 0, tx = b.liberado > ent0 ? taxaMes(b.liberado - ent0, L[0].valor, L.length) : 0; b.juros = tx > 0.005 ? Math.round(tx * 100) / 100 : undefined; }
       // parcelas novas: o juros de cada uma (do PDF) não vale mais
       if (P0) L.forEach((x, k) => { if (P0[k] && P0[k].jp != null && Math.abs(P0[k].valor - x.valor) < 0.005) x.jp = P0[k].jp; });
       ajustaContrato(b);
