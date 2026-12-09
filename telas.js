@@ -2845,6 +2845,7 @@ function editarTx(t, modo) {
       for (const o of live()) if (o !== t2 && P.norm(o.nome) === k && classVal(o) !== cls.value && !o.travado && Math.sign(o.valor) === Math.sign(t2.valor) && o.tipo !== 'transf' && !o.contrato && !(o.tipo !== 'pagdivida' && ehCart(conta(o.conta) || {}) && P.classify({ desc: o.desc, valor: o.valor, fitid: '' }, conta(o.conta), [], S.pessoas).auto === 'limite')) { aplicaClass(o, cls.value); o.upd = Date.now(); n++; }
     }
     t2.travado = true;
+    if (t2.ligMao) try { conciliaFaturas(); } catch (e) { console.warn(e); } // v70.4: pagamento do crédito por compra editado: acerta a data das compras e os juros
     if (!novo && t2.manual && t2.tipo === 'transf') { const o = S.tx.find(x => !x.del && (x.id === t2.par || x.id === 'esp|' + t2.id || 'esp|' + x.id === t2.id)); if (o && o.manual !== false) { o.valor = -t2.valor; o.data = t2.data; o.upd = Date.now(); } }
     save(); s.remove(); render(); toast(n || nAp ? `Salvo. ${Math.max(n, nAp)} lançamento(s) iguais atualizados` : 'Salvo');
     if (novo && pos) setTimeout(() => {

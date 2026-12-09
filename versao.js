@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.3';
+const VERSAO = '70.4';
 const NOVIDADES = {
+  '70.4': [
+    'BônusCred (crédito em que cada compra vence sozinha): a tela mostra o limite, o que está em aberto hoje (vencido e a vencer), as compras do mês escolhido nas setas com a situação de cada uma e os pagamentos do mês e do ano, com os juros.',
+    'Pagar compras: marque as compras que vai pagar; o que o pagamento passa delas vira juros das vencidas.',
+    'Tocar num pagamento mostra as compras que ele quitou, com Trocar as compras, Editar lançamento e Desfazer ligação.',
+    'Na importação, o pagamento do BônusCred quita as compras em aberto dos meses anteriores; as ligações feitas à mão não mudam.',
+  ],
   '70.3': [
     'Botão + da Início no padrão das outras telas (6 opções) e + próprio no Extrato, que já usa a conta do filtro. Depois de escolher no +, dá para voltar a ele.',
     'Menu: “Pessoas e transferências” numa tela só (nome no Pix e CPF de cada um, MEIs e Reclassificar), Tema numa linha própria e o grupo Cuidado no fim. Backup só com Salvar e Abrir.',

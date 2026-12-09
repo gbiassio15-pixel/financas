@@ -392,3 +392,9 @@ h1{font-weight:600}h2{font-weight:600;font-size:16px}.topo .ola{font-weight:600;
 .avh{display:flex;align-items:center;gap:8px;padding:12px 0 2px;font-size:13.5px}.avh span{font-size:11.5px;font-weight:700;background:var(--soft);border-radius:99px;padding:1px 8px;color:var(--tx3)}
 .avh+.avl{border-top:0}.avl+.avh{border-top:1px solid var(--line);margin-top:2px}
 .hero2 .ajuda{border-color:currentColor;color:inherit;opacity:.8}
+/* v70.4 · crédito por compra (BônusCred) */
+.cat4s.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bcr{padding:9px 0;border-top:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;font:inherit;color:inherit;text-align:left}
+.bcr .bcn{color:var(--tx);font-weight:500}
+.bcres{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:8px 0 2px;padding:8px 10px;border:0;border-radius:10px;font:inherit;font-size:12.5px;font-weight:600;text-align:left;cursor:pointer}
+.bcres.grn{background:var(--grnbg);color:var(--grn)}.bcres.amb{background:var(--ambbg);color:var(--ourotx);cursor:default}
