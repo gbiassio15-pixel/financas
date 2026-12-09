@@ -1502,7 +1502,7 @@ function editarContrato(c, pre) {
   </div>
   <div id="ct-man" ${doPdf ? 'style="display:none"' : ''}>
     <div id="ct-libw" ${emp() ? '' : 'style="display:none"'}><label class="l" id="ct-libl">Quanto pegou</label><input class="f" id="ct-lib" inputmode="decimal" value="${n2(b.liberado)}" placeholder="R$ 0,00"></div>
-    <div id="ct-finw" ${fin() ? '' : 'style="display:none"'}>
+    <div id="ct-finw" ${comEnt() ? '' : 'style="display:none"'}>
     <label class="l">Valor total (opcional)</label><input class="f" id="ct-total" inputmode="decimal" value="${n2(b.valorTotal)}" placeholder="ex.: 80.000,00">
     <div class="tiny" style="margin-top:4px">Com o total, o app calcula sozinho a última parcela para fechar a conta.</div>
     </div>
@@ -1527,7 +1527,7 @@ function editarContrato(c, pre) {
   const q = id => s.querySelector(id), num = id => { const t = String(q(id).value || '').trim(); const v = P.money(/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t); return isNaN(v) ? 0 : Math.abs(v); }, int = id => Math.max(0, parseInt(q(id).value) || 0);
   // monta a lista de parcelas a partir do formulário (mantém o "pago" das que já existiam)
   const monta = () => {
-    const qtd = int('#ct-qtd'), pv = num('#ct-pv'), d0 = q('#ct-pd').value, tot = fin() ? num('#ct-total') : 0, ev = fin() ? num('#ct-ev') : 0;
+    const qtd = int('#ct-qtd'), pv = num('#ct-pv'), d0 = q('#ct-pd').value, tot = comEnt() ? num('#ct-total') : 0, ev = comEnt() ? num('#ct-ev') : 0;
     if (!qtd || !pv || !d0) return null;
     const dl = mcOn() && modo !== 'extra' ? Math.min(31, int('#ct-dia')) : 0, vk = k => dl ? (k ? vencLinha(d0, dl, k) : d0) : utilOuProx(addMeses(d0, k)); // v69.5: fim de semana ou feriado vai para o próximo dia útil
     const L = []; for (let k = 0; k < qtd; k++) L.push({ n: k + 1, venc: vk(k), valor: P0 && P0[k] && !P0[k].final && (P0[k].reaj || (b.variavel && P0[k].pago)) ? P0[k].valor : pv });
@@ -1546,7 +1546,7 @@ function editarContrato(c, pre) {
     if (!L) { el.innerHTML = '<span class="muted">Preencha quantidade, valor e 1º vencimento das parcelas.</span>'; return; }
     const evA = comEnt() ? ev : 0, epA = evA && !q('#ct-ep').checked ? evA : 0, falta = L.filter(x => !x.pago), fl = falta.reduce((a, x) => a + x.valor, 0) + epA, lib = emp() ? num('#ct-lib') : 0, totP = L.reduce((a, x) => a + x.valor, 0) + evA;
     if (!fin()) { const tx = lib > evA ? taxaMes(lib - evA, L[0].valor, L.length) : 0;
-      el.innerHTML = `${lib ? `<div class="row between" style="padding:2px 0"><span>Vai pagar no total</span><b>${esc(brl(totP))}</b></div><div class="row between" style="padding:2px 0"><span>Juros</span><b style="color:var(--red)">${esc(brl(Math.max(0, totP - lib)))}${tx > 0.005 ? ' · ' + String(tx.toFixed(2)).replace('.', ',') + '% ao mês' : ''}</b></div>` : ''}${evA ? `<div class="row between" style="padding:2px 0"><span>Entrada</span><b>${esc(brl(evA))} · ${epA ? 'a pagar' : 'paga'}</b></div>${lib ? '' : `<div class="row between" style="padding:2px 0"><span>Soma com a entrada</span><b>${esc(brl(totP))}</b></div>`}` : ''}<div class="row between" style="padding:2px 0"><span>Falta</span><b>${esc(brl(fl))} · ${falta.length} parcela${falta.length !== 1 ? 's' : ''}${epA ? ' + entrada' : ''}</b></div>${monta.aviso ? `<div class="tiny" style="color:var(--amb)">${esc(monta.aviso)}</div>` : ''}`; return; }
+      el.innerHTML = `${lib ? `<div class="row between" style="padding:2px 0"><span>Vai pagar no total</span><b>${esc(brl(totP))}</b></div><div class="row between" style="padding:2px 0"><span>Juros</span><b style="color:var(--red)">${esc(brl(Math.max(0, totP - lib)))}${tx > 0.005 && totP - lib > 0.004 ? ' · ' + String(tx.toFixed(2)).replace('.', ',') + '% ao mês' : ''}</b></div>` : ''}${evA ? `<div class="row between" style="padding:2px 0"><span>Entrada</span><b>${esc(brl(evA))} · ${epA ? 'a pagar' : 'paga'}</b></div>${lib ? '' : `<div class="row between" style="padding:2px 0"><span>Soma com a entrada</span><b>${esc(brl(totP))}</b></div>`}` : ''}${(u => u.final ? `<div class="row between" style="padding:2px 0"><span>Última parcela (${dshort(u.venc)}/${u.venc.slice(0, 4)})</span><b>${esc(brl(u.valor))}</b></div>` : '')(L[L.length - 1])}${tot ? (Math.abs(tot - totP) < 0.01 ? '<div class="tiny" style="color:var(--grn)">Confere com o total.</div>' : '') : ''}<div class="row between" style="padding:2px 0"><span>Falta</span><b>${esc(brl(fl))} · ${falta.length} parcela${falta.length !== 1 ? 's' : ''}${epA ? ' + entrada' : ''}</b></div>${monta.aviso ? `<div class="tiny" style="color:var(--amb)">${esc(monta.aviso)}</div>` : ''}`; return; }
     const soma = ev + L.reduce((a, x) => a + x.valor, 0), ult = L[L.length - 1];
     el.innerHTML = `${L.length} parcela(s), a última em ${dshort(ult.venc)}/${ult.venc.slice(0, 4)}${ult.final ? ` de <b>${esc(brl(ult.valor))}</b>, para fechar o total` : ''}. Soma com a entrada: <b>${esc(brl(soma))}</b>${tot && Math.abs(tot - soma) < 0.01 ? ' <span style="color:var(--grn)">· confere com o total</span>' : ''}.${monta.aviso ? ` <span style="color:var(--amb)">${esc(monta.aviso)}</span>` : ''}`; };
   s.querySelectorAll('input').forEach(x => x.addEventListener('input', resumo));
@@ -1606,7 +1606,7 @@ function editarContrato(c, pre) {
   s.querySelectorAll('[data-stp]').forEach(x => x.onclick = () => { q('#ct-pag').value = Math.max(0, int('#ct-pag') + +x.dataset.stp); resumo(); });
   if (q('select#ct-tipo')) q('select#ct-tipo').onchange = () => { b.tipo = q('#ct-tipo').value; if (fin()) b.bem = b.bem || 'casa';
     if (novo) q('#ct-tit').textContent = TIT[b.tipo] || 'Nova dívida'; q('#ct-bcl').textContent = fin() ? 'Banco ou de quem' : b.tipo === 'pessoa' ? 'De quem' : 'Banco'; q('#ct-banco').placeholder = fin() ? 'ex.: COHAPAR, Caixa, quem vendeu' : b.tipo === 'pessoa' ? 'ex.: nome de quem emprestou' : 'nome do banco ou loja'; if (nomeAuto) autoNome();
-    q('#ct-bemw').style.display = fin() ? '' : 'none'; q('#ct-finw').style.display = fin() ? '' : 'none'; q('#ct-entw').style.display = comEnt() ? '' : 'none'; q('#ct-varw').style.display = fin() ? '' : 'none'; q('#ct-var2w').style.display = fin() ? 'none' : ''; q('#ct-libw').style.display = emp() ? '' : 'none'; q('#ct-bcw').style.display = b.tipo === 'fgts' ? 'none' : ''; mcUI(); resumo(); };
+    q('#ct-bemw').style.display = fin() ? '' : 'none'; q('#ct-finw').style.display = comEnt() ? '' : 'none'; q('#ct-entw').style.display = comEnt() ? '' : 'none'; q('#ct-varw').style.display = fin() ? '' : 'none'; q('#ct-var2w').style.display = fin() ? 'none' : ''; q('#ct-libw').style.display = emp() ? '' : 'none'; q('#ct-bcw').style.display = b.tipo === 'fgts' ? 'none' : ''; mcUI(); resumo(); };
   autoNome(); mcUI(); mcVenc(); resumo();
   if (q('#ct-reaj')) q('#ct-reaj').onclick = () => {
     const r = sheet(`<h2>Mudar o valor da parcela</h2><p class="small muted" style="margin-top:-4px">Vale para as parcelas ainda não pagas que vencem a partir da data.</p>
@@ -1628,7 +1628,7 @@ function editarContrato(c, pre) {
       const L = monta(); if (!L) { toast('Preencha quantidade, valor e 1º vencimento das parcelas'); return; }
       const ev = num('#ct-ev');
       b.entrada = ev ? { valor: ev, data: q('#ct-ed').value || '', pago: q('#ct-ep').checked, pagoEm: q('#ct-ep').checked ? (b.entrada && b.entrada.pagoEm) || q('#ct-ed').value || undefined : undefined } : undefined;
-      b.valorTotal = fin() ? num('#ct-total') || undefined : undefined; b.parcelas = L; b.manual = true; b.variavel = (fin() ? q('#ct-var') : q('#ct-var2')).checked || undefined;
+      b.valorTotal = comEnt() ? num('#ct-total') || undefined : undefined; b.parcelas = L; b.manual = true; b.variavel = (fin() ? q('#ct-var') : q('#ct-var2')).checked || undefined;
       if (!comEnt()) b.entrada = undefined;
       if (emp() && num('#ct-lib')) { b.liberado = num('#ct-lib'); b.totalPagar = Math.round(L.reduce((a, x) => a + x.valor, 0) * 100) / 100; const ent0 = b.entrada ? b.entrada.valor : 0, tx = b.liberado > ent0 ? taxaMes(b.liberado - ent0, L[0].valor, L.length) : 0; b.juros = tx > 0.005 ? Math.round(tx * 100) / 100 : undefined; }
       // parcelas novas: o juros de cada uma (do PDF) não vale mais

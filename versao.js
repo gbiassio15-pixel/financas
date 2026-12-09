@@ -1,6 +1,12 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.5';
+const VERSAO = '70.7';
 const NOVIDADES = {
+  '70.7': [
+    'Dívida com alguém e Outra dívida: Valor total (opcional), como no Financiamento. Com ele, o app calcula a última parcela para fechar a conta.',
+  ],
+  '70.6': [
+    'Contratos do Mercado Crédito: o PDF novo (Documento Descritivo) volta a trazer as parcelas, e o PDF antigo (Cédula de Crédito Bancário) passa a ser lido, com valor, IOF, juros e parcelas.',
+  ],
   '70.5': [
     'Dívida com alguém e Outra dívida: o cadastro tem Entrada (valor, data e se já foi paga), como no Financiamento. A entrada entra na soma, nos juros e, se ainda não foi paga, no que falta.',
   ],
