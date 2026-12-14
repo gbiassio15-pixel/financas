@@ -1,6 +1,9 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.11';
+const VERSAO = '70.12';
 const NOVIDADES = {
+  '70.12': [
+    'Fatura: o desconto por pagar adiantado aparece e conta na fatura de todos os meses, e não só quando foi ligado à mão. Uma fatura paga com desconto não aparece mais como paga em parte.',
+  ],
   '70.11': [
     'Cartão de loja com fatura mensal (Shopee, Riachuelo): o pagamento passa a ser ligado à fatura, já descontando o "desconto por pagar adiantado".',
     'Pagamento com o mesmo valor de uma fatura (até R$ 0,02) fica com ela antes de tudo; um mês atrasado não empurra os outros.',

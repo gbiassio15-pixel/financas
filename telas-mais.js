@@ -2763,11 +2763,12 @@ function resumoFaturas(c) {
     // v68.3: pagamento que cobre várias faturas: o juros aparece só na última (não repete em cada mês)
     const ultMk = id => { const q = live().filter(t => t.conta === c.id && t.pagoPor === id && t.valor < 0 && !t.juros).map(mesDe), al = (S.tx.find(x => x.id === id) || {}).fatAloc; if (al && al.al) q.push(...Object.keys(al.al)); return q.sort().pop(); };
     const jur = r2(live().filter(t => t.conta === c.id && t.juros && ids.includes(t.pagoPor || t.juros) && (ultMk(t.pagoPor || t.juros) || mk) === mk).reduce((a, t) => a - t.valor, 0));
-    const desc = r2(live().filter(t => t.conta === c.id && t.valor > 0 && !ehCredPag(t) && ids.includes(t.pagoPor)).reduce((a, t) => a + t.valor, 0));
+    // v70.12: o desconto por pagar adiantado conta na fatura mesmo sem ter sido ligado à mão
+    const desc = r2(live().filter(t => t.conta === c.id && t.valor > 0 && !ehCredPag(t) && ids.includes(t.pagoPor)).reduce((a, t) => a + t.valor, 0) + somaDI(descImport(c, mk)));
     const semLanc = I.filter(t => t.quitada && !t.pagoPor).length;
-    const st = pagas.length === I.length ? 'paga' : pagas.length || pagoBanco > 0.009 ? 'parcial' : venc && venc < hoje ? 'atrasada' : 'aberta';
+    const st = pagas.length === I.length || I.length && pagoBanco > 0.009 && pagoBanco + desc >= total - 0.009 ? 'paga' : pagas.length || pagoBanco > 0.009 ? 'parcial' : venc && venc < hoje ? 'atrasada' : 'aberta';
     const ultPago = pgs.reduce((v, t) => !v || t.data > v ? t.data : v, '');
-    return { mk, total, venc, st, pagoCompras, pagoBanco, pv, jur, desc, pgs, ultPago, semLanc, falta: st === 'paga' ? 0 : r2(Math.max(0, total - (st === 'parcial' ? Math.max(pagoCompras, pagoBanco) : pagoCompras))), n: I.length, atrasoPago: !!(ultPago && venc && ultPago > venc && st === 'paga') };
+    return { mk, total, venc, st, pagoCompras, pagoBanco, pv, jur, desc, pgs, ultPago, semLanc, falta: st === 'paga' ? 0 : r2(Math.max(0, total - desc - (st === 'parcial' ? Math.max(pagoCompras, pagoBanco) : pagoCompras))), n: I.length, atrasoPago: !!(ultPago && venc && ultPago > venc && st === 'paga') };
   });
 }
 // pagamentos de banco ainda sem fatura ligada e a fatura que combina (valor com folga e data perto do vencimento)
