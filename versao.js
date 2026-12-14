@@ -1,6 +1,11 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.7';
+const VERSAO = '70.8';
 const NOVIDADES = {
+  '70.8': [
+    'Fatura do cartão: o "Pagamento recebido" do cartão que é o mesmo dinheiro do pagamento da conta não aparece mais repetido.',
+    'Toque num pagamento da fatura para ver onde ele entrou, ligar a outras faturas, desligar ou abrir o lançamento. Desligado, ele fica parado: o app não liga de novo sozinho.',
+    'Fatura, mesmo paga: Ligar pagamento (escolhe um pagamento que já existe, sem criar outro) e Reabrir fatura.',
+  ],
   '70.7': [
     'Dívida com alguém e Outra dívida: Valor total (opcional), como no Financiamento. Com ele, o app calcula a última parcela para fechar a conta.',
   ],
