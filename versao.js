@@ -1,6 +1,10 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.8';
+const VERSAO = '70.9';
 const NOVIDADES = {
+  '70.9': [
+    'Cartão por fatura: quando o dia do vencimento mudou (ex.: 15 para 9), o pagamento vai para a fatura que vencia de verdade.',
+    'Diferença de centavos no pagamento (arredondamento do banco) não adianta mais a fatura seguinte.',
+  ],
   '70.8': [
     'Fatura do cartão: o "Pagamento recebido" do cartão que é o mesmo dinheiro do pagamento da conta não aparece mais repetido.',
     'Toque num pagamento da fatura para ver onde ele entrou, ligar a outras faturas, desligar ou abrir o lançamento. Desligado, ele fica parado: o app não liga de novo sozinho.',

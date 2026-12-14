@@ -529,9 +529,12 @@ function conciliaFaturaMensal(c, agora) {
     let A = r2(p.v); const al = {};
     // a fatura que vence logo depois do pagamento é a que ele paga; se ela não foi importada, o pagamento é de fatura anterior ao extrato
     let alvo = ''; if (c.venc) { const [y, m] = p.d.split('-').map(Number); let v = P.iso(y, m, Math.min(c.venc, new Date(y, m, 0).getDate())); if (v < p.d) v = addMeses(v, 1); alvo = mkey(v); }
+    // v70.8: o dia do vencimento pode ter mudado (ex.: 15 → 9): vale a data real da fatura que ainda não venceu
+    { const prox = fats.find(f => f.venc >= p.d); if (prox && alvo && F[alvo] && prox.mk < alvo) alvo = prox.mk; }
     const fila = fats.filter(f => f.total - f.pago > 0.009 && f.venc < p.d && P.diffDias(p.d, f.venc) <= 62)
       .concat(fats.filter(f => f.venc >= p.d && f.ini <= P.addDays(p.d, 45) && (!alvo || F[alvo] && f.mk >= alvo)));
-    for (const f of fila) { if (A <= 0.009) break; const x = r2(Math.min(A, f.total - f.pago)); if (x <= 0.009) continue; f.pago = r2(f.pago + x); A = r2(A - x); al[f.mk] = x; f.pgs.push(p);
+    // v70.8: centavos de arredondamento não adiantam a fatura seguinte
+    for (const f of fila) { if (A <= 0.009 || Object.keys(al).length && A < 0.05) break; const x = r2(Math.min(A, f.total - f.pago)); if (x <= 0.009) continue; f.pago = r2(f.pago + x); A = r2(A - x); al[f.mk] = x; f.pgs.push(p);
       if (f.total - f.pago <= 0.009) { f.fechou = p; } }
     aloc.set(p.t.id, { al, sobra: A > 0.009 ? A : 0 });
   }
