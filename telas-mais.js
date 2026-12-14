@@ -522,10 +522,16 @@ function conciliaFaturaMensal(c, agora) {
   const estado = t => (t.pagoPor || '') + '|' + (t.pagoEm || ''), antes = new Map(itens.map(t => [t, estado(t)]));
   for (const t of itens) if (t.pagoPor && !manual.has(t.pagoPor)) { delete t.pagoEm; delete t.pagoPor; delete t.pagoAuto; }
   const F = {}; for (const t of itens) { if (t.pagoPor) continue; const mk = mesDe(t); const f = F[mk] = F[mk] || { mk, venc: vu(t.venc), ini: t.data, itens: [], total: 0, pago: 0, pgs: [] }; f.itens.push(t); f.total = r2(f.total - t.valor); if (vu(t.venc) < f.venc) f.venc = vu(t.venc); if (t.data < f.ini) f.ini = t.data; }
+  // v70.11: o "desconto por pagar adiantado" da fatura (Shopee) já abate o total; o pagamento fecha o que sobra
+  for (const f of Object.values(F)) { const d = somaDI(descImport(c, f.mk)); if (d > 0.004) f.total = r2(Math.max(0, f.total - d)); }
   const fats = Object.values(F).sort((a, b) => a.mk.localeCompare(b.mk));
   const aloc = new Map();
-  for (const p of pagamentosCartao(c)) {
-    if (manual.has(p.t.id)) continue;
+  // v70.11: primeiro, pagamento com o mesmo valor de uma fatura (até R$ 0,02), feito perto do vencimento, fica com ela
+  const PGs = pagamentosCartao(c), exato = new Map();
+  for (const p of PGs) { if (manual.has(p.t.id)) continue; const f = fats.find(f => !f.exata && f.pago < 0.009 && Math.abs(f.total - p.v) <= 0.02 && P.diffDias(f.venc, p.d) <= 10 && P.diffDias(p.d, f.venc) <= 40);
+    if (f) { f.exata = true; f.pago = f.total; f.pgs.push(p); f.fechou = p; exato.set(p.t.id, f); aloc.set(p.t.id, { al: { [f.mk]: r2(p.v) }, sobra: 0 }); } }
+  for (const p of PGs) {
+    if (manual.has(p.t.id) || exato.has(p.t.id)) continue;
     let A = r2(p.v); const al = {};
     // a fatura que vence logo depois do pagamento é a que ele paga; se ela não foi importada, o pagamento é de fatura anterior ao extrato
     let alvo = ''; if (c.venc) { const [y, m] = p.d.split('-').map(Number); let v = P.iso(y, m, Math.min(c.venc, new Date(y, m, 0).getDate())); if (v < p.d) v = addMeses(v, 1); alvo = mkey(v); }
@@ -552,7 +558,8 @@ function conciliaFaturas() {
     if (t.cartao !== id) { t.cartao = id; if (c && !t.travado) { t.tipo = 'pagdivida'; t.cat = ''; t.sub = ''; } t.upd = agora; mudou = true; }
     // aprende a conta que paga o cartão (próximas importações já vêm ligadas)
     if (c && c.tipo === 'cartao' && !c.pagaPor && /PAGAMENTO (DE )?FATURA/.test(P.norm(t.desc || ''))) { c.pagaPor = t.conta; c.upd = agora; mudou = true; } }
-  for (const c of S.contas.filter(c => c.tipo === 'cartao' && cobraDe(c) === 'fatura')) if (conciliaFaturaMensal(c, agora)) mudou = true;
+  // v70.11: cartão de loja com fatura mensal (Shopee, Riachuelo) também liga o pagamento à fatura
+  for (const c of S.contas.filter(c => ehCart(c) && !c.prazo && cobraDe(c) === 'fatura')) if (conciliaFaturaMensal(c, agora)) mudou = true;
   // v70.4: crédito em que cada compra tem o seu vencimento (BônusCred): o pagamento quita compras, não fatura
   for (const c of S.contas.filter(c => c.prazo)) {
     const itens = credCompras(c).filter(t => t.venc);

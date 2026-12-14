@@ -1599,9 +1599,11 @@ let _fx = { tx: null, cand: new Map(), oc: new Map(), norm: new WeakMap() };
 function fxCache() { if (_fx.tx !== S.tx || _fx.n !== S.tx.length || _fx.v !== (S._fxv || 0)) _fx = { tx: S.tx, n: S.tx.length, v: S._fxv || 0, cand: new Map(), oc: new Map(), norm: _fx.norm }; return _fx; }
 const fxMexeu = () => { S._fxv = (S._fxv || 0) + 1; };
 function txNorm(t) { const src = (t.nome || '') + ' ' + (t.desc || ''), c = _fx.norm.get(t); if (c && c.s === src) return c.n; const n = P.norm(src); _fx.norm.set(t, { s: src, n }); return n; }
+// v70.11: a conta fixa pode ter mais de um nome no extrato, separados por vírgula (ex.: "Sanepar, Companhia de Saneamento")
+const chavesFixa = f => String(f.chave || f.nome || '').split(/[,;]/).map(x => P.norm(x)).filter(x => x.length >= 3);
 function fxCands(f) {
   const C = fxCache(), key = f.id + '|' + (f.chave || f.nome) + '|' + f.tipo; if (C.cand.has(key)) return C.cand.get(key);
-  const k = P.norm(f.chave || f.nome), L = k ? live().filter(t => t.tipo === f.tipo && txNorm(t).includes(k)) : []; C.cand.set(key, L); return L;
+  const K = chavesFixa(f), L = K.length ? live().filter(t => t.tipo === f.tipo && K.some(k => txNorm(t).includes(k))) : []; C.cand.set(key, L); return L;
 }
 // mês dentro do período (começa, termina num mês, pausa)
 function fxAtiva(f, mk) {
@@ -1663,7 +1665,7 @@ function ocFixa(f, mk) {
   C.oc.set(key, out); return out;
 }
 // conta fixa que o lançamento paga: { f, venc, valor } (venc vazio quando só bate o nome)
-function fixaPorNome(nome, tipo) { const N = P.norm(nome || ''); if (!N) return null; return (S.fixas || []).find(f => (f.tipo || 'despesa') === (tipo || 'despesa') && P.norm(f.chave || f.nome).length >= 3 && N.includes(P.norm(f.chave || f.nome))) || null; }
+function fixaPorNome(nome, tipo) { const N = P.norm(nome || ''); if (!N) return null; return (S.fixas || []).find(f => (f.tipo || 'despesa') === (tipo || 'despesa') && chavesFixa(f).some(k => N.includes(k))) || null; }
 function fixaDoTx(t) {
   if (!t || !t.data) return null;
   for (const f of S.fixas || []) { if (!fxCands(f).includes(t)) continue;
@@ -1786,7 +1788,7 @@ function recorrentes() {
     const k = P.norm(t.nome || t.desc).replace(/\d+\/\d+$/, '').trim(); if (k.length < 3) continue;
     if (!g.has(k)) g.set(k, []); g.get(k).push(t);
   }
-  const fixasK = (S.fixas || []).map(f => P.norm(f.chave || f.nome)), ign = new Set(S.recIgn || []);
+  const fixasK = (S.fixas || []).flatMap(chavesFixa), ign = new Set(S.recIgn || []);
   const out = [];
   for (const [k, L] of g) {
     const porMes = {}; for (const t of L) (porMes[mkey(t.data)] = porMes[mkey(t.data)] || []).push(t);
@@ -1878,7 +1880,7 @@ function editarFixa(f, sug) {
   <label class="l">De quem</label><select class="f" id="fx-dono">${[...S.pessoas.map(p => [p.id, p.nome]), ['casa', 'Casa (os dois)']].map(([k, n]) => `<option value="${k}" ${k === b.dono ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
   <label class="l">Como é paga</label><select class="f" id="fx-paga"><option value="">Boleto, Pix ou não sei</option>${S.contas.filter(c => !c.arquivada && (CONTA_TR.includes(c.tipo) || ehCart(c))).map(c => `<option value="${c.id}" ${c.id === b.pagaEm ? 'selected' : ''}>${ehCart(c) ? 'No ' : 'Débito automático no '}${esc(c.nome)}${S.pessoas.length > 1 ? ' (' + esc(pnome(c.dono)) + ')' : ''}</option>`).join('')}</select>
   <div class="tiny" style="margin-top:4px">No cartão, a conta vem na fatura do mês seguinte e não é contada duas vezes.</div>
-  <label class="l">Texto que aparece no extrato</label><input class="f" id="fx-chave" value="${esc(b.chave)}" placeholder="ex.: COPEL">
+  <label class="l">Texto que aparece no extrato</label><input class="f" id="fx-chave" value="${esc(b.chave)}" placeholder="ex.: Copel, Copel Distribuição"><p class="tiny" style="margin:4px 2px 0">Mais de um nome? Separe por vírgula.</p>
   <div class="tiny" style="margin-top:4px">Serve para o app saber que a conta já foi paga. Em branco, usa o nome.</div>
   <div class="grid2" style="margin-top:18px">${novo ? '<button class="btn" data-fechar>Cancelar</button>' : '<button class="btn danger" id="fx-del">Excluir</button>'}<button class="btn pri" id="fx-ok">Salvar</button></div>`);
   let tipo = b.tipo === 'receita' ? 'receita' : 'despesa', fic = b.ic || '', fcor = b.cor || '', pausaAcao = null;

@@ -1,6 +1,11 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.10';
+const VERSAO = '70.11';
 const NOVIDADES = {
+  '70.11': [
+    'Cartão de loja com fatura mensal (Shopee, Riachuelo): o pagamento passa a ser ligado à fatura, já descontando o "desconto por pagar adiantado".',
+    'Pagamento com o mesmo valor de uma fatura (até R$ 0,02) fica com ela antes de tudo; um mês atrasado não empurra os outros.',
+    'Conta fixa: o texto do extrato aceita mais de um nome, separados por vírgula (ex.: Sanepar, Companhia de Saneamento do Paraná).',
+  ],
   '70.10': [
     'Categorias: ao juntar duas, as regras prontas também passam para a que fica, e ela herda o papel da outra (o app não recria a antiga).',
     'O backup passa a guardar o papel, o grupo e se a categoria está arquivada; ao restaurar, nada volta duplicado.',
