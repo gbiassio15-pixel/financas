@@ -1,6 +1,10 @@
 // Número da versão: único lugar. O app (index.html) e o sw.js leem daqui.
-const VERSAO = '70.9';
+const VERSAO = '70.10';
 const NOVIDADES = {
+  '70.10': [
+    'Categorias: ao juntar duas, as regras prontas também passam para a que fica, e ela herda o papel da outra (o app não recria a antiga).',
+    'O backup passa a guardar o papel, o grupo e se a categoria está arquivada; ao restaurar, nada volta duplicado.',
+  ],
   '70.9': [
     'Cartão por fatura: quando o dia do vencimento mudou (ex.: 15 para 9), o pagamento vai para a fatura que vencia de verdade.',
     'Diferença de centavos no pagamento (arredondamento do banco) não adianta mais a fatura seguinte.',

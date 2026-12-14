@@ -293,8 +293,16 @@ function migra() {
   if (S.mig < 29) { try { ligaParcelas(); } catch (e) { console.warn(e); } S.mig = 29; salvaLocal(); }
   if (S.mig < 30) migra30(); // v68.9: parcelas da mesma compra ficam ligadas (código da compra)
   if (S.mig < 31) migra31(); // v70.3: regras prontas novas (juros do cheque especial) e MEIs em lista
+  try { regrasNaCategoriaViva(); } catch (e) { console.warn(e); }
   try { JUNTOU = 0; const a = conciliaFaturas(), b = pareiaTransf(), j = jurosPixCredito(); if (a || b || j) salvaLocal(); if (JUNTOU) setTimeout(() => toast(JUNTOU + (JUNTOU > 1 ? ' transferências duplicadas foram juntadas' : ' transferência duplicada foi juntada') + ' (banco que lança no próximo dia útil)'), 1200); } catch (e) { console.warn(e); }
   try { if (!SNAP) snapTudo(); } catch (e) { console.warn(e); }
+}
+// v70.9: regra pronta que aponta para uma categoria padrão que vocês juntaram ou renomearam (ex.: Mercado → Compras)
+// passa para a categoria que ficou com o mesmo papel; assim o app não volta a criar a categoria antiga
+function regrasNaCategoriaViva() {
+  const L = (S.cats && S.cats.despesa) || [], tem = new Set(L.map(c => c.nome)), ag = Date.now();
+  for (const r of S.regras || []) { if (r.user || (r.tipo || 'despesa') !== 'despesa' || !r.cat || tem.has(r.cat)) continue;
+    const d = CATS_D70.find(x => x[0] === r.cat), viva = d && L.find(c => c.k === d[5]); if (viva) { r.cat = viva.nome; r.upd = ag; } }
 }
 // regras sem sentido: "usar sempre" num gasto tinha marcado também o dinheiro que ENTRAVA com o mesmo nome (ex.: Pix do marido
 // para a esposa virou "Aporte no MEI" e abatia o total gasto). Regras passam a valer só no mesmo sentido, e o que foi marcado errado volta
